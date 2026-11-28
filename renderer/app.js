@@ -108,7 +108,7 @@
   const LAYOUTS = {
     // like Wirecast: big Preview and Program across the whole width, everything else in rows underneath
     live: [['monitors', 12, 6], ['shots', 5, 4], ['labels', 4, 2], ['media', 3, 4], ['speakers', 4, 2]], // audio controls sit under the monitors
-    classic: [['monitors', 9, 5], ['media', 3, 5], ['shots', 9, 3], ['audio', 3, 3], ['speakers', 6, 2], ['labels', 6, 2]], // (the audio panel starts where the monitors end: beside Shots)
+    classic: [['monitors', 9, 6], ['media', 3, 3], ['audio', 3, 3], ['shots', 12, 2], ['speakers', 6, 2], ['labels', 6, 2]], // (Service and Audio both beside the monitors; Shots across the whole width)
     setup: [['monitors', 9, 5], ['audio', 3, 5], ['inputs', 4, 5], ['editor', 4, 5], ['color', 4, 5]]
   };
   const layoutFrom = name => {
@@ -196,6 +196,13 @@
       const au = g('audio'); L.splice(L.indexOf(au), 1); L.splice(L.indexOf(g('shots')) + 1, 0, au);
     }
     settings.ui.classicV = 1;
+  }
+  // 1.52.5: classic layout — Audio moved up beside the monitors, under Service; Shots across the whole width
+  if (settings.ui.classicV === 1) {
+    const L = settings.ui.layouts.live, vis = L.filter(p => !p.hidden), g = id => vis.find(p => p.id === id);
+    const shape = vis.map(p => `${p.id}:${p.w}x${p.h}`).join(' ');
+    if (shape === 'monitors:9x5 media:3x5 shots:9x3 audio:3x3 speakers:6x2 labels:6x2') settings.ui.layouts.live = layoutFrom('classic');
+    settings.ui.classicV = 2;
   }
   // 1.8.2: the stripe pattern on bright areas of the Preview (zebra) is now off unless you turn it on in Color & Exposure
   if (!settings.zebraV) { settings.zebra = false; settings.zebraV = 1; }
