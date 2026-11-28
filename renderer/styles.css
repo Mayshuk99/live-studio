@@ -773,3 +773,17 @@ body { --spk: 1; --gfx: 1; }
 .panel-head:has(.head-size) h3 { flex-shrink: 0; }
 .panel-head:has(.head-size) .head-hint { min-width: 0; flex: 1 1 0; }
 body.editing .spk-tools { display: none; } /* (while arranging the layout, the People panel shows its arrows like the others) */
+.my-layouts { display: flex; flex-direction: column; gap: 6px; }
+.my-layout { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; }
+/* Layout: move by the title bar, resize by the edges */
+body.editing .panel { position: relative; }
+body.editing .panel-head { cursor: grab; }
+body.editing .panel.lay-moving { opacity: .6; }
+.lay-rs { position: absolute; z-index: 5; }
+.lay-rs-e { top: 0; right: -3px; width: 10px; bottom: 12px; cursor: ew-resize; }
+.lay-rs-s { left: 0; bottom: -3px; height: 10px; right: 12px; cursor: ns-resize; }
+.lay-rs-se { right: -3px; bottom: -3px; width: 18px; height: 18px; cursor: nwse-resize; background: linear-gradient(135deg, transparent 50%, var(--accent) 50%); border-radius: 0 0 var(--radius) 0; opacity: .85; }
+.lay-rs-e:hover, .lay-rs-s:hover { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+.lay-ghost { z-index: 20; pointer-events: none; border: 2px dashed #22c55e; background: rgba(34, 197, 94, .14); border-radius: var(--radius); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 1.3em; color: #fff; }
+.lay-ghost.swap { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 20%, transparent); }
+.lay-ghost.bad { border-color: #ef4444; background: rgba(239, 68, 68, .14); }

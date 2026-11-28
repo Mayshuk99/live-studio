@@ -2505,13 +2505,85 @@
     $('#uiScale').value = settings.ui.scale;
     $('#uiAccent').value = settings.ui.accent;
     renderGrid();
+    if (on) requestAnimationFrame(() => { layFreeze(); renderGrid(); });
   }
   $('#layoutDone').addEventListener('click', () => setEditing(false));
   $('#uiScale').addEventListener('input', e => { settings.ui.scale = +e.target.value; applyUI(); saveSettings(); });
   $('#uiAccent').addEventListener('input', e => { settings.ui.accent = e.target.value; applyUI(); saveSettings(); });
   $('#layoutReset').addEventListener('click', () => { settings.ui.layouts = defaultLayouts(); saveSettings(); renderGrid(); });
-  // ready-made arrangements for the Run Show page
-  $('#layoutPreset').addEventListener('change', e => { const v = e.target.value; if (!v) return; settings.ui.layouts.live = layoutFrom(v); saveSettings(); setView('live'); renderGrid(); e.target.value = ''; });
+  /* arrangements: the ready-made ones (Run Show page), and your own — saved with their page, the panels' places and
+     sizes, the size sliders (monitors, Preview ↔ Live, Service width, buttons) and the text size */
+  const myLayouts = () => { if (!Array.isArray(settings.ui.myLayouts)) settings.ui.myLayouts = []; return settings.ui.myLayouts; };
+  const pageName = v => v === 'setup' ? 'Setup' : 'Run Show';
+  function fillLayoutPresets() {
+    const sel = $('#layoutPreset');
+    sel.innerHTML = '';
+    sel.append(el('option', { value: '' }, 'Arrangement…'),
+      el('optgroup', { label: 'Ready-made (Run Show)' },
+        el('option', { value: 'live' }, 'Big monitors (like Wirecast)'),
+        el('option', { value: 'classic' }, 'Classic (monitors + side column)')));
+    if (myLayouts().length) sel.append(el('optgroup', { label: 'My arrangements' }, ...myLayouts().map(m => el('option', { value: 'my:' + m.id }, m.view === 'setup' ? `${m.name} (Setup)` : m.name))));
+  }
+  function snapLayout(name) {
+    const v = view, pick = k => { const m = settings.ui[k]; return m && typeof m === 'object' ? m[v] : undefined; };
+    return { id: uid('lay'), name, view: v, layout: JSON.parse(JSON.stringify(curLayout())),
+      mon: pick('mon'), monSplit: pick('monSplit'), svc: pick('svc'),
+      card: settings.ui.card || 1, spk: settings.ui.spk || 1, gfx: settings.ui.gfx || 1, scale: settings.ui.scale || 1 };
+  }
+  function applyMyLayout(m) {
+    const v = m.view === 'setup' ? 'setup' : 'live', L = JSON.parse(JSON.stringify(m.layout || []));
+    for (const id of Object.keys(PANEL_DEFS)) if (!L.find(x => x.id === id)) L.push({ id, w: 4, h: 4, hidden: true }); // (panels added since)
+    settings.ui.layouts[v] = L.filter(x => PANEL_DEFS[x.id]);
+    for (const k of ['mon', 'monSplit', 'svc']) {
+      if (!settings.ui[k] || typeof settings.ui[k] !== 'object') settings.ui[k] = {};
+      if (m[k] === undefined) delete settings.ui[k][v]; else settings.ui[k][v] = m[k];
+    }
+    for (const k of ['card', 'spk', 'gfx', 'scale']) if (m[k]) settings.ui[k] = m[k];
+    $('#uiScale').value = settings.ui.scale;
+    applyUI(); saveSettings(); setView(v);
+    logEvent('LAYOUT', `arrangement “${m.name}” (${pageName(v)})`);
+  }
+  function openSaveLayout() {
+    const name = el('input', { type: 'text', maxlength: 40, placeholder: 'e.g. Sunday morning, Youth night', style: 'flex:1' });
+    const list = el('div', { class: 'my-layouts' });
+    const save = () => {
+      const n = name.value.trim();
+      if (!n) { name.focus(); return; }
+      const all = myLayouts(), old = all.findIndex(m => m.name.toLowerCase() === n.toLowerCase() && m.view === view), snap = snapLayout(n);
+      if (old >= 0) { snap.id = all[old].id; all[old] = snap; } else all.push(snap);
+      saveSettings(); fillLayoutPresets(); draw();
+      toast(old >= 0 ? `Arrangement “${n}” updated.` : `Arrangement “${n}” saved — pick it any time under Arrangement.`, 'ok');
+      logEvent('LAYOUT', `saved arrangement “${n}” (${pageName(view)})`);
+      name.value = '';
+    };
+    name.addEventListener('keydown', e => { if (e.key === 'Enter') save(); });
+    const draw = () => {
+      list.innerHTML = '';
+      if (!myLayouts().length) { list.append(el('div', { class: 'muted' }, 'No saved arrangements yet.')); return; }
+      myLayouts().forEach((m, i) => list.append(el('div', { class: 'my-layout' },
+        el('b', null, m.name), el('span', { class: 'muted' }, pageName(m.view)), el('span', { class: 'grow' }),
+        el('button', { class: 'btn small', title: 'Use this arrangement now', onclick: () => { applyMyLayout(m); } }, 'Use'),
+        el('button', { class: 'btn small', title: 'Replace it with the arrangement on the screen now', onclick: () => { const s2 = snapLayout(m.name); s2.id = m.id; s2.view = view; myLayouts()[i] = s2; saveSettings(); fillLayoutPresets(); draw(); toast(`Arrangement “${m.name}” updated.`, 'ok'); } }, 'Update'),
+        el('button', { class: 'btn small danger', title: 'Delete this arrangement', onclick: () => { myLayouts().splice(i, 1); saveSettings(); fillLayoutPresets(); draw(); } }, '✕'))));
+    };
+    draw();
+    openModal('Save arrangement', el('div', null,
+      el('div', { class: 'muted', style: 'font-size:.88em;margin-bottom:10px' }, `Saves the ${pageName(view)} page as it is now: where every panel is and how big, the size sliders and the text size. Pick it again any time under Arrangement. The same name replaces the old one.`),
+      el('div', { class: 'row', style: 'gap:8px' }, name, el('button', { class: 'btn primary', onclick: save }, '💾 Save')),
+      el('h3', { style: 'margin-top:16px' }, 'My arrangements'), list));
+    setTimeout(() => name.focus(), 0);
+  }
+  fillLayoutPresets();
+  $('#layoutSave').addEventListener('click', openSaveLayout);
+  $('#layoutPreset').addEventListener('change', e => {
+    const v = e.target.value;
+    e.target.value = '';
+    if (!v) return;
+    if (v.startsWith('my:')) { const m = myLayouts().find(x => 'my:' + x.id === v); if (m) applyMyLayout(m); return; }
+    settings.ui.layouts.live = layoutFrom(v);
+    for (const k of ['mon', 'monSplit', 'svc']) if (settings.ui[k] && typeof settings.ui[k] === 'object') delete settings.ui[k].live; // (sliders back to 100 %)
+    saveSettings(); setView('live'); renderGrid();
+  });
   function setView(v) {
     view = v;
     $('#viewLive').classList.toggle('sel', v === 'live');
@@ -2520,9 +2592,8 @@
   }
   $('#viewLive').addEventListener('click', () => setView('live'));
   $('#viewSetup').addEventListener('click', () => setView('setup'));
-  $('#addPanel').addEventListener('change', e => { const p = curLayout().find(x => x.id === e.target.value); if (p) { p.hidden = false; saveSettings(); renderGrid(); } });
+  $('#addPanel').addEventListener('change', e => { const p = curLayout().find(x => x.id === e.target.value); if (p) { if (curLayout().some(q => !q.hidden && q.x !== undefined)) layPlace(p); p.hidden = false; saveSettings(); renderGrid(); } });
 
-  let dragId = null;
   function renderGrid() {
     const grid = $('#grid');
     grid.innerHTML = '';
@@ -2537,20 +2608,16 @@
         el('button', { class: 'btn small danger', title: 'Hide panel', onclick: () => { p.hidden = true; saveSettings(); renderGrid(); } }, '✕'));
       const head = el('div', { class: 'panel-head' }, el('h3', null, PANEL_DEFS[p.id].title), el('span', { class: 'head-hint' }, PANEL_DEFS[p.id].hint || ''), p.id === 'speakers' ? null : headSize(p.id), p.id === 'monitors' ? headMonSplit() : null, tools); // (People: among its own tools in the header row)
       const body = el('div', { class: 'panel-body' });
-      const panel = el('section', { class: 'panel', style: `grid-column: span ${p.w}; grid-row: span ${p.h};`, dataset: { id: p.id } }, head, body);
+      const placed = p.x !== undefined && p.y !== undefined;
+      const panel = el('section', { class: 'panel', style: placed ? `grid-column: ${p.x + 1} / span ${p.w}; grid-row: ${p.y + 1} / span ${p.h};` : `grid-column: span ${p.w}; grid-row: span ${p.h};`, dataset: { id: p.id } }, head, body);
       if (rt.editing) {
-        panel.draggable = true;
-        panel.addEventListener('dragstart', e => { if (rt.sizeDrag) { e.preventDefault(); return; } dragId = p.id; e.dataTransfer.effectAllowed = 'move'; });
-        panel.addEventListener('dragover', e => { e.preventDefault(); panel.classList.add('drag-over'); });
-        panel.addEventListener('dragleave', () => panel.classList.remove('drag-over'));
-        panel.addEventListener('drop', e => {
-          e.preventDefault(); panel.classList.remove('drag-over');
-          if (!dragId || dragId === p.id) return;
-          const L = curLayout(), from = L.findIndex(x => x.id === dragId);
-          const item = L.splice(from, 1)[0];
-          L.splice(L.findIndex(x => x.id === p.id), 0, item);
-          saveSettings(); renderGrid();
-        });
+        // move: drag the panel by its title bar · resize: drag its right edge, bottom edge or corner (both snap to the grid)
+        head.addEventListener('pointerdown', e => { if (e.button === 0 && !e.target.closest('button, input, select, label, a, .head-size')) layMove(e, p, panel); });
+        for (const m of ['e', 's', 'se']) {
+          const h = el('div', { class: 'lay-rs lay-rs-' + m, title: m === 'e' ? 'Drag to make it wider or narrower' : m === 's' ? 'Drag to make it taller or shorter' : 'Drag to resize' });
+          h.addEventListener('pointerdown', e => { if (e.button === 0) layResize(e, p, panel, m); });
+          panel.append(h);
+        }
       }
       rt.bodies[p.id] = body;
       grid.append(panel);
@@ -2562,7 +2629,113 @@
     curLayout().filter(p => p.hidden).forEach(p => add.append(el('option', { value: p.id }, PANEL_DEFS[p.id].title)));
     requestAnimationFrame(applyPanelSizes);
   }
-  function resize(p, dw, dh) { p.w = clamp(p.w + dw, 2, 12); p.h = clamp(p.h + dh, 2, 10); saveSettings(); renderGrid(); }
+  function resize(p, dw, dh) {
+    const w = clamp(p.w + dw, 2, 12), h = clamp(p.h + dh, 1, 12);
+    if (p.x !== undefined) { // placed freely: only into empty cells
+      if (p.x + w > 12 || layOverlaps(curLayout(), p, p.x, p.y, w, h)) { toast('No room there — move or shrink the panel next to it first (or drag this one somewhere else).', ''); return; }
+    }
+    p.w = w; p.h = h; saveSettings(); renderGrid();
+  }
+  /* ---------- free placement with the mouse (Layout) ----------
+     Panels first flow in order; the moment you start arranging, each gets its own place on the 12-column grid (x, y) so it
+     can be put anywhere — gaps allowed — and resized by its edges. A drop onto another panel swaps the two. */
+  function layOverlaps(L, p, x, y, w, h, skip) {
+    return L.some(q => q !== p && q !== skip && !q.hidden && q.x !== undefined && x < q.x + q.w && q.x < x + w && y < q.y + q.h && q.y < y + h);
+  }
+  function layMetrics() {
+    const grid = $('#grid'), cs = getComputedStyle(grid), r = grid.getBoundingClientRect();
+    const cols = cs.gridTemplateColumns.split(' ').map(parseFloat).filter(v => v >= 0), rows = cs.gridTemplateRows.split(' ').map(parseFloat).filter(v => v >= 0);
+    const gx = parseFloat(cs.columnGap) || 0, gy = parseFloat(cs.rowGap) || 0;
+    const cS = [], rS = [];
+    let x = r.left + (parseFloat(cs.paddingLeft) || 0), y = r.top + (parseFloat(cs.paddingTop) || 0) - grid.scrollTop;
+    for (const w of cols) { cS.push(x); x += w + gx; }
+    for (const h of rows) { rS.push(y); y += h + gy; }
+    const pitch = rows.length ? (y - rS[0]) / rows.length : 80;
+    return { cS, rS, endY: y, pitch,
+      col: v => { let i = 0; for (let k = 0; k < cS.length; k++) if (v >= cS[k]) i = k; return i; },
+      row: v => { if (v >= y) return rS.length + Math.floor((v - y) / pitch); let i = 0; for (let k = 0; k < rS.length; k++) if (v >= rS[k]) i = k; return i; } };
+  }
+  // give every shown panel its own place, from where the flow put it
+  function layFreeze() {
+    const L = curLayout();
+    if (L.every(p => p.hidden || p.x !== undefined)) return;
+    const M = layMetrics();
+    for (const p of L) {
+      if (p.hidden) continue;
+      const e = document.querySelector(`.panel[data-id="${p.id}"]`);
+      if (!e) continue;
+      const r = e.getBoundingClientRect();
+      p.x = M.col(r.left + 4); p.y = M.row(r.top + 4);
+      p.w = clamp(M.col(r.right - 4) - p.x + 1, 1, 12); p.h = Math.max(1, M.row(r.bottom - 4) - p.y + 1);
+    }
+    saveSettings();
+  }
+  // a free place for a panel being shown again (or it goes underneath everything)
+  function layPlace(p) {
+    const L = curLayout(), maxY = Math.max(0, ...L.filter(q => !q.hidden && q !== p && q.x !== undefined).map(q => q.y + q.h));
+    for (let y = 0; y <= maxY; y++) for (let x = 0; x + p.w <= 12; x++) if (!layOverlaps(L, p, x, y, p.w, p.h)) { p.x = x; p.y = y; return; }
+    p.x = 0; p.y = maxY; p.w = Math.min(p.w, 12);
+  }
+  function layGhost() { let g = $('#layGhost'); if (!g) { g = el('div', { id: 'layGhost', class: 'lay-ghost' }); $('#grid').append(g); } return g; }
+  function layMove(e, p, panel) {
+    layFreeze();
+    if (p.x === undefined) return;
+    e.preventDefault();
+    const M = layMetrics(), L = curLayout(), dx = M.col(e.clientX) - p.x, dy = M.row(e.clientY) - p.y, ghost = layGhost();
+    let target = null;
+    panel.classList.add('lay-moving');
+    const at = ev => {
+      const x = clamp(M.col(ev.clientX) - dx, 0, 12 - p.w), y = Math.max(0, M.row(ev.clientY) - dy);
+      let mode = 'free', swap = null;
+      if (layOverlaps(L, p, x, y, p.w, p.h)) {
+        // onto another panel: the two swap places (if both still fit)
+        const px = M.col(ev.clientX), py = M.row(ev.clientY);
+        const B = L.find(q => q !== p && !q.hidden && q.x !== undefined && px >= q.x && px < q.x + q.w && py >= q.y && py < q.y + q.h);
+        mode = 'bad';
+        if (B && B.x + p.w <= 12 && p.x + B.w <= 12 && !layOverlaps(L, p, B.x, B.y, p.w, p.h, B) && !layOverlaps(L, B, p.x, p.y, B.w, B.h, p)
+          && !(B.x < p.x + B.w && p.x < B.x + p.w && B.y < p.y + B.h && p.y < B.y + p.h)) { mode = 'swap'; swap = B; } // (and the two not on top of each other after)
+      }
+      const gx = swap ? swap.x : x, gy = swap ? swap.y : y;
+      ghost.style.gridColumn = `${gx + 1} / span ${p.w}`; ghost.style.gridRow = `${gy + 1} / span ${p.h}`;
+      ghost.className = 'lay-ghost ' + mode;
+      ghost.textContent = mode === 'swap' ? `⇄ ${PANEL_DEFS[swap.id].title}` : mode === 'bad' ? '✕' : '';
+      target = mode === 'bad' ? null : { x, y, swap };
+    };
+    at(e);
+    const mv = ev => at(ev);
+    const up = () => {
+      window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up);
+      ghost.remove(); panel.classList.remove('lay-moving');
+      if (target) {
+        if (target.swap) { const B = target.swap, ox = p.x, oy = p.y; p.x = B.x; p.y = B.y; B.x = ox; B.y = oy; }
+        else { p.x = target.x; p.y = target.y; }
+        saveSettings();
+      }
+      renderGrid();
+    };
+    window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+  }
+  function layResize(e, p, panel, mode) {
+    layFreeze();
+    if (p.x === undefined) return;
+    e.preventDefault(); e.stopPropagation();
+    const M = layMetrics(), L = curLayout();
+    let w = p.w, h = p.h;
+    panel.classList.add('lay-moving');
+    const mv = ev => {
+      const nw = mode === 's' ? w : clamp(M.col(ev.clientX) - p.x + 1, 2, 12 - p.x), nh = mode === 'e' ? h : clamp(M.row(ev.clientY) - p.y + 1, 1, 30);
+      // grows only into empty cells: try the size asked for, then each way alone
+      for (const [a, b] of [[nw, nh], [nw, h], [w, nh]]) if (!layOverlaps(L, p, p.x, p.y, a, b)) { w = a; h = b; break; }
+      panel.style.gridColumn = `${p.x + 1} / span ${w}`; panel.style.gridRow = `${p.y + 1} / span ${h}`;
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up);
+      panel.classList.remove('lay-moving');
+      if (w !== p.w || h !== p.h) { p.w = w; p.h = h; saveSettings(); }
+      renderGrid();
+    };
+    window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+  }
   const RENDER = {};
   function refresh(id) { const b = rt.bodies[id]; if (b && RENDER[id]) RENDER[id](b); }
   function refreshAll() { Object.keys(rt.bodies).forEach(refresh); }

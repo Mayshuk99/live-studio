@@ -1328,7 +1328,26 @@ window.I18N_RU = {
     "Opens from the middle outwards, then the text fades in": "Раскрывается от середины в стороны, потом проявляется текст",
     "A coloured stripe sweeps across and leaves the label behind it": "Цветная полоса проносится поперёк и оставляет за собой титр",
     "Width of this panel — drag left to make it narrower; the panels beside it get wider · double-click = 100 %": "Ширина панели — потяните влево, чтобы сузить; соседние панели станут шире · двойной щелчок = 100 %",
-    "Panel width · double-click = 100 %": "Ширина панели · двойной щелчок = 100 %"
+    "Panel width · double-click = 100 %": "Ширина панели · двойной щелчок = 100 %",
+    "Ready-made arrangements, and the ones you saved": "Готовые раскладки и сохранённые вами",
+    "💾 Save arrangement…": "💾 Сохранить раскладку…",
+    "Save this arrangement under a name, to come back to it later": "Сохранить эту раскладку под именем, чтобы вернуться к ней потом",
+    "Ready-made (Run Show)": "Готовые (Ведение)",
+    "My arrangements": "Мои раскладки",
+    "Run Show": "Ведение",
+    "e.g. Sunday morning, Youth night": "напр. Воскресное утро, Молодёжный вечер",
+    "No saved arrangements yet.": "Сохранённых раскладок пока нет.",
+    "Use": "Включить",
+    "Use this arrangement now": "Включить эту раскладку сейчас",
+    "Update": "Обновить",
+    "Replace it with the arrangement on the screen now": "Заменить её раскладкой, которая сейчас на экране",
+    "Delete this arrangement": "Удалить эту раскладку",
+    "Save arrangement": "Сохранить раскладку",
+    "Arranging this screen only. Drag a panel by its title to move it anywhere (onto another one to swap them), drag its edges or corner to resize, hide what you don't need.": "Раскладка только этого экрана. Тяните панель за заголовок, чтобы поставить куда угодно (на другую — поменяются местами), тяните за край или угол, чтобы изменить размер, скрывайте ненужное.",
+    "Drag to make it wider or narrower": "Потяните, чтобы сделать шире или уже",
+    "Drag to make it taller or shorter": "Потяните, чтобы сделать выше или ниже",
+    "Drag to resize": "Потяните, чтобы изменить размер",
+    "No room there — move or shrink the panel next to it first (or drag this one somewhere else).": "Там нет места — сначала сдвиньте или уменьшите соседнюю панель (или перетащите эту в другое место)."
   },
   tpl: [
     ["“{0}” not found — using the Windows default for now", "«{0}» не найдено — пока используется устройство Windows по умолчанию"],
@@ -1535,6 +1554,10 @@ window.I18N_RU = {
     ["● Running · program sound {0} ms behind{1} · total {2} ms · {3}", "● Работают · звук программы отстаёт на {0} мс{1} · всего {2} мс · {3}"],
     ["● Running · this sound {0} ms behind{1} · total {2} ms · {3}", "● Работают · этот звук отстаёт на {0} мс{1} · всего {2} мс · {3}"],
     ["({0} ms of it from these plug-ins)", "(из них {0} мс — эти плагины)"],
-    ["Plug-ins — {0}", "Плагины — {0}"]
+    ["Plug-ins — {0}", "Плагины — {0}"],
+    ["{0} (Setup)", "{0} (Настройка)"],
+    ["Arrangement “{0}” updated.", "Раскладка «{0}» обновлена."],
+    ["Arrangement “{0}” saved — pick it any time under Arrangement.", "Раскладка «{0}» сохранена — выбирайте её в списке «Раскладка…»."],
+    ["Saves the {0} page as it is now: where every panel is and how big, the size sliders and the text size. Pick it again any time under Arrangement. The same name replaces the old one.", "Сохраняет страницу «{0}» как она есть сейчас: где какая панель и её размер, ползунки размеров и размер текста. Выбрать её можно в любой момент в списке «Раскладка…». С тем же именем старая заменяется."]
   ]
 };

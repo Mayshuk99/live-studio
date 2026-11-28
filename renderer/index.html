@@ -32,11 +32,12 @@
 
   <div id="layoutBar" class="layout-bar hidden">
     <strong>Arrange your interface</strong>
-    <span class="hint">Arranging this screen only. Drag panels by their title, resize with the buttons, hide what you don't need.</span>
+    <span class="hint">Arranging this screen only. Drag a panel by its title to move it anywhere (onto another one to swap them), drag its edges or corner to resize, hide what you don't need.</span>
     <select id="addPanel"><option value="">+ Show hidden panel…</option></select>
     <label class="inline">Text size <input id="uiScale" type="range" min="0.85" max="1.5" step="0.05"></label>
     <label class="inline">Accent <input id="uiAccent" type="color"></label>
-    <select id="layoutPreset" class="btn small" title="Ready-made arrangements for the Run Show page"><option value="">Arrangement…</option><option value="live">Big monitors (like Wirecast)</option><option value="classic">Classic (monitors + side column)</option></select>
+    <select id="layoutPreset" class="btn small" title="Ready-made arrangements, and the ones you saved"><option value="">Arrangement…</option></select>
+    <button id="layoutSave" class="btn small" title="Save this arrangement under a name, to come back to it later">💾 Save arrangement…</button>
     <button id="layoutReset" class="btn small">Reset to standard</button>
     <button id="layoutDone" class="btn primary">Done</button>
   </div>
