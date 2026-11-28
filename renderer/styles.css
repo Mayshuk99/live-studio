@@ -770,3 +770,5 @@ body { --spk: 1; --gfx: 1; }
 .monitors .monitor.preview { flex: var(--pv-grow, 1) 1 0; }
 .monitors .monitor.program { flex: var(--pg-grow, 1) 1 0; }
 .head-size + .head-size { margin-left: 14px; }
+.panel-head:has(.head-size) h3 { flex-shrink: 0; }
+.panel-head:has(.head-size) .head-hint { min-width: 0; flex: 1 1 0; }

@@ -1326,7 +1326,9 @@ window.I18N_RU = {
     "Each line drops in from above with a small bounce": "Каждая строка падает сверху с лёгким отскоком",
     "Each line flips open from its middle, one after another": "Строки по очереди раскрываются от середины",
     "Opens from the middle outwards, then the text fades in": "Раскрывается от середины в стороны, потом проявляется текст",
-    "A coloured stripe sweeps across and leaves the label behind it": "Цветная полоса проносится поперёк и оставляет за собой титр"
+    "A coloured stripe sweeps across and leaves the label behind it": "Цветная полоса проносится поперёк и оставляет за собой титр",
+    "Width of this panel — drag left to make it narrower; the panels beside it get wider · double-click = 100 %": "Ширина панели — потяните влево, чтобы сузить; соседние панели станут шире · двойной щелчок = 100 %",
+    "Panel width · double-click = 100 %": "Ширина панели · двойной щелчок = 100 %"
   },
   tpl: [
     ["“{0}” not found — using the Windows default for now", "«{0}» не найдено — пока используется устройство Windows по умолчанию"],

@@ -108,7 +108,7 @@
   const LAYOUTS = {
     // like Wirecast: big Preview and Program across the whole width, everything else in rows underneath
     live: [['monitors', 12, 6], ['shots', 5, 4], ['labels', 4, 2], ['media', 3, 4], ['speakers', 4, 2]], // audio controls sit under the monitors
-    classic: [['monitors', 9, 5], ['media', 3, 4], ['audio', 3, 4], ['shots', 9, 3], ['speakers', 6, 2], ['labels', 6, 2]],
+    classic: [['monitors', 9, 5], ['media', 3, 5], ['shots', 9, 3], ['audio', 3, 3], ['speakers', 6, 2], ['labels', 6, 2]], // (the audio panel starts where the monitors end: beside Shots)
     setup: [['monitors', 9, 5], ['audio', 3, 5], ['inputs', 4, 5], ['editor', 4, 5], ['color', 4, 5]]
   };
   const layoutFrom = name => {
@@ -184,6 +184,18 @@
     const L = settings.ui.layouts.live, au = L.find(p => p.id === 'audio'), me = L.find(p => p.id === 'media');
     if (au && me && au.h === 5 && me.h === 3) { au.h = 4; me.h = 4; }
     settings.ui.audioSlim = true;
+  }
+  // 1.52.4: classic layout — the audio panel starts where the monitors end (Service one row taller), so the monitor
+  // size slider never squeezes it
+  if (!settings.ui.classicV) {
+    const L = settings.ui.layouts.live, vis = L.filter(p => !p.hidden), i = id => vis.findIndex(p => p.id === id), g = id => vis[i(id)];
+    if (g('monitors') && g('media') && g('audio') && g('monitors').w === 9 && g('monitors').h === 5 && g('media').w === 3 && g('media').h === 4 && g('audio').w === 3 && g('audio').h === 4
+      && g('shots') && g('shots').w === 9 && i('monitors') === 0 && i('media') === 1 && i('audio') === 2 && i('shots') === 3) {
+      g('media').h = 5; g('audio').h = 3;
+      // (and it comes after Shots, so it is placed beside them on the right — not on the left under the monitors)
+      const au = g('audio'); L.splice(L.indexOf(au), 1); L.splice(L.indexOf(g('shots')) + 1, 0, au);
+    }
+    settings.ui.classicV = 1;
   }
   // 1.8.2: the stripe pattern on bright areas of the Preview (zebra) is now off unless you turn it on in Color & Exposure
   if (!settings.zebraV) { settings.zebra = false; settings.zebraV = 1; }
@@ -2376,7 +2388,25 @@
     document.body.style.setProperty('--gfx', settings.ui.gfx || 1);
   }
   /* the size of a panel's buttons, right in its header (Shots, People, Titles & Graphics): drag to change, double-click = 100 % */
-  const SIZE_KEYS = { shots: 'card', speakers: 'spk', labels: 'gfx', monitors: 'mon' };
+  const SIZE_KEYS = { shots: 'card', speakers: 'spk', labels: 'gfx', monitors: 'mon', media: 'svc' };
+  /* Service: how wide it is (each page keeps its own). The columns it covers get this weight, the others 1 — so the
+     monitors beside it get wider as it narrows. */
+  const svcK = () => { const m = settings.ui.svc; return (m && m[view]) || 1; };
+  function applyColSize() {
+    const grid = $('#grid');
+    if (!grid) return;
+    grid.style.gridTemplateColumns = '';
+    const k = svcK(), pan = grid.querySelector('.panel[data-id="media"]');
+    if (!pan || Math.abs(k - 1) < 0.01) return;
+    const cs = getComputedStyle(grid), tracks = cs.gridTemplateColumns.split(' ').map(parseFloat).filter(x => x >= 0);
+    const gap = parseFloat(cs.columnGap) || 0, r = pan.getBoundingClientRect(), cols = new Set();
+    let x = grid.getBoundingClientRect().left + (parseFloat(cs.paddingLeft) || 0);
+    tracks.forEach((w, i) => { const mid = x + w / 2; if (mid > r.left && mid < r.right) cols.add(i); x += w + gap; });
+    if (!cols.size || cols.size === tracks.length) return;
+    grid.style.gridTemplateColumns = tracks.map((_, i) => `minmax(0, ${cols.has(i) ? k : 1}fr)`).join(' ');
+  }
+  // both, in order: the columns first (the monitors' width), then the rows (their height, which depends on it)
+  function applyPanelSizes() { applyColSize(); applyMonSize(); }
   let sizeSave = null;
   /* Video: how tall the monitors' panel is against the panels under it (each page keeps its own). The rows the Video
      panel covers get this weight, the others 1 — so it grows smoothly while the panels below give way. */
@@ -2421,7 +2451,7 @@
       if (!settings.ui.monSplit || typeof settings.ui.monSplit !== 'object') settings.ui.monSplit = {};
       settings.ui.monSplit[view] = Math.round(v * 100) / 100;
       val.textContent = `${Math.round(v * 100)}%`;
-      applyMonSplit(); applyMonSize(); // (a wider Live picture can use a taller panel)
+      applyMonSplit(); applyPanelSizes(); // (a wider Live picture can use a taller panel)
       clearTimeout(sizeSave); sizeSave = setTimeout(saveSettings, 600);
     };
     range.addEventListener('input', () => set(+range.value));
@@ -2433,7 +2463,7 @@
   function headSize(panelId) {
     const k = SIZE_KEYS[panelId];
     if (!k) return null;
-    const isMon = k === 'mon', get = () => isMon ? monK() : (settings.ui[k] || 1);
+    const isMon = k === 'mon', isSvc = k === 'svc', get = () => isMon ? monK() : isSvc ? svcK() : (settings.ui[k] || 1);
     const val = el('span', { class: 'head-size-val mono' }, `${Math.round(get() * 100)}%`);
     const set = v => {
       v = Math.round(v * 100) / 100;
@@ -2442,16 +2472,21 @@
         settings.ui.mon[view] = v; applyMonSize();
         // past the size the pictures can use: the slider stops there
         if (rt.monMax) { v = Math.floor(rt.monMax * 100) / 100; settings.ui.mon[view] = v; range.value = v; }
+      } else if (isSvc) {
+        if (!settings.ui.svc || typeof settings.ui.svc !== 'object') settings.ui.svc = {};
+        settings.ui.svc[view] = v; applyPanelSizes();
       }
       else { settings.ui[k] = v; applyUI(); }
       val.textContent = `${Math.round(v * 100)}%`;
       clearTimeout(sizeSave); sizeSave = setTimeout(saveSettings, 600);
     };
-    const range = el('input', { type: 'range', min: isMon ? 0.4 : 0.6, max: isMon ? 3 : 2, step: 0.05, value: get(),
-      title: isMon ? 'Size of the Preview and Live monitors — drag; the panels under them give way · double-click = 100 %' : 'Button size — drag to make them bigger or smaller · double-click = 100 %' });
+    const range = el('input', { type: 'range', min: isMon ? 0.4 : isSvc ? 0.5 : 0.6, max: isMon ? 3 : isSvc ? 1.5 : 2, step: 0.05, value: get(),
+      title: isMon ? 'Size of the Preview and Live monitors — drag; the panels under them give way · double-click = 100 %'
+        : isSvc ? 'Width of this panel — drag left to make it narrower; the panels beside it get wider · double-click = 100 %'
+          : 'Button size — drag to make them bigger or smaller · double-click = 100 %' });
     range.addEventListener('input', () => set(+range.value));
     range.addEventListener('dblclick', () => { range.value = 1; set(1); });
-    const box = el('label', { class: 'head-size', title: isMon ? 'Monitor size · double-click = 100 %' : 'Button size · double-click = 100 %' }, el('span', { class: 'head-size-ico' }, isMon ? '⛶' : '⤡'), range, val);
+    const box = el('label', { class: 'head-size', title: isMon ? 'Monitor size · double-click = 100 %' : isSvc ? 'Panel width · double-click = 100 %' : 'Button size · double-click = 100 %' }, el('span', { class: 'head-size-ico' }, isMon ? '⛶' : isSvc ? '↔' : '⤡'), range, val);
     box.addEventListener('pointerdown', () => { rt.sizeDrag = true; }); // (while dragging it, the panel itself is not dragged in layout editing)
     return box;
   }
@@ -2518,7 +2553,7 @@
     add.innerHTML = '';
     add.append(el('option', { value: '' }, '+ Show hidden panel…'));
     curLayout().filter(p => p.hidden).forEach(p => add.append(el('option', { value: p.id }, PANEL_DEFS[p.id].title)));
-    requestAnimationFrame(applyMonSize);
+    requestAnimationFrame(applyPanelSizes);
   }
   function resize(p, dw, dh) { p.w = clamp(p.w + dw, 2, 12); p.h = clamp(p.h + dh, 2, 10); saveSettings(); renderGrid(); }
   const RENDER = {};
@@ -3739,7 +3774,7 @@
       el('div', { class: 'svc-btns' },
         el('button', { class: 'btn svc-start', onclick: startService }, el('div', { class: 'svc-big' }, '▶ START SERVICE'), el('div', { class: 'svc-sum' }, sumA), keyChip('startService')),
         el('button', { class: 'btn svc-end', onclick: endService }, el('div', { class: 'svc-big' }, '■ END SERVICE'), el('div', { class: 'svc-sum' }, sumB), keyChip('endService'))),
-      el('div', { class: 'row', style: 'margin-top:8px;gap:8px' },
+      el('div', { class: 'row wrap', style: 'margin-top:8px;gap:8px' }, // (wraps when the panel is made narrow)
         el('button', { class: 'btn small', onclick: showHold }, '🕘 Holding screen', keyChip('hold')),
         el('button', { class: 'btn small', onclick: openHoldDesigner }, '🎨 Design slide'),
         el('span', { class: 'grow' }),
