@@ -772,3 +772,4 @@ body { --spk: 1; --gfx: 1; }
 .head-size + .head-size { margin-left: 14px; }
 .panel-head:has(.head-size) h3 { flex-shrink: 0; }
 .panel-head:has(.head-size) .head-hint { min-width: 0; flex: 1 1 0; }
+body.editing .spk-tools { display: none; } /* (while arranging the layout, the People panel shows its arrows like the others) */
