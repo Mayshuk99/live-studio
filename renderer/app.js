@@ -1178,6 +1178,8 @@
 
   /* ================= switching ================= */
   function setPreview(id) {
+    if (rt.armedGfx) armGfx(null); // (a title or person cued in Preview gives way to the shot just picked: TAKE takes the shot)
+    if (rt.armedSpk) armSpeaker(null);
     rt.previewId = id; engine.previewId = id;
     const onAir = mediaOf(getShot(engine.programId));
     for (const m of mediaOf(getShot(id))) {
@@ -1218,6 +1220,9 @@
     const to = rt.previewId, from = engine.programId;
     if (!to || to === from) return;
     const ms = kind === 'cut' ? 0 : (msOverride !== undefined ? msOverride : show.transition.ms);
+    // titles, pictures and the person's caption on air go off with the change of shot — each with its own way out, so it
+    // is smooth even when a hide timer was still counting (the translation and logo quick buttons stay)
+    if (settings.takeHidesTitles !== false) takeTitlesOff();
     for (const f of rt.files.values()) { f.cued = false; f.pvManual = false; } // a video that was previewed starts from the beginning on air
     startProgram(to, from, ms);
     if (ms) engine.fade(to, ms); else engine.cut(to);
@@ -1227,6 +1232,12 @@
     refreshWebs();
     if (rt.pvListen) setPvListen(false); else updatePfl(); // once it is on air, the headphones go back to normal
     renderTally();
+  }
+  function takeTitlesOff() {
+    const keep = quickIds(), off = [];
+    for (const it of gfxItems()) if (!keep.has(it.id) && it.on()) { it.toggle(); off.push(it.name); }
+    if (rt.speakerId && engine.labelVisible(SPK)) { hideSpeaker(); off.push('caption'); }
+    if (off.length) { refresh('labels'); logEvent('SWITCH', `TAKE took off: ${off.join(', ')}`); }
   }
   function takeShot(id, kind, ms) { if (!getShot(id) || id === engine.programId) return; setPreview(id); take(kind, ms); }
   // the stream is silent while the holding slide is on air (and during fade to black)
@@ -5705,7 +5716,8 @@
       el('h3', null, 'Switching'),
       el('div', { class: 'grid2' },
         el('div', null, slider({ label: 'Frame move speed', min: 0.02, max: 0.5, step: 0.01, value: s.moveSpeed, reset: 0.12, fmt: v => v < 0.08 ? 'slow' : v < 0.2 ? 'medium' : 'fast', onInput: v => { s.moveSpeed = v; engine.moveSpeed = v; saveSettings(); } })),
-        el('div', null, check(' Fade to black also fades the audio', s.ftbAudio, v => { s.ftbAudio = v; saveSettings(); }))),
+        el('div', null, check(' Fade to black also fades the audio', s.ftbAudio, v => { s.ftbAudio = v; saveSettings(); }),
+          check(' TAKE to another shot also takes titles and captions off (smoothly)', s.takeHidesTitles !== false, v => { s.takeHidesTitles = v; saveSettings(); }))),
 
       el('h3', null, 'Interface'),
       el('div', { class: 'field' }, el('span', null, 'Language'),

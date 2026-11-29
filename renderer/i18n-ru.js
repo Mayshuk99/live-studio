@@ -1352,7 +1352,8 @@ window.I18N_RU = {
     "Square tiles: picture above the name": "Квадратные плитки: картинка над названием",
     "Names only: small buttons, no pictures": "Только названия: маленькие кнопки без картинок",
     "Stats at the top": "Статистика вверху",
-    "The engine / CPU / GPU / frame counter line at the top. Hidden, it still shows a problem (dropped frames, hitches, overheating).": "Строка вверху с движком, CPU, GPU и счётчиком кадров. Если скрыта, всё равно покажет проблему (пропуски кадров, рывки, перегрев)."
+    "The engine / CPU / GPU / frame counter line at the top. Hidden, it still shows a problem (dropped frames, hitches, overheating).": "Строка вверху с движком, CPU, GPU и счётчиком кадров. Если скрыта, всё равно покажет проблему (пропуски кадров, рывки, перегрев).",
+    "TAKE to another shot also takes titles and captions off (smoothly)": "TAKE на другой кадр плавно убирает титры и подписи"
   },
   tpl: [
     ["“{0}” not found — using the Windows default for now", "«{0}» не найдено — пока используется устройство Windows по умолчанию"],
