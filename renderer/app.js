@@ -2561,6 +2561,18 @@
       b('tile', '▢', 'Square tiles: picture above the name'),
       b('name', '☰', 'Names only: small buttons, no pictures'));
   }
+  // "add" in the header, beside the size slider (Shots, People, Titles & Graphics) — instead of a tile at the end of the row
+  function headAdd(panelId) {
+    const A = {
+      shots: ['+ New shot', 'Add a shot', () => addShot()],
+      speakers: ['+ Add', 'Add a person (name and title for their caption)', () => editSpeaker({ id: uid('spk'), name: '', title: '', hotkey: '' }, true)],
+      labels: ['+ Add', 'Add a title, picture or web page', () => addGfx()]
+    }[panelId];
+    if (!A) return null;
+    const b = el('button', { class: 'btn small head-add', title: A[1], onclick: e => { e.stopPropagation(); A[2](); } }, A[0]);
+    b.addEventListener('pointerdown', e => e.stopPropagation()); // (not a panel drag while arranging the layout)
+    return b;
+  }
   function headSize(panelId) {
     const k = SIZE_KEYS[panelId];
     if (!k) return null;
@@ -2703,7 +2715,7 @@
         el('button', { class: 'btn small', title: 'Shorter', onclick: () => resize(p, 0, -1) }, '▴'),
         el('button', { class: 'btn small', title: 'Taller', onclick: () => resize(p, 0, 1) }, '▾'),
         el('button', { class: 'btn small danger', title: 'Hide panel', onclick: () => { p.hidden = true; saveSettings(); renderGrid(); } }, '✕'));
-      const head = el('div', { class: 'panel-head' }, el('h3', null, PANEL_DEFS[p.id].title), el('span', { class: 'head-hint' }, PANEL_DEFS[p.id].hint || ''), p.id === 'speakers' ? null : headSize(p.id), p.id === 'labels' ? headGfxView() : null, tools); // (People: among its own tools in the header row)
+      const head = el('div', { class: 'panel-head' }, el('h3', null, PANEL_DEFS[p.id].title), el('span', { class: 'head-hint' }, PANEL_DEFS[p.id].hint || ''), p.id === 'speakers' ? null : headSize(p.id), p.id === 'speakers' ? null : headAdd(p.id), p.id === 'labels' ? headGfxView() : null, tools); // (People: among its own tools in the header row)
       const body = el('div', { class: 'panel-body' });
       const placed = p.x !== undefined && p.y !== undefined;
       const panel = el('section', { class: 'panel', style: placed ? `grid-column: ${p.x + 1} / span ${p.w}; grid-row: ${p.y + 1} / span ${p.h};` : `grid-column: span ${p.w}; grid-row: span ${p.h};`, dataset: { id: p.id } }, head, body);
@@ -3070,7 +3082,6 @@
       });
       wrap.append(card);
     });
-    wrap.append(el('div', { class: 'shot add', onclick: addShot }, '+ New shot'));
     put(body, wrap, hiddenN ? el('button', { class: 'btn small ghost', style: 'margin-top:8px', onclick: () => { rt.showHiddenShots = !rt.showHiddenShots; refresh('shots'); } }, rt.showHiddenShots ? 'Done — hide them again' : `Show ${hiddenN} hidden shot${hiddenN > 1 ? 's' : ''}…`) : null);
     for (const id of [...rt.thumbs.keys()]) if (!getShot(id)) { rt.thumbs.delete(id); engine.thumbs.delete(id); }
     renderTally();
@@ -4040,7 +4051,6 @@
       });
       row.append(tile);
     }
-    row.append(el('div', { class: 'gtile add', title: 'Add a title, picture or web page', onclick: addGfx }, '＋'));
     // mouse wheel scrolls the row sideways when it is longer than the panel
     row.addEventListener('wheel', e => { if (row.scrollWidth > row.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { row.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
     put(body, quickPanelShown() ? null : quickStrip(), row);
@@ -4417,9 +4427,8 @@
         el('div', { class: 'spk-foot' }, el('span', { class: 'spk-air' }, speakerOnAir(p.id) ? 'ON AIR' : ''), keyChip('spk:' + p.id)),
         el('button', { class: 'edit', title: 'Edit', onclick: e => { e.stopPropagation(); editSpeaker(p); } }, '✎')));
     });
-    row.append(el('div', { class: 'spk add', onclick: () => { const p = { id: uid('spk'), name: '', title: '', hotkey: '' }; editSpeaker(p, true); } }, '+ Add person'));
     put(body,
-      el('div', { class: 'spk-tools' }, headSize('speakers'),
+      el('div', { class: 'spk-tools' }, headSize('speakers'), headAdd('speakers'),
         el('button', { class: 'btn small', onclick: () => { const p = show.speakers[0] || { name: 'John Smith', title: 'Senior Pastor' }; openDesigner(st, { title: p.name, subtitle: p.title }, restyleSpeaker); } }, '🎨 Look'),
         select([[0, 'Stay on'], [5, 'Hide after 5 s'], [8, 'Hide after 8 s'], [10, 'Hide after 10 s'], [15, 'Hide after 15 s']], st.autoHide, v => { st.autoHide = +v; changed(); }),
         el('button', { class: 'btn small danger', id: 'spkHide', onclick: hideSpeaker }, el('span', null, 'Hide'), keyChip('hideAll'))),

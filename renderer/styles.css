@@ -782,6 +782,8 @@ body { --spk: 1; --gfx: 1; }
 .monitors .monitor.preview { flex: var(--pv-grow, 1) 1 0; }
 .monitors .monitor.program { flex: var(--pg-grow, 1) 1 0; }
 .head-size + .head-size { margin-left: 14px; }
+.head-add { flex: 0 0 auto; margin-left: 10px; padding: 2px 10px; white-space: nowrap; font-weight: 700; }
+.spk-tools .head-add { margin-left: 0; }
 .panel-head:has(.head-size) h3 { flex-shrink: 0; }
 .panel-head:has(.head-size) .head-hint { min-width: 0; flex: 1 1 0; }
 body.editing .spk-tools { display: none; } /* (while arranging the layout, the People panel shows its arrows like the others) */

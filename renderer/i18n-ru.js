@@ -1366,7 +1366,10 @@ window.I18N_RU = {
     "Choose a picture of the show or import one — a PNG with a transparent background looks best.": "Выберите картинку из шоу или импортируйте — лучше всего PNG с прозрачным фоном.",
     "Placed with the mouse. Click a square to put it back on the grid.": "Поставлено мышкой. Нажмите на квадрат, чтобы вернуть на сетку.",
     "Or drag the title in the picture above to put it anywhere.": "Или перетащите титр мышкой на картинке выше — куда угодно.",
-    "Translation & Logo": "Перевод и логотип"
+    "Translation & Logo": "Перевод и логотип",
+    "+ Add": "+ Добавить",
+    "Add a shot": "Добавить кадр",
+    "Add a person (name and title for their caption)": "Добавить человека (имя и должность для подписи)"
   },
   tpl: [
     ["“{0}” not found — using the Windows default for now", "«{0}» не найдено — пока используется устройство Windows по умолчанию"],
