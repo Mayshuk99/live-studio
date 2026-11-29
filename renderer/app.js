@@ -265,6 +265,13 @@
   const blackCanvas = el('canvas', { width: 16, height: 9 }); blackCanvas.getContext('2d').fillRect(0, 0, 16, 9);
   engine.setSource('black', blackCanvas, 'image');
   engine.onTransitionEnd = () => { renderTally(); };
+  // a title's logo is one of the show's pictures (engine.js labelLayout); redrawn when that picture has loaded
+  window.LiveEngine.setLabelImages(id => { const f = rt.files.get(id); return f && f.ok && f.el && f.el.tagName === 'IMG' && f.el.complete && f.el.naturalWidth ? f.el : null; });
+  function labelPicLoaded(id) {
+    const uses = d => d && d.design && d.design.logo === id;
+    if (!show || !(show.labels || []).some(uses) && !uses(show.speakerStyle)) return;
+    rt.imgVer = (rt.imgVer || 0) + 1; engine.refreshLabelLooks(); refresh('labels'); refresh('speakers');
+  }
   /* a video on air with the native engine: its monitors show the engine's pictures (engine.js altFrame), so this window's own
      copy stops decoding its picture and plays only its sound (28 Nov: the monitors dropped to 8–10 fps while the opening video
      played, on a GTX 1080 and on an RTX 2080 alike). Off air it decodes its picture again, for Preview and the thumbnails. */
@@ -857,7 +864,7 @@
   // the rows a caption covers, worked out from its layout (no drawing, no reading back): its box with room for the animations
   const natMeasure = (() => { let c = null; return () => c || (c = document.createElement('canvas').getContext('2d')); })();
   function natBand(M, L) {
-    const key = L.key || '';
+    const key = (L.key || '') + '|' + (rt.imgVer || 0); // (a logo that loaded since makes the band taller / wider)
     if (M.bands.has(key)) return M.bands.get(key);
     const H = engine.H, lay = L.data ? window.LiveEngine.labelLayout(natMeasure(), engine.W, H, L.data) : null;
     let band = null;
@@ -930,7 +937,7 @@
     let li = 0;
     for (const [id, L] of engine.labels) {
       li++;
-      const state = L.alpha > 0 && L.data && L.shown ? L.shown + '|' + L.key : null, prev = M.labels.get(id);
+      const state = L.alpha > 0 && L.data && L.shown ? L.shown + '|' + L.key + '|' + (rt.imgVer || 0) : null, prev = M.labels.get(id);
       if (state === (prev ? prev.state : null)) continue;
       if (!state) { S.nativeSend({ cmd: 'overlay-remove', id: 'lbl:' + id }); M.labels.delete(id); continue; }
       if (!L.shown.startsWith('full') && prev && now - prev.at < 30) continue;
@@ -987,6 +994,7 @@
         const img = new Image(); img.src = url; await img.decode(); keepBlob(img, url);
         engine.setSource(f.id, img, 'image');
         rt.files.set(f.id, { ok: true, el: img, url, text: `${img.naturalWidth}×${img.naturalHeight}` });
+        labelPicLoaded(f.id);
       } else if (f.kind === 'audio') {
         // music: sound only, played under a shot (no picture)
         v = el('audio', { preload: 'auto' });
@@ -3791,7 +3799,7 @@
       const g = c.getContext('2d');
       backdrop(g, c.width, c.height);
       // drawn larger than real so the design can be seen at thumbnail size
-      const dz = key === holder.style ? holder.design : {}, z0 = labelDesign({ style: key, design: dz });
+      const dz = key === holder.style ? holder.design : keepLogo(holder.design), z0 = labelDesign({ style: key, design: dz });
       drawLabel(toff.getContext('2d'), 320, 180, sampleOf(key, Object.assign({}, dz, { size: z0.size * Math.min(1.9, 2.3 / z0.size), margin: Math.min(z0.margin, 0.06) })), pp);
       g.drawImage(toff, 0, 0, c.width, c.height);
     };
@@ -3801,7 +3809,26 @@
       run(stale, labelAnimMs(sampleOf(key, {}), false), false, pp => drawThumb(c, key, pp));
     };
     const set = (k, v) => { holder.design = Object.assign({}, holder.design, { [k]: v }); onChange(); paint(); };
+    // the logo stays when another look is picked or the design is reset (it is yours, not part of the look)
+    const keepLogo = dz => { const o = {}; for (const k2 of ['logo', 'logoPos', 'logoSize', 'logoGap']) if (dz && dz[k2] !== undefined) o[k2] = dz[k2]; return o; };
     const body = el('div');
+    // your logo in the title: one of the show's pictures (or a new one), beside or above the text
+    const logoBox = d => {
+      const imgs = show.files.filter(f => f.kind === 'image');
+      const whenLoaded = id => new Promise(res => { const t0 = performance.now(); const w = () => { const f = rt.files.get(id); if ((f && f.ok) || performance.now() - t0 > 4000) res(); else setTimeout(w, 100); }; w(); });
+      return el('div', { class: 'logo-box' },
+        el('h4', { style: 'margin:14px 0 4px' }, 'Logo'),
+        el('div', { class: 'field' }, el('span', null, 'Picture'), el('div', { class: 'row' },
+          select([['', 'No logo'], ...imgs.map(f => [f.id, f.name])], d.logo || '', v => { set('logo', v); draw(); paint(); redrawThumbs(); }, { class: 'grow' }),
+          el('button', { class: 'btn small', title: 'Add a picture from your computer (a PNG with a transparent background looks best)', onclick: async () => {
+            const a2 = await addFiles(); const i = a2.find(f => f.kind === 'image'); if (!i) return;
+            await whenLoaded(i.id); set('logo', i.id); draw(); paint(); redrawThumbs();
+          } }, 'Import…'))),
+        d.logo ? el('div', { class: 'field' }, el('span', null, 'Where'), select([['before', 'Before the text'], ['after', 'After the text'], ['above', 'Above the text']], d.logoPos || 'before', v => { set('logoPos', v); redrawThumbs(); })) : null,
+        d.logo ? slider({ label: 'Logo size', min: 0.4, max: 2.5, step: 0.05, value: d.logoSize ?? 1, reset: 1, fmt: v => `${Math.round(v * 100)}%`, onInput: v => set('logoSize', v) }) : null,
+        d.logo ? slider({ label: 'Space to the text', min: 0, max: 3, step: 0.1, value: d.logoGap ?? 1, reset: 1, fmt: v => v ? `${Math.round(v * 100)}%` : 'none', onInput: v => set('logoGap', v) }) : null,
+        el('div', { class: 'muted', style: 'font-size:.82em;margin-top:2px' }, d.logo ? 'Kept when you pick another design. “Use this look for all…” puts it on every title and speaker name.' : 'Choose a picture of the show or import one — a PNG with a transparent background looks best.'));
+    };
     const draw = () => {
       const d = D();
       body.innerHTML = ''; thumbs.length = 0;
@@ -3811,7 +3838,7 @@
         thumbs.push([c, key]);
         return el('button', { class: 'look' + (holder.style === key ? ' sel' : ''), title: 'Use the “' + name + '” design (point at it to see it animate)',
           onmouseenter: () => hoverPlay(c, key),
-          onclick: () => { holder.style = key; holder.design = {}; onChange(); draw(); paint(); play(); } }, c, el('span', null, name));
+          onclick: () => { holder.style = key; holder.design = keepLogo(holder.design); onChange(); draw(); paint(); play(); } }, c, el('span', null, name));
       }));
       const anims = el('div', { class: 'anim-grid' }, LABEL_ANIMS.map(([key, name, hint]) =>
         el('button', { class: 'btn small' + (d.anim === key ? ' sel' : ''), title: hint, onclick: e => {
@@ -3845,7 +3872,8 @@
             slider({ label: 'Size', min: 0.6, max: 1.5, step: 0.02, value: d.subSize, reset: base('subSize'), fmt: v => `${Math.round(v * 100)}%`, onInput: v => set('subSize', v) }),
             slider({ label: 'Letter spacing', min: 0, max: 10, step: 0.5, value: d.subSpacing, reset: base('subSpacing'), fmt: v => v ? `${v}` : 'normal', onInput: v => set('subSpacing', v) }),
             el('div', { class: 'row wrap', style: 'gap:16px;margin:6px 0' },
-              check(' CAPS', d.subUpper, v => set('subUpper', v)), check(' In accent colour', d.subAccent, v => set('subAccent', v)))),
+              check(' CAPS', d.subUpper, v => set('subUpper', v)), check(' In accent colour', d.subAccent, v => set('subAccent', v))),
+            logoBox(d)),
           el('div', null,
             el('h3', null, 'Shape'),
             el('div', { class: 'field' }, el('span', null, 'Layout'), select([['stack', 'A box for each line'], ['panel', 'One panel'], ['tag', 'Small tag above the name'], ['split', 'Side by side, one line'], ['band', 'Full-width band']], layout, v => { set('layout', v); draw(); paint(); })),
@@ -3863,7 +3891,7 @@
             el('div', { class: 'pos-grid' }, ['tl', 'tc', 'tr', 'ml', 'mc', 'mr', 'bl', 'bc', 'br'].map(p => el('button', { class: 'btn' + (d.position === p ? ' sel' : ''), title: p, onclick: () => { set('position', p); draw(); } }, d.position === p ? '●' : ''))),
             slider({ label: 'From edge', min: 0.02, max: 0.25, step: 0.005, value: d.margin, reset: base('margin'), fmt: v => `${Math.round(v * 100)}%`, onInput: v => set('margin', v) }))),
         el('div', { class: 'row', style: 'margin-top:14px' },
-          el('button', { class: 'btn small', onclick: () => { holder.design = {}; onChange(); draw(); paint(); } }, 'Reset this design'),
+          el('button', { class: 'btn small', onclick: () => { holder.design = keepLogo(holder.design); onChange(); draw(); paint(); } }, 'Reset this design'),
           el('button', { class: 'btn small', onclick: () => {
             const look = { style: holder.style, color: holder.color, design: clone(holder.design || {}) };
             show.labels.forEach(L => { Object.assign(L, clone(look)); engine.setLabel(L); });

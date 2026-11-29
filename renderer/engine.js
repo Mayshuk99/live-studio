@@ -439,6 +439,8 @@
     }
 
     /* ---------- labels ---------- */
+    // a picture a label uses (its logo) has just loaded: draw the labels again
+    refreshLabelLooks() { for (const L of this.labels.values()) L.dirty = true; if (this.previewLabel) this.previewLabel.dirty = true; }
     setLabel(label, visible) {
       let L = this.labels.get(label.id);
       if (!L) {
@@ -934,8 +936,12 @@
     font: 'Segoe UI', size: 1, bold: true, italic: false, upper: false, subUpper: false, subSpacing: 0, subSize: 1, subAccent: false,
     textColor: '#ffffff', subColor: '#ffffff', bgColor: '#0a0c12', bgOpacity: 0.88, bar: 'left', barWidth: 12, radius: 0,
     position: 'bl', margin: 0.095, shadow: false, anim: 'slide', animOut: 'reverse', fadeMs: 300,
-    layout: 'stack', subBox: 'auto', skew: 0, fadeEdge: false, accentTitle: false
+    layout: 'stack', subBox: 'auto', skew: 0, fadeEdge: false, accentTitle: false,
+    logo: '', logoPos: 'before', logoSize: 1, logoGap: 1 // a picture of the show (your logo) beside or above the text
   };
+  // the pictures a label's logo can use (Live Studio's window hands this over: id → loaded picture, or null)
+  let labelImg = () => null;
+  const setLabelImages = fn => { labelImg = typeof fn === 'function' ? fn : () => null; };
   const LABEL_PRESETS = {
     'lower':       { font: 'Segoe UI', size: 1, bold: true, upper: false, textColor: '#ffffff', subColor: '#ffffff', bgColor: '#0a0c12', bgOpacity: 0.88, bar: 'left', radius: 0, position: 'bl', margin: 0.095, shadow: false, anim: 'slide', fadeMs: 300 },
     'lower-light': { font: 'Segoe UI', size: 1, bold: true, upper: false, textColor: '#0b1220', subColor: '#ffffff', bgColor: '#ffffff', bgOpacity: 0.96, bar: 'left', radius: 0, position: 'bl', margin: 0.095, shadow: false, anim: 'slide', fadeMs: 300 },
@@ -1079,6 +1085,36 @@
       if (underH) { const uw = 160 * k * z; add({ t: 'bar', row: -1, axis: 'h', x: align === 'l' ? 0 : align === 'r' ? BW - uw : (BW - uw) / 2, y: topH + th + sh + 14 * k * z, w: uw, h: 8 * k * z, fill: accent }); }
     }
 
+    // the logo: beside the label (before / after it) or above it, as tall as the label × its size
+    const img = D.logo ? labelImg(D.logo) : null, iw = img ? img.naturalWidth || img.width || 0 : 0, ih = img ? img.naturalHeight || img.height || 0 : 0;
+    if (iw > 0 && ih > 0) {
+      const lp = D.logoPos || 'before', ls = Math.max(0.2, Math.min(3, +D.logoSize || 1)), gap = 22 * k * z * Math.max(0, +(D.logoGap ?? 1) || 0);
+      const tparts = parts.filter(P => P.t === 'text' && P.str);
+      const textH = tparts.length ? Math.max(...tparts.map(P => P.y + P.px * 0.62)) - Math.min(...tparts.map(P => P.y - P.px * 0.62)) : BH;
+      let lh = (lp === 'above' ? Math.max(textH, 60 * k * z) * 0.9 : BH) * ls, lw = lh * iw / ih;
+      const maxW = W * 0.45; if (lw > maxW) { lh *= maxW / lw; lw = maxW; } // (a very wide logo is kept on screen)
+      const shift = (dx, dy, only) => { for (const P of parts) if (!only || only(P)) { if (P.t === 'text') { P.left += dx; P.y += dy; } else { P.x += dx; P.y += dy; } } };
+      if (full) { // a full-width band: the text moves aside to make room, the logo sits next to it inside the band
+        const isText = P => !(P.t === 'box' && P.w >= W * 0.99) && !(P.t === 'bar' && P.axis === 'h' && P.w >= W * 0.99);
+        const room = lw + gap, dir = lp === 'after' ? -1 : 1, mv = align === 'c' ? dir * room / 2 : (align === 'l' && lp !== 'after') || (align === 'r' && lp === 'after') ? dir * room : 0;
+        if (lp === 'above') { shift(0, lh + gap * 0.5); BH += lh + gap * 0.5; for (const P of parts) if ((P.t === 'box' || P.t === 'bar') && P.w >= W * 0.99) { P.y = 0; if (P.t === 'box') P.h = BH; } }
+        else shift(mv, 0, isText);
+        const tx = parts.filter(P => P.t === 'text' && P.str), L0 = tx.length ? Math.min(...tx.map(P => P.left)) : W / 2, R0 = tx.length ? Math.max(...tx.map(P => P.left + P.w)) : W / 2;
+        const ly = lp === 'above' ? 14 * k * z : (BH - lh) / 2;
+        const lx = lp === 'above' ? (align === 'l' ? L0 : align === 'r' ? R0 - lw : (L0 + R0 - lw) / 2) : lp === 'after' ? R0 + gap : L0 - gap - lw;
+        add({ t: 'img', row: -1, img, x: lx, y: ly, w: lw, h: lh });
+      } else if (lp === 'above') {
+        shift(0, lh + gap * 0.6); BH += lh + gap * 0.6;
+        if (lw > BW) { shift((lw - BW) * (align === 'l' ? 0 : align === 'r' ? 1 : 0.5), 0); BW = lw; }
+        add({ t: 'img', row: -1, img, x: align === 'l' ? 0 : align === 'r' ? BW - lw : (BW - lw) / 2, y: 0, w: lw, h: lh });
+      } else {
+        const ly = (BH - (D.bar === 'under' ? 26 * k * z : 0) - lh) / 2;
+        if (lp === 'after') add({ t: 'img', row: -1, img, x: BW + gap, y: Math.max(0, ly), w: lw, h: lh });
+        else { shift(lw + gap, 0); add({ t: 'img', row: -1, img, x: 0, y: Math.max(0, ly), w: lw, h: lh }); }
+        BW += lw + gap;
+        if (lh > BH) { shift(0, (lh - BH) / 2, P => P.t !== 'img'); for (const P of parts) if (P.t === 'img') P.y = 0; BH = lh; }
+      }
+    }
     const x0 = full ? 0 : align === 'l' ? mx : align === 'r' ? W - mx - BW : (W - BW) / 2;
     const y0 = v === 't' ? my : v === 'b' ? H - my - BH : (H - BH) / 2;
     for (const P of parts) { if (P.t === 'text') { P.left += x0; P.y += y0; } else { P.x += x0; P.y += y0; } }
@@ -1170,6 +1206,7 @@
     return g;
   }
   function paintPart(ctx, P, L, st) {
+    if (P.t === 'img') { try { ctx.drawImage(P.img, P.x, P.y, P.w, P.h); } catch (e) { /* not loaded */ } return; }
     if (P.t === 'text') {
       if (!P.str) return;
       const s = st.chars === undefined ? P.str : P.str.slice(0, st.chars);
@@ -1287,5 +1324,5 @@
     return c;
   }
 
-  window.LiveEngine = { Engine, makeBars, keyCbCr, greenOf, GREEN_DEF, pipRect, NEUTRAL, LABEL_PRESETS, LABEL_STYLES, LABEL_ANIMS, labelDesign, labelAnimMs, drawLabel, labelLayout };
+  window.LiveEngine = { Engine, makeBars, keyCbCr, greenOf, GREEN_DEF, pipRect, NEUTRAL, LABEL_PRESETS, LABEL_STYLES, LABEL_ANIMS, labelDesign, labelAnimMs, drawLabel, labelLayout, setLabelImages };
 })();

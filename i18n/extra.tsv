@@ -486,3 +486,13 @@ Names only: small buttons, no pictures	Только названия: мален
 Stats at the top	Статистика вверху
 The engine / CPU / GPU / frame counter line at the top. Hidden, it still shows a problem (dropped frames, hitches, overheating).	Строка вверху с движком, CPU, GPU и счётчиком кадров. Если скрыта, всё равно покажет проблему (пропуски кадров, рывки, перегрев).
  TAKE to another shot also takes titles and captions off (smoothly)	 TAKE на другой кадр плавно убирает титры и подписи
+No logo	Без логотипа
+Add a picture from your computer (a PNG with a transparent background looks best)	Добавить картинку с компьютера (лучше всего PNG с прозрачным фоном)
+Where	Где
+Before the text	Перед текстом
+After the text	После текста
+Above the text	Над текстом
+Logo size	Размер логотипа
+Space to the text	Отступ до текста
+Kept when you pick another design. “Use this look for all…” puts it on every title and speaker name.	Сохраняется при выборе другого дизайна. «Использовать этот вид для всех…» добавит его во все титры и подписи выступающих.
+Choose a picture of the show or import one — a PNG with a transparent background looks best.	Выберите картинку из шоу или импортируйте — лучше всего PNG с прозрачным фоном.
