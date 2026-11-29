@@ -2467,6 +2467,16 @@
     box.addEventListener('pointerdown', () => { rt.sizeDrag = true; });
     return box;
   }
+  /* Titles & Graphics: how its buttons look — wide (picture beside the name), tiles (picture above the name, about
+     square) or names only */
+  function headGfxView() {
+    const cur = settings.ui.gfxView || 'wide';
+    const b = (v, ico, tip) => el('button', { class: 'seg-btn' + (cur === v ? ' sel' : ''), title: tip, onclick: () => { settings.ui.gfxView = v; saveSettings(); renderGrid(); } }, ico);
+    return el('div', { class: 'seg head-view' },
+      b('wide', '▭', 'Wide buttons: picture beside the name'),
+      b('tile', '▢', 'Square tiles: picture above the name'),
+      b('name', '☰', 'Names only: small buttons, no pictures'));
+  }
   function headSize(panelId) {
     const k = SIZE_KEYS[panelId];
     if (!k) return null;
@@ -2606,7 +2616,7 @@
         el('button', { class: 'btn small', title: 'Shorter', onclick: () => resize(p, 0, -1) }, '▴'),
         el('button', { class: 'btn small', title: 'Taller', onclick: () => resize(p, 0, 1) }, '▾'),
         el('button', { class: 'btn small danger', title: 'Hide panel', onclick: () => { p.hidden = true; saveSettings(); renderGrid(); } }, '✕'));
-      const head = el('div', { class: 'panel-head' }, el('h3', null, PANEL_DEFS[p.id].title), el('span', { class: 'head-hint' }, PANEL_DEFS[p.id].hint || ''), p.id === 'speakers' ? null : headSize(p.id), tools); // (People: among its own tools in the header row)
+      const head = el('div', { class: 'panel-head' }, el('h3', null, PANEL_DEFS[p.id].title), el('span', { class: 'head-hint' }, PANEL_DEFS[p.id].hint || ''), p.id === 'speakers' ? null : headSize(p.id), p.id === 'labels' ? headGfxView() : null, tools); // (People: among its own tools in the header row)
       const body = el('div', { class: 'panel-body' });
       const placed = p.x !== undefined && p.y !== undefined;
       const panel = el('section', { class: 'panel', style: placed ? `grid-column: ${p.x + 1} / span ${p.w}; grid-row: ${p.y + 1} / span ${p.h};` : `grid-column: span ${p.w}; grid-row: span ${p.h};`, dataset: { id: p.id } }, head, body);
@@ -3849,6 +3859,8 @@
   RENDER.labels = body => {
     body.innerHTML = '';
     body.classList.add('gfx-body');
+    const gv = settings.ui.gfxView || 'wide';
+    body.classList.toggle('v-tile', gv === 'tile'); body.classList.toggle('v-name', gv === 'name');
     const row = el('div', { class: 'tile-row' });
     const inQuick = quickIds();
     const items = gfxItems().filter(it => !inQuick.has(it.id)); // translation & logos are on the quick buttons

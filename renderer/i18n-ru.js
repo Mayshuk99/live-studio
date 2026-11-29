@@ -1347,7 +1347,10 @@ window.I18N_RU = {
     "Drag to make it wider or narrower": "Потяните, чтобы сделать шире или уже",
     "Drag to make it taller or shorter": "Потяните, чтобы сделать выше или ниже",
     "Drag to resize": "Потяните, чтобы изменить размер",
-    "No room there — move or shrink the panel next to it first (or drag this one somewhere else).": "Там нет места — сначала сдвиньте или уменьшите соседнюю панель (или перетащите эту в другое место)."
+    "No room there — move or shrink the panel next to it first (or drag this one somewhere else).": "Там нет места — сначала сдвиньте или уменьшите соседнюю панель (или перетащите эту в другое место).",
+    "Wide buttons: picture beside the name": "Широкие кнопки: картинка рядом с названием",
+    "Square tiles: picture above the name": "Квадратные плитки: картинка над названием",
+    "Names only: small buttons, no pictures": "Только названия: маленькие кнопки без картинок"
   },
   tpl: [
     ["“{0}” not found — using the Windows default for now", "«{0}» не найдено — пока используется устройство Windows по умолчанию"],
