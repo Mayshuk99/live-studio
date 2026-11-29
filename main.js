@@ -414,6 +414,30 @@ function logOpen() {
 ipcMain.handle('log:write', async (e, text) => { try { await fs.promises.appendFile(logOpen(), String(text)); return true; } catch (err) { return false; } });
 ipcMain.handle('log:info', () => { try { return { file: logOpen(), dir: logDir() }; } catch (e) { return { file: '', dir: '' }; } });
 ipcMain.handle('log:show', () => { try { shell.showItemInFolder(logOpen()); } catch (e) { /* */ } });
+/* A performance recording of this window and the graphics card's process (Chrome's own trace, like chrome://tracing), for
+   when the monitors in the window slow down although nothing in Live Studio's own numbers explains it (28 Nov: 8–10 screen
+   refreshes a second while a video played). Saved next to the log, a few seconds long, once a session. */
+let traceBusy = false;
+ipcMain.handle('perf:trace', async (e, secs) => {
+  if (traceBusy) return { error: 'already recording' };
+  traceBusy = true;
+  try {
+    const { contentTracing } = require('electron');
+    await contentTracing.startRecording({
+      included_categories: ['toplevel', 'viz', 'gpu', 'cc', 'benchmark', 'blink', 'media', 'renderer.scheduler', 'disabled-by-default-gpu.service', 'disabled-by-default-viz.gpu_composite_time', 'disabled-by-default-devtools.timeline']
+    });
+    await new Promise(r => setTimeout(r, Math.max(2, Math.min(10, +secs || 6)) * 1000));
+    const t = new Date(), z = n => String(n).padStart(2, '0');
+    const file = path.join(logDir(), `Live Studio trace ${t.getFullYear()}-${z(t.getMonth() + 1)}-${z(t.getDate())} ${z(t.getHours())}-${z(t.getMinutes())}-${z(t.getSeconds())}.json`);
+    const out = await contentTracing.stopRecording(file);
+    let size = 0; try { size = fs.statSync(out).size; } catch (x) { /* */ }
+    try { // keep the newest 5
+      const old = fs.readdirSync(logDir()).filter(f => /^Live Studio trace .*\.json$/.test(f)).sort();
+      for (const f of old.slice(0, Math.max(0, old.length - 5))) fs.unlinkSync(path.join(logDir(), f));
+    } catch (x) { /* */ }
+    return { file: out, size };
+  } catch (err) { return { error: String((err && err.message) || err) }; } finally { traceBusy = false; }
+});
 // which FFmpeg (the encoder engine) is installed, shown in Settings → About
 ipcMain.handle('app:ffmpeg', () => new Promise(resolve => {
   require('child_process').execFile(ffmpegPath(), ['-hide_banner', '-version'], { timeout: 5000, windowsHide: true }, (err, out) => {
@@ -613,7 +637,7 @@ function pcStart() {
   if (process.platform === 'win32') {
     // (the GPU counters are only read when there is no NVIDIA tool — reading them costs processor time itself)
     // FF| lists each FFmpeg's processor time in ms, and PS| this loop's own, so the log can show what each one costs
-    const script = "$ErrorActionPreference='SilentlyContinue'; $nv=[bool](Get-Command nvidia-smi); while($true){ $g=''; $t=''; $s=$null; if(-not $nv){ $s=(Get-Counter '\\GPU Engine(*)\\Utilization Percentage').CounterSamples }; if($s){ $m=0; $s | Group-Object { if($_.InstanceName -match 'engtype_(\\w+)'){$matches[1]} } | ForEach-Object { $v=($_.Group | Measure-Object CookedValue -Sum).Sum; if($v -gt $m){$m=$v} }; $g=[math]::Min(100,[math]::Round($m)) }; $z=Get-CimInstance -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature; if($z){ $t=[math]::Round((($z | Measure-Object CurrentTemperature -Maximum).Maximum/10)-273.15) }; Write-Output ('PC|{0}|{1}' -f $g,$t); $f=(Get-Process -Name ffmpeg,ls-engine,ls-vst | ForEach-Object { '{0}:{1}' -f $_.Id,[long]$_.TotalProcessorTime.TotalMilliseconds }) -join ','; Write-Output ('FF|' + $f); Write-Output ('PS|' + [long](Get-Process -Id $PID).TotalProcessorTime.TotalMilliseconds); $o=(Get-Process | ForEach-Object { if($_.CPU){ '{0}:{1}:{2}' -f $_.Id,$_.ProcessName,[long]($_.CPU*1000) } }) -join ','; Write-Output ('OT|' + $o); Start-Sleep -Seconds 3 }";
+    const script = "$ErrorActionPreference='SilentlyContinue'; $nv=[bool](Get-Command nvidia-smi); while($true){ $g=''; $t=''; $s=$null; if(-not $nv){ $s=(Get-Counter '\\GPU Engine(*)\\Utilization Percentage').CounterSamples }; if($s){ $m=0; $s | Group-Object { if($_.InstanceName -match 'engtype_(\\w+)'){$matches[1]} } | ForEach-Object { $v=($_.Group | Measure-Object CookedValue -Sum).Sum; if($v -gt $m){$m=$v} }; $g=[math]::Min(100,[math]::Round($m)) }; $z=Get-CimInstance -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature; if($z){ $t=[math]::Round((($z | Measure-Object CurrentTemperature -Maximum).Maximum/10)-273.15) }; Write-Output ('PC|{0}|{1}' -f $g,$t); $f=(Get-Process -Name ffmpeg,ls-engine,ls-vst | ForEach-Object { '{0}:{1}' -f $_.Id,[long]$_.TotalProcessorTime.TotalMilliseconds }) -join ','; Write-Output ('FF|' + $f); Write-Output ('PS|' + [long](Get-Process -Id $PID).TotalProcessorTime.TotalMilliseconds); $o=(Get-Process | ForEach-Object { if($_.CPU){ '{0}:{1}:{2}' -f $_.Id,$_.ProcessName,[long]($_.CPU*1000) } }) -join ','; Write-Output ('OT|' + $o); $k=($k+1)%3; if($k -eq 0){ $c=(Get-Counter '\\Process(*)\\% Processor Time').CounterSamples | Where-Object { $_.InstanceName -notmatch '^(_total|idle)$' } | Sort-Object CookedValue -Descending | Select-Object -First 12; Write-Output ('OC|' + (($c | ForEach-Object { '{0}:{1}' -f $_.InstanceName,[math]::Round($_.CookedValue) }) -join ',')) }; Start-Sleep -Seconds 3 }";
     try {
       const ps = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
       const ffPrev = new Map(), otPrev = new Map(); let psPrev = null;
@@ -641,6 +665,14 @@ function pcStart() {
           pc.top = Object.entries(byName).filter(([, v]) => v >= 1).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([n, v]) => [n, Math.round(v * 10) / 10]);
           continue;
         }
+        if (line.startsWith('OC|')) { // the same from Windows' own counters, which also see the protected system processes (System, antivirus, dwm…)
+          const L = [];
+          for (const it of line.slice(3).split(',')) { const i = it.lastIndexOf(':'); if (i < 1) continue; const name = it.slice(0, i).replace(/#\d+$/, ''), v = +it.slice(i + 1) / cores;
+            if (!isFinite(v) || v < 1 || /^(live studio|ffmpeg|ls-engine|ls-vst|ls-ndi|powershell)$/i.test(name)) continue;
+            const o = L.find(x => x[0] === name); if (o) o[1] += v; else L.push([name, v]); }
+          pc.topSys = L.sort((a, b) => b[1] - a[1]).slice(0, 5).map(([n, v]) => [n, Math.round(v * 10) / 10]); pc.topSysAt = now;
+          continue;
+        }
         if (line.startsWith('PS|')) { const ms = +line.slice(3); if (psPrev && now > psPrev.t) pc.ps = Math.max(0, 100 * (ms - psPrev.ms) / (now - psPrev.t) / cores); psPrev = { t: now, ms }; continue; }
         const m = line.match(/^PC\|(\d*)\|(-?\d*)/); if (!m) continue; if (!pc.nv && m[1] !== '') pc.gpu = +m[1]; if (m[2] !== '' && +m[2] > 0 && +m[2] < 120) pc.cpuTemp = +m[2];
       } });
@@ -661,7 +693,7 @@ ipcMain.handle('pc:stats', () => {
     if (pc.ps !== undefined) parts.monitor = r1(pc.ps);
     if (pc.cpu !== null) parts.otherPrograms = r1(Math.max(0, pc.cpu - Object.values(parts).reduce((a, b) => a + b, 0)));
   }
-  return { cpu: pc.cpu, cpuTemp: pc.cpuTemp, gpu: pc.gpu, gpuTemp: pc.gpuTemp, gpuName: pc.gpuName, mem: pc.mem, cores: os.cpus().length, cpuName: (os.cpus()[0] || {}).model, parts, topOther: pc.top || [], decode: decodeInfo, gpuFeat: gpuFeat() };
+  return { cpu: pc.cpu, cpuTemp: pc.cpuTemp, gpu: pc.gpu, gpuTemp: pc.gpuTemp, gpuName: pc.gpuName, mem: pc.mem, cores: os.cpus().length, cpuName: (os.cpus()[0] || {}).model, parts, topOther: pc.topSys && Date.now() - pc.topSysAt < 15000 && pc.topSys.length ? pc.topSys : pc.top || [], decode: decodeInfo, gpuFeat: gpuFeat() };
 });
 
 /* ---------- web page overlays: pages rendered off-screen (like a browser source) ---------- */

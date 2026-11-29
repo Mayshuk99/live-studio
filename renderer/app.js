@@ -6096,6 +6096,12 @@
       if (missed > 0) flags.push('miss'); if (rep > 0 || skip > 0) flags.push('cam');
       const cs = engine._clockSrc(), mode = cs && cs.sync ? `sync q${cs.q ? cs.q.length : 0}` : st.locked ? 'cam-lock' : 'refresh';
       const rafs = Math.max(0, (st.rafs || 0) - (prev.rafs || 0)); prev.rafs = st.rafs || 0; // screen refreshes this window was given
+      // the window given few screen refreshes for 3 s in a row on air: a performance recording of it, once a session (main.js perf:trace)
+      prev.slow = rafs && rafs < 30 ? (prev.slow || 0) + 1 : 0;
+      if (prev.slow >= 3 && !rt.traced && S.perfTrace && (rt.live || rt.rec)) {
+        rt.traced = true; logEvent('TRACE', 'the monitors get few screen refreshes: recording 6 s of this window’s performance for troubleshooting…');
+        S.perfTrace(6).then(r => logEvent('TRACE', r && r.file ? `performance recording saved: ${r.file} (${Math.round((r.size || 0) / 1e6)} MB) — please send it with this log` : `performance recording failed: ${(r && r.error) || '?'}`)).catch(() => {});
+      }
       let line = `out ${st.fps}fps${rafs && rafs < 50 ? ` (refreshes ${rafs})` : ''} miss ${missed} draw ${st.renderMs.toFixed(1)}ms ui ${(rt.uiMs || 0).toFixed(1)}ms` + (busy.length ? ` busy ${busy.length}×${Math.round(Math.max(...busy))}ms` : '');
       line += ` | air "${nameOf(engine.trans ? engine.trans.to : engine.programId)}" ${mode} rep ${rep} skip ${skip}`;
       { const ve = st.vidEng || 0, vo = st.vidOwn || 0; st.vidEng = 0; st.vidOwn = 0; if (ve || vo) line += ` video pictures: engine ${ve} own ${vo}`; } // (the window's monitors: the engine's pictures of the video on air, or its own copy's)

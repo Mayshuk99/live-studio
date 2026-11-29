@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('studio', {
   platform: process.platform,
   version: () => ipcRenderer.invoke('app:version'),
   logWrite: text => ipcRenderer.invoke('log:write', text),
+  perfTrace: secs => ipcRenderer.invoke('perf:trace', secs),
   nativeDevices: () => ipcRenderer.invoke('native:devices'),
   // native engine (OBS-style)
   nativeStart: opts => ipcRenderer.invoke('native:start', opts),
