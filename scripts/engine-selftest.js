@@ -12,13 +12,16 @@ const W = 1280, H = 720;
 if (process.argv[4] === '--iso-net') { require('./engine-selftest-isonet')(exe, ff); return; }
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ls-engine-test-'));
 const e = new NativeEngine();
-const stats = []; let exited = null, ready = false, camOk = false, outLines = [], pv = 0, pvBad = 0, pvFlat = 0;
+const stats = []; let exited = null, ready = false, camOk = false, outLines = [], pv = 0, pvBad = 0, pvFlat = 0, vf = 0, vfBad = 0, vfFlat = 0;
 const videoLog = [];
 const PW = 640, PH = 360; // the window's camera pictures (YUV 4:2:0, see engine/preview.go)
 e.on('msg', (h, payload) => {
   if (h.ev === 'cam-frame') {
     if (h.fmt !== 'yuv' || h.w !== PW || h.h !== PH || !payload || payload.length !== PW * PH * 3 / 2) pvBad++;
     else { pv++; let lo = 255, hi = 0; for (let i = 0; i < PW * PH; i += 97) { lo = Math.min(lo, payload[i]); hi = Math.max(hi, payload[i]); } if (hi - lo < 40) pvFlat++; }
+  } else if (h.ev === 'vid-frame') { // the video on air, for the window's monitors (instead of the window's own copy)
+    if (h.id !== 'v1' || h.fmt !== 'yuv' || h.w !== PW || h.h !== PH || !payload || payload.length !== PW * PH * 3 / 2) vfBad++;
+    else { vf++; let lo = 255, hi = 0; for (let i = 0; i < PW * PH; i += 97) { lo = Math.min(lo, payload[i]); hi = Math.max(hi, payload[i]); } if (hi - lo < 40) vfFlat++; }
   } else if (h.ev === 'ready') ready = true;
   else if (h.ev === 'stats') stats.push(h);
   else if (h.ev === 'cam-status' && h.ok) camOk = true;
@@ -29,7 +32,7 @@ e.on('msg', (h, payload) => {
 const fail = msg => { console.error('FAIL', msg); process.exit(1); };
 if (!e.start(exe, { w: W, h: H, fpsNum: 60000, fpsDen: 1001, ffmpeg: ff })) fail('engine did not start');
 e.send({ cmd: 'camera', id: 'A', args: ['-re', '-f', 'lavfi', '-i', `testsrc2=size=${W}x${H}:rate=60000/1001`] });
-e.send({ cmd: 'preview', cam: { w: PW, h: PH, every: 2, fmt: 'yuv' }, cams: ['A'], pgm: { w: 0, h: 0, every: 0 } });
+e.send({ cmd: 'preview', cam: { w: PW, h: PH, every: 2, fmt: 'yuv' }, cams: ['A'], vids: true, pgm: { w: 0, h: 0, every: 0 } });
 const ow = 400, oh = 80, px = new Uint8Array(ow * oh * 4).fill(200);
 let ph = 0;
 // sound like the program's sound thread makes it: exactly as many samples as time has passed. When this script is held up
@@ -91,6 +94,9 @@ at(12, async () => {
   if (!/each picture shown twice/.test(vidLine)) fail('a 30 fps video in a 59.94 program should come at half the rate');
   if (!vidPid || !camPid) fail('the engine did not report its processes');
   if (pv < 100 || pvBad || pvFlat > pv / 10) fail(`camera pictures for the window: ${pv} good, ${pvBad} wrong, ${pvFlat} flat`);
+  // (a 30 fps clip on air for about 3.5 s: each new picture once)
+  console.log(`video pictures for the window: ${vf} good, ${vfBad} wrong, ${vfFlat} flat`);
+  if (vf < 50 || vfBad || vfFlat > vf / 10) fail(`video pictures for the window: ${vf} good, ${vfBad} wrong, ${vfFlat} flat`);
   console.log(`sound: ${gaps} gaps in all, ${gapsBig} while three 4K graphics were prepared`);
   if (gapsBig) fail(`the sound had ${gapsBig} gap(s) while big graphics were prepared`);
   if (!exited || exited.code !== 0) fail('recording did not finish cleanly');

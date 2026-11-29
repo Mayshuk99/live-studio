@@ -89,12 +89,14 @@ type Engine struct {
 	outputs  map[string]*Output
 	groupGo  map[string]bool // outputs started together (recording + ISO): all get their first frame on the same tick
 	pool     chan *Frame
-	scA, scB *Frame
+	scB      *Frame
 	vidTick  map[string]uint64
 
 	pvPgmW, pvPgmH, pvPgmEvery int
 	pvCamW, pvCamH, pvCamEvery int
-	pvCamYUV                   bool // the window takes YUV 4:2:0 pictures (sharper for the same data)
+	pvCamYUV                   bool           // the window takes YUV 4:2:0 pictures (sharper for the same data)
+	pvVids                     bool           // the window also takes the pictures of the videos on air (instead of drawing its own)
+	vidSent                    map[string]int // the picture of each video the window has
 	pvCams                     []string
 	kA, kS                     []byte // green screen: alpha and colour kept, per colour sample
 	pipFrame                   *Frame // the small picture, drawn at its own size
@@ -136,7 +138,7 @@ func newEngine(m Msg) *Engine {
 		e.moveSpeed = m.num("moveSpeed")
 	}
 	e.period = time.Duration(float64(time.Second) * float64(e.fpsDen) / float64(e.fpsNum))
-	e.scA, e.scB = newFrame(e.W, e.H), newFrame(e.W, e.H)
+	e.scB = newFrame(e.W, e.H)
 	e.black.dur = 1
 	return e
 }
@@ -228,6 +230,7 @@ func (e *Engine) command(cmd string, m Msg, payload []byte) {
 		delete(e.cams, id)
 		delete(e.videos, id)
 		delete(e.stills, id)
+		delete(e.vidSent, id)
 		e.mu.Unlock()
 		if c != nil {
 			c.stop()
@@ -269,7 +272,7 @@ func (e *Engine) command(cmd string, m Msg, payload []byte) {
 		e.mu.Unlock()
 	case "video":
 		id := m.str("id")
-		v := newVideo(e, id, m.str("path"), m.str("name"), m.boolean("loop"))
+		v := newVideo(e, id, m.str("path"), m.str("name"), m.boolean("loop"), m.str("hw"))
 		e.mu.Lock()
 		old := e.videos[id]
 		e.videos[id] = v
@@ -373,6 +376,9 @@ func (e *Engine) command(cmd string, m Msg, payload []byte) {
 		}
 		if m.has("cams") {
 			e.pvCams = m.strs("cams")
+		}
+		if m.has("vids") {
+			e.pvVids = m.boolean("vids")
 		}
 		e.mu.Unlock()
 	}
@@ -731,9 +737,10 @@ func (e *Engine) tick(n uint64, now time.Time) time.Duration {
 			e.trans = nil
 			e.renderBase(of.f, e.cur, n)
 		} else {
-			e.renderBase(e.scA, e.cur, n)
+			// (the old picture straight into the output, the new one beside it, mixed in place: one picture less to copy)
+			e.renderBase(of.f, e.cur, n)
 			e.renderBase(e.scB, e.trans.to, n)
-			lerpFrames(of.f, e.scA, e.scB, int(ease(math.Max(0, p))*256+0.5))
+			lerpFrames(of.f, of.f, e.scB, int(ease(math.Max(0, p))*256+0.5))
 		}
 	} else {
 		e.renderBase(of.f, e.cur, n)
@@ -848,6 +855,30 @@ func (e *Engine) tick(n uint64, now time.Time) time.Duration {
 			}
 		}
 	}
+	// the videos on air: each new picture once (a 29.97 video in a 59.94 program: 30 a second), so the window's monitors
+	// show the engine's pictures and the window does not have to put its own copy of the video on the graphics card
+	type pvVid struct {
+		id string
+		f  *Frame
+	}
+	var pvV []pvVid
+	if e.pvVids && camW > 0 && camH > 0 && camYUV {
+		if e.vidSent == nil {
+			e.vidSent = map[string]int{}
+		}
+		for id, v := range e.videos {
+			if e.vidTick[id] != n+1 { // not drawn this frame (not on air)
+				continue
+			}
+			v.mu.Lock()
+			f, cn := v.cur, v.curN
+			v.mu.Unlock()
+			if f != nil && e.vidSent[id] != cn {
+				e.vidSent[id] = cn
+				pvV = append(pvV, pvVid{id, f}) // (v.cur stays as it is until the next frame: only this loop changes it)
+			}
+		}
+	}
 	e.mu.Unlock()
 	rt := time.Since(t0)
 	e.st.renderSum += rt
@@ -859,6 +890,14 @@ func (e *Engine) tick(n uint64, now time.Time) time.Duration {
 		buf := make([]byte, pgmW*pgmH*4)
 		toRGBA(of.f, pgmW, pgmH, buf)
 		sendLossy(Msg{"ev": "pgm-frame", "w": pgmW, "h": pgmH}, buf)
+	}
+	for _, pv := range pvV {
+		if !sendRoom() {
+			break
+		}
+		pw, ph := camW&^1, camH&^1
+		f := pv.f
+		sendLossyPacket(packetFill(Msg{"ev": "vid-frame", "id": pv.id, "w": pw, "h": ph, "fmt": "yuv"}, pw*ph*3/2, func(b []byte) { toYUVSmall(f, pw, ph, b) }))
 	}
 	for i, c := range pvCams {
 		if !sendRoom() {

@@ -7,6 +7,7 @@ import (
 	"math"
 	"os/exec"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -24,10 +25,12 @@ type Video struct {
 	id, path string
 	name     string
 	loop     bool
-	soft     bool    // the graphics card could not decode it: the processor does
-	step     int     // output frames per decoded frame: 2 for a 29.97 video in a 59.94 program (half the data)
-	phase    int     // output frames the current picture has been shown
-	srcFps   float64 // the file's own frame rate (0: not known)
+	soft     bool     // the graphics card could not decode it: the processor does
+	hw       []string // the graphics card's decoders still to try, best first (then FFmpeg's own choice)
+	curN     int      // counts the pictures shown (a new one for the window's monitors)
+	step     int      // output frames per decoded frame: 2 for a 29.97 video in a 59.94 program (half the data)
+	phase    int      // output frames the current picture has been shown
+	srcFps   float64  // the file's own frame rate (0: not known)
 	probed   bool
 	e        *Engine
 	mu       sync.Mutex
@@ -42,11 +45,11 @@ type Video struct {
 	repeats  int
 }
 
-func newVideo(e *Engine, id, path, name string, loop bool) *Video {
+func newVideo(e *Engine, id, path, name string, loop bool, hw string) *Video {
 	if name == "" {
 		name = id
 	}
-	v := &Video{id: id, path: path, name: name, loop: loop, e: e, free: make(chan *Frame, 6), step: 1}
+	v := &Video{id: id, path: path, name: name, loop: loop, e: e, free: make(chan *Frame, 6), step: 1, hw: hwOrder(hw)}
 	v.restart(0)
 	return v
 }
@@ -89,6 +92,42 @@ func (v *Video) recycle(f *Frame) {
 	}
 }
 
+/*
+Which of the graphics card's decoders to ask for. FFmpeg's "auto" takes DXVA2 first on Windows, the old
+
+	Direct3D 9 way: copying its pictures back made the whole graphics card wait, the window's monitors stuttered and
+	the video itself fell behind while it played (28 Nov). NVIDIA's own (cuda) and Direct3D 11 copy them back without
+	that. hint: what Live Studio found works for its encoders. One that fails to start is not asked again.
+*/
+var (
+	hwMu   sync.Mutex
+	hwDead = map[string]bool{}
+)
+
+func hwOrder(hint string) []string {
+	var l []string
+	switch hint {
+	case "cuda", "d3d11va", "dxva2":
+		l = append(l, hint)
+	}
+	if runtime.GOOS == "windows" {
+		l = append(l, "cuda", "d3d11va")
+	} else {
+		l = append(l, "cuda")
+	}
+	var out []string
+	seen := map[string]bool{}
+	hwMu.Lock()
+	defer hwMu.Unlock()
+	for _, h := range l {
+		if !seen[h] && !hwDead[h] {
+			seen[h] = true
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
 // what FFmpeg says about the file and the decoding (it prints this before the first picture)
 var (
 	reVidStream = regexp.MustCompile(`Stream #0:\d+.*?: Video: (\w+)`)
@@ -118,7 +157,10 @@ func probeFps(ffmpeg, path string) float64 {
 func (v *Video) decode(gen int, t float64) {
 	e := v.e
 	v.mu.Lock()
-	soft, probed := v.soft, v.probed
+	soft, probed, hwName := v.soft, v.probed, ""
+	if len(v.hw) > 0 {
+		hwName = v.hw[0]
+	}
 	v.mu.Unlock()
 	if !probed {
 		fps := probeFps(e.ffmpeg, v.path)
@@ -139,8 +181,12 @@ func (v *Video) decode(gen int, t float64) {
 	}
 	v.mu.Unlock()
 	args := []string{"-hide_banner", "-loglevel", "verbose", "-nostats", "-nostdin"}
-	if !soft {
-		args = append(args, "-hwaccel", "auto")
+	if !soft { // (see hwOrder)
+		if hwName != "" {
+			args = append(args, "-hwaccel", hwName)
+		} else {
+			args = append(args, "-hwaccel", "auto")
+		}
 	}
 	if v.loop {
 		args = append(args, "-stream_loop", "-1")
@@ -214,7 +260,9 @@ func (v *Video) decode(gen int, t float64) {
 					errs = append(errs, l)
 				}
 				infoMu.Unlock()
-				logOnce("vid-"+v.id+l, 30*time.Second, "video %s: %s", v.name, l)
+				if hwName == "" || soft { // (a decoder being tried: its complaints go in one line if it fails)
+					logOnce("vid-"+v.id+l, 30*time.Second, "video %s: %s", v.name, l)
+				}
 				continue
 			}
 			infoMu.Unlock()
@@ -242,6 +290,9 @@ func (v *Video) decode(gen int, t float64) {
 				if step == 2 {
 					c += fmt.Sprintf(" · sent at %.4g fps, each picture shown twice", out/2)
 				}
+				if h == "" && hwName != "" && !soft {
+					h = hwName
+				}
 				if h != "" && hf != "" {
 					how = "decoded by the processor (the graphics card, " + h + ", could not: " + hf + ")"
 				} else if h != "" {
@@ -264,20 +315,36 @@ func (v *Video) decode(gen int, t float64) {
 		}
 		ch <- f // waits while paused / ahead
 	}
-	cmd.Wait()
+	werr := cmd.Wait()
 	<-errDone
+	infoMu.Lock()
+	why := strings.Join(errs, " / ")
+	failed := werr != nil || hwFail != ""
+	infoMu.Unlock()
+	if why == "" && werr != nil {
+		why = werr.Error()
+	}
 	v.mu.Lock()
-	retry := v.gen == gen && frames == 0 && !v.soft
-	if retry {
+	// FFmpeg failed before the first picture: first FFmpeg's own choice, then the processor. (No picture without an
+	// error is the end of the file, e.g. moved to its very end: not a reason to give up on the graphics card —
+	// 28 Nov that switched the opening video to the processor for the rest of the evening.)
+	retry := v.gen == gen && frames == 0 && failed && !v.soft
+	next := retry && hwName != "" && len(v.hw) > 0 && v.hw[0] == hwName
+	if next {
+		v.hw = v.hw[1:]
+	} else if retry {
 		v.soft = true
 	} else if v.gen == gen {
 		v.ended = true
 	}
 	v.mu.Unlock()
-	if retry { // nothing came with the graphics card: once more on the processor
-		infoMu.Lock()
-		why := strings.Join(errs, " / ")
-		infoMu.Unlock()
+	if next {
+		hwMu.Lock()
+		hwDead[hwName] = true
+		hwMu.Unlock()
+		logf("video %s: no picture with the graphics card's %s decoder — trying the next way (%s)", v.name, hwName, why)
+		go v.decode(gen, t)
+	} else if retry {
 		logf("video %s: no picture with graphics-card decoding — decoding on the processor instead (%s)", v.name, why)
 		go v.decode(gen, t)
 	}
@@ -299,6 +366,7 @@ func (v *Video) frame() *Frame {
 			v.mu.Lock()
 			old := v.cur
 			v.cur = f
+			v.curN++
 			v.phase = 1
 			if playing && old != nil {
 				v.pos += float64(step) * float64(v.e.fpsDen) / float64(v.e.fpsNum)

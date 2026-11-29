@@ -313,6 +313,16 @@
       s.patches.push(f);
       if (s.patches.length > 120) s.patches = s.patches.slice(-60); // never let a backlog build up
     }
+    /* a video file on air with the native engine: the engine's own small pictures of it (YUV, like its cameras), so this
+       window does not put each picture of its own copy of the video on the graphics card (28 Nov: the window's
+       monitors dropped to 8–40 fps while the opening video played). Its own copy still plays, for the sound and for
+       when the engine stops sending (the video not on air): then its picture is taken again. */
+    altFrame(id, f) {
+      const s = this.sources.get(id);
+      if (!s || s.kind !== 'video' || !f || !f.data) return;
+      const A = s.alt || (s.alt = { tex: this._newTex(), w: 0, h: 0, pend: null, at: 0 });
+      A.pend = f; A.at = performance.now();
+    }
     // a new picture for an existing picture source (the next slide): no gap, the old one shows until it is uploaded
     swapImage(id, el) {
       const s = this.sources.get(id);
@@ -324,6 +334,7 @@
       const s = this.sources.get(id);
       if (s) {
         if (s.reader) { s.sync = false; try { s.reader.cancel(); } catch (e) { /* */ } for (const f of s.q || []) f.close(); s.q = []; }
+        if (s.alt) this.gl.deleteTexture(s.alt.tex);
         this.gl.deleteTexture(s.tex); this.sources.delete(id);
       }
     }
@@ -331,6 +342,7 @@
       const s = this.sources.get(id);
       if (!s) return null;
       if (s.kind === 'raw' || (s.sync && s.w && s.h)) return s.w && s.h ? { w: s.w, h: s.h } : null;
+      if (s.useAlt && s.alt.w) return { w: s.alt.w, h: s.alt.h }; // (the engine's picture: the output's shape, as on air)
       const el = s.el;
       const w = el.videoWidth || el.naturalWidth || el.width || 0;
       const h = el.videoHeight || el.naturalHeight || el.height || 0;
@@ -386,6 +398,20 @@
         return s;
       }
       if (s.kind === 'video') {
+        const A = s.alt;
+        if (A && performance.now() - A.at < 400) {             // the engine's pictures (see altFrame)
+          const f = A.pend;
+          if (f) {
+            gl.bindTexture(gl.TEXTURE_2D, A.tex);
+            gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+            if (A.w === f.w && A.h === f.h) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, f.w, f.h * 3 / 2, gl.RED, gl.UNSIGNED_BYTE, f.data);
+            else gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, f.w, f.h * 3 / 2, 0, gl.RED, gl.UNSIGNED_BYTE, f.data);
+            gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+            A.w = f.w; A.h = f.h; A.pend = null; s.ver = (s.ver || 0) + 1;
+          }
+          if (A.w) { s.useAlt = true; s.ready = true; return s; }
+        }
+        if (s.useAlt) { s.useAlt = false; s.fresh = true; s.ver = (s.ver || 0) + 1; } // back to its own copy: take its picture now
         if (el.readyState < 2 || !el.videoWidth) { s.ready = false; return s; }
         if (s.rvfc && !s.fresh && s.uploaded) {
           // safety net: if frame callbacks stop arriving while playing, fall back to uploading every frame
@@ -566,7 +592,8 @@
       const s = this.sources.get(sourceId);
       if (!s || !s.ready) { if (!key) this._solid(rect, [0.07, 0.08, 0.1, 1], opacity); return; }
       const c = this.bypass.has(sourceId) ? NEUTRAL : (this.colors.get(sourceId) || NEUTRAL);
-      gl.bindTexture(gl.TEXTURE_2D, s.tex);
+      const yuv = s.yuv || s.useAlt;
+      gl.bindTexture(gl.TEXTURE_2D, s.useAlt ? s.alt.tex : s.tex);
       gl.uniform1i(this.u.u_mode, 0);
       gl.uniform1f(this.u.u_opacity, opacity);
       gl.uniform1f(this.u.u_exposure, c.exposure);
@@ -580,14 +607,14 @@
       gl.uniform1i(this.u.u_ck, key ? 1 : 0);
       const dz = s.kind === 'video' && this.deint.has(sourceId) && this.sourceSize(sourceId); // (native cameras arrive deinterlaced already)
       if (dz) gl.uniform1f(this.u.u_deint, 1 / dz.h);
-      if (s.yuv) gl.uniform1i(this.u.u_yuv, 1);
+      if (yuv) gl.uniform1i(this.u.u_yuv, 1);
       if (key) { gl.uniform2f(this.u.u_ckC, key.cb, key.cr); gl.uniform3f(this.u.u_ckP, key.sim, key.smooth, key.spill); gl.uniform1i(this.u.u_matte, matte ? 1 : 0); }
       gl.uniform4fv(this.u.u_dst, rect);
       gl.uniform4fv(this.u.u_src, uv);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       if (key) { gl.uniform1i(this.u.u_ck, 0); gl.uniform1i(this.u.u_matte, 0); }
       if (dz) gl.uniform1f(this.u.u_deint, 0);
-      if (s.yuv) gl.uniform1i(this.u.u_yuv, 0);
+      if (yuv) gl.uniform1i(this.u.u_yuv, 0);
     }
     _drawShot(shot, opacity, smooth, zebra, matte) {
       const W = this.W, H = this.H;

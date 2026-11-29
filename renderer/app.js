@@ -502,7 +502,7 @@
   const natMon = () => NAT_MON[settings.output.natMon] || NAT_MON.sharp;
   function natPreviewCams() {
     const m = natMon(), fps = Math.round((settings.output.fps || 59.94) / m.every);
-    S.nativeSend({ cmd: 'preview', cam: { w: m.w, h: m.h, every: m.every, fmt: 'yuv' }, cams: [...NAT.cams.keys()], pgm: { w: 0, h: 0, every: 0 } });
+    S.nativeSend({ cmd: 'preview', cam: { w: m.w, h: m.h, every: m.every, fmt: 'yuv' }, cams: [...NAT.cams.keys()], vids: true, pgm: { w: 0, h: 0, every: 0 } });
     const said = `${m.w}×${m.h} at ${fps} fps`;
     if (NAT.monSaid !== said) { NAT.monSaid = said; logEvent('ENGINE', `cameras in the window's monitors: ${said} (stream and recording get the full picture)`); }
   }
@@ -551,6 +551,7 @@
         break;
       }
       case 'cam-frame': if (payload && NAT.cams.has(h.id)) engine.rawPatch(h.id, { full: true, w: h.w, h: h.h, data: payload, yuv: h.fmt === 'yuv' }); break;
+      case 'vid-frame': if (payload && h.fmt === 'yuv') engine.altFrame(h.id, { w: h.w, h: h.h, data: payload }); break; // a video on air (engine.js altFrame)
       case 'stats': rt.engStats = h; natAuto(h); isoCheck(h); break;
       case 'audio-port-ok': if (!NAT.portOK) logEvent('ENGINE', 'sound goes straight from the sound thread to the engine'); NAT.portOK = true; break;
       case 'audio-port-lost': NAT.portOK = false; if (NAT.on) natAudioPort(); break; // (the sound relay restarted: a new line to it)
@@ -768,6 +769,8 @@
       }
     }
   }
+  // the graphics card's decoder that works on this PC (found for the encoders), for the engine's videos; '' = the engine tries
+  const natVidHW = () => { const m = rt.pc && rt.pc.decode && rt.pc.decode.mode; return m === 'cuda-zc' || m === 'cuda' ? 'cuda' : m === 'd3d11va' ? m : ''; }; // (not DXVA2: see engine/video.go hwOrder)
   // the engine's name for one of this window's sources (sent to it the first time)
   function natSource(M, src) {
     if (!src) return null;
@@ -778,7 +781,7 @@
       if (!m || !m.el) return null;
       if (M.videos.get(src) !== m.el) {
         M.videos.set(src, m.el);
-        S.nativeSend({ cmd: 'video', id: src, path: f.path, name: f.name || '', loop: !!f.loop });
+        S.nativeSend({ cmd: 'video', id: src, path: f.path, name: f.name || '', loop: !!f.loop, hw: natVidHW() });
         if (f.color) S.nativeSend(Object.assign({ cmd: 'color', id: src }, f.color));
         const v = m.el, st = () => { if (NAT.M === M && M.videos.get(src) === v) S.nativeSend({ cmd: 'video-state', id: src, playing: !v.paused && !v.ended, t: v.currentTime }); };
         for (const ev of ['play', 'playing', 'pause', 'seeked', 'ended']) v.addEventListener(ev, st);

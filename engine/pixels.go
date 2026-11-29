@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/binary"
 	"math"
 	"runtime"
 	"sync"
@@ -238,41 +239,75 @@ func scalePlane(dst []byte, dw, dh int, src []byte, sw, sh int, r Rect) {
 
 /* ---------- mixing ---------- */
 
-// dst = a·(1-t) + b·t   (t in 0..256)
+// dst = a·(1-t) + b·t   (t in 0..256). Eight pixels at a time: every other byte in its own 16-bit lane of a 64-bit
+// number (a·(256-t) + b·t + 128 is at most 65408, so the lanes never run into each other)
+const laneMask = 0x00FF00FF00FF00FF
+const laneHalf = 0x0080008000800080
+
 func lerpFrames(dst, a, b *Frame, t int) {
 	n := len(dst.Buf)
+	if t <= 0 {
+		copy(dst.Buf, a.Buf)
+		return
+	}
+	if t >= 256 {
+		copy(dst.Buf, b.Buf)
+		return
+	}
+	it, tt := uint64(256-t), uint64(t)
 	parallel(n/4096, func(c0, c1 int) {
 		s, e := c0*4096, c1*4096
-		if c1*4096 > n || c1 == n/4096 {
+		if c1 == n/4096 {
 			e = n
 		}
 		da, aa, bb := dst.Buf[s:e], a.Buf[s:e], b.Buf[s:e]
-		it := int32(256 - t)
-		tt := int32(t)
-		for i := range da {
-			da[i] = uint8((int32(aa[i])*it + int32(bb[i])*tt + 128) >> 8)
+		i := 0
+		for ; i+8 <= len(da); i += 8 {
+			x := binary.LittleEndian.Uint64(aa[i:])
+			y := binary.LittleEndian.Uint64(bb[i:])
+			ev := ((x&laneMask)*it + (y&laneMask)*tt + laneHalf) >> 8 & laneMask
+			od := ((x>>8&laneMask)*it + (y>>8&laneMask)*tt + laneHalf) &^ laneMask
+			binary.LittleEndian.PutUint64(da[i:], ev|od)
+		}
+		for ; i < len(da); i++ {
+			da[i] = uint8((uint32(aa[i])*uint32(it) + uint32(bb[i])*uint32(tt) + 128) >> 8)
 		}
 	})
 }
 
-// toward black by t (0..256)
+// toward black by t (0..256): the picture part toward 16, the colour part toward 128
 func fadeToBlack(f *Frame, t int) {
-	it := int32(256 - t)
-	ky := int32(16 * t)
-	kc := int32(128 * t)
+	if t <= 0 {
+		return
+	}
+	it := uint64(256 - t)
 	ny := f.W * f.H
-	parallel(len(f.Buf)/4096, func(c0, c1 int) {
-		s, e := c0*4096, c1*4096
-		if c1 == len(f.Buf)/4096 {
-			e = len(f.Buf)
+	n := len(f.Buf)
+	part := func(b []byte, k uint64) { // (b·(256-t) + k·t + 128 is at most 65408 here too)
+		kl := (k*uint64(t) + 128) * 0x0001000100010001
+		i := 0
+		for ; i+8 <= len(b); i += 8 {
+			x := binary.LittleEndian.Uint64(b[i:])
+			ev := ((x&laneMask)*it + kl) >> 8 & laneMask
+			od := ((x>>8&laneMask)*it + kl) &^ laneMask
+			binary.LittleEndian.PutUint64(b[i:], ev|od)
 		}
-		b := f.Buf[s:e]
-		for i := range b {
-			k := ky
-			if s+i >= ny {
-				k = kc
-			}
-			b[i] = uint8((int32(b[i])*it + k + 128) >> 8)
+		for ; i < len(b); i++ {
+			b[i] = uint8((uint64(b[i])*it + k*uint64(t) + 128) >> 8)
+		}
+	}
+	parallel(n/4096, func(c0, c1 int) {
+		s, e := c0*4096, c1*4096
+		if c1 == n/4096 {
+			e = n
+		}
+		if s < ny && e > ny {
+			part(f.Buf[s:ny], 16)
+			part(f.Buf[ny:e], 128)
+		} else if e <= ny {
+			part(f.Buf[s:e], 16)
+		} else {
+			part(f.Buf[s:e], 128)
 		}
 	})
 }
@@ -326,12 +361,16 @@ func applyColor(f *Frame, L *colorLUT) {
 		}
 	})
 	u, v := f.U(), f.V()
-	for i := range u {
-		cu := (int32(u[i])-128)*L.sat>>8 + 128 + L.du
-		cv := (int32(v[i])-128)*L.sat>>8 + 128 + L.dv
-		u[i] = clamp8(int(cu))
-		v[i] = clamp8(int(cv))
-	}
+	cw := f.W / 2
+	parallel(f.H/2, func(y0, y1 int) {
+		uu, vv := u[y0*cw:y1*cw], v[y0*cw:y1*cw]
+		for i := range uu {
+			cu := (int32(uu[i])-128)*L.sat>>8 + 128 + L.du
+			cv := (int32(vv[i])-128)*L.sat>>8 + 128 + L.dv
+			uu[i] = clamp8(int(cu))
+			vv[i] = clamp8(int(cv))
+		}
+	})
 }
 
 /* ---------- graphics layers: premultiplied YUV + alpha, kept for as long as the picture does not change ---------- */
@@ -358,32 +397,53 @@ func buildLayer(px []byte, sw, sh int, bgra, premult bool, key Key, x, y, w, h, 
 	}
 	// 1. premultiplied RGBA (key applied)
 	pm := make([]byte, sw*sh*4)
-	parallel(sh, func(y0, y1 int) {
-		for i := y0 * sw; i < y1*sw; i++ {
-			o := i * 4
-			r, g, b, a := px[o], px[o+1], px[o+2], px[o+3]
-			if bgra {
-				r, b = b, r
-			}
-			R, G, B, A := float64(r), float64(g), float64(b), float64(a)
-			if key.On {
-				ur, ug, ub := R, G, B
-				if premult && A > 0 {
-					ur, ug, ub = R*255/A, G*255/A, B*255/A
-				}
-				d := math.Sqrt(sq(ur/255-key.R) + sq(ug/255-key.G) + sq(ub/255-key.B))
-				k := smoothstep(key.Tol, key.Tol+0.12, d)
-				if premult {
-					R, G, B = R*k, G*k, B*k
-				}
-				A *= k
-			}
-			if !premult {
-				R, G, B = R*A/255, G*A/255, B*A/255
-			}
-			pm[o], pm[o+1], pm[o+2], pm[o+3] = uint8(R+0.5), uint8(G+0.5), uint8(B+0.5), uint8(A+0.5)
+	if !key.On { // the usual case (captions, pictures): whole numbers only, and nothing to do where it is see-through
+		ri, bi := 0, 2
+		if bgra {
+			ri, bi = 2, 0
 		}
-	})
+		parallel(sh, func(y0, y1 int) {
+			src, dst := px[y0*sw*4:y1*sw*4], pm[y0*sw*4:y1*sw*4]
+			for o := 0; o+3 < len(src); o += 4 {
+				a := uint32(src[o+3])
+				if a == 0 && (!premult || src[o]|src[o+1]|src[o+2] == 0) {
+					continue // (pm starts out all zero)
+				}
+				r, g, b := uint32(src[o+ri]), uint32(src[o+1]), uint32(src[o+bi])
+				if !premult && a != 255 { // round(c·a/255), the same as the decimal version
+					r, g, b = (2*r*a+255)/510, (2*g*a+255)/510, (2*b*a+255)/510
+				}
+				dst[o], dst[o+1], dst[o+2], dst[o+3] = uint8(r), uint8(g), uint8(b), uint8(a)
+			}
+		})
+	} else {
+		parallel(sh, func(y0, y1 int) {
+			for i := y0 * sw; i < y1*sw; i++ {
+				o := i * 4
+				r, g, b, a := px[o], px[o+1], px[o+2], px[o+3]
+				if bgra {
+					r, b = b, r
+				}
+				R, G, B, A := float64(r), float64(g), float64(b), float64(a)
+				if key.On {
+					ur, ug, ub := R, G, B
+					if premult && A > 0 {
+						ur, ug, ub = R*255/A, G*255/A, B*255/A
+					}
+					d := math.Sqrt(sq(ur/255-key.R) + sq(ug/255-key.G) + sq(ub/255-key.B))
+					k := smoothstep(key.Tol, key.Tol+0.12, d)
+					if premult {
+						R, G, B = R*k, G*k, B*k
+					}
+					A *= k
+				}
+				if !premult {
+					R, G, B = R*A/255, G*A/255, B*A/255
+				}
+				pm[o], pm[o+1], pm[o+2], pm[o+3] = uint8(R+0.5), uint8(G+0.5), uint8(B+0.5), uint8(A+0.5)
+			}
+		})
+	}
 	// 2. place on even pixels, clip to the frame
 	if x%2 != 0 {
 		x--
@@ -414,6 +474,11 @@ func buildLayer(px []byte, sw, sh int, bgra, premult bool, key Key, x, y, w, h, 
 	parallel(ch, func(c0, c1 int) {
 		for cy := c0; cy < c1; cy++ {
 			for cx := 0; cx < cw; cx++ {
+				// nothing at all here (most of a caption's band): all zero, as the arrays start out
+				o0, o1 := (cy*2*w+cx*2)*4, ((cy*2+1)*w+cx*2)*4
+				if binary.LittleEndian.Uint64(pm[o0:])|binary.LittleEndian.Uint64(pm[o1:]) == 0 {
+					continue
+				}
 				var su, sv, sa int
 				for dy := 0; dy < 2; dy++ {
 					for dx := 0; dx < 2; dx++ {
