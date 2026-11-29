@@ -889,21 +889,21 @@ func (e *Engine) tick(n uint64, now time.Time) time.Duration {
 		e.st.renderMax = rt
 	}
 	// small pictures for the window (sent only if the window keeps up)
-	if pgmEvery > 0 && pgmW > 0 && n%uint64(pgmEvery) == 0 && sendRoom() {
+	if pgmEvery > 0 && pgmW > 0 && n%uint64(pgmEvery) == 0 && picRoom() {
 		buf := make([]byte, pgmW*pgmH*4)
 		toRGBA(of.f, pgmW, pgmH, buf)
-		sendLossy(Msg{"ev": "pgm-frame", "w": pgmW, "h": pgmH}, buf)
+		sendPic(packet(Msg{"ev": "pgm-frame", "w": pgmW, "h": pgmH}, buf))
 	}
 	for _, pv := range pvV {
-		if !sendRoom() {
+		if !picRoom() {
 			break
 		}
 		pw, ph := camW&^1, camH&^1
 		f := pv.f
-		sendLossyPacket(packetFill(Msg{"ev": "vid-frame", "id": pv.id, "w": pw, "h": ph, "fmt": "yuv"}, pw*ph*3/2, func(b []byte) { toYUVSmall(f, pw, ph, b) }))
+		sendPic(packetFill(Msg{"ev": "vid-frame", "id": pv.id, "w": pw, "h": ph, "fmt": "yuv"}, pw*ph*3/2, func(b []byte) { toYUVSmall(f, pw, ph, b) }))
 	}
 	for i, c := range pvCams {
-		if !sendRoom() {
+		if !picRoom() {
 			break
 		}
 		f, _, _ := c.acquire()
@@ -911,12 +911,12 @@ func (e *Engine) tick(n uint64, now time.Time) time.Duration {
 			pw, ph := camW&^1, camH&^1
 			p := packetFill(Msg{"ev": "cam-frame", "id": pvIDs[i], "w": pw, "h": ph, "fmt": "yuv"}, pw*ph*3/2, func(b []byte) { toYUVSmall(f, pw, ph, b) })
 			c.release()
-			sendLossyPacket(p)
+			sendPic(p)
 		} else if f != nil {
 			buf := make([]byte, camW*camH*4)
 			toRGBA(f, camW, camH, buf)
 			c.release()
-			sendLossy(Msg{"ev": "cam-frame", "id": pvIDs[i], "w": camW, "h": camH}, buf)
+			sendPic(packet(Msg{"ev": "cam-frame", "id": pvIDs[i], "w": camW, "h": camH}, buf))
 		} else {
 			c.release()
 		}

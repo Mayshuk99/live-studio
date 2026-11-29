@@ -101,7 +101,7 @@ nat.on('msg', (h, payload) => {
     for (const v of Object.values(h.videos || {})) if (v && v.pid) natKids.set(v.pid, 'video');
   }
   if (h.ev === 'out-log' || h.ev === 'out-exit' || h.ev === 'out-started' || h.ev === 'enc-failed') { outputs.engineEvent(h); return; }
-  if (h.ev === 'ready') { for (const st of natWebs.values()) st.sent = false; for (const [id] of natWebs) webRepaint(id); relayEngine(h.soundPort); }
+  if (h.ev === 'ready') { for (const st of natWebs.values()) st.sent = false; for (const [id] of natWebs) webRepaint(id); relayEngine(h.soundPort); if (h.picPort) h.picKey = nat.soundKey; } // (the window opens the picture line itself: renderer/app.js natPicLine)
   if (h.ev === 'exit') {
     relayPost({ t: 'stop' });
     outputs.engineGone();

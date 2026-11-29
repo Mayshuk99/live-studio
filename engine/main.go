@@ -180,7 +180,7 @@ func main() {
 			go eng.run()
 			soundEng.Store(eng)
 			soundKey.Store(m.str("soundKey"))
-			send(Msg{"ev": "ready", "w": eng.W, "h": eng.H, "threads": runtime.NumCPU(), "soundPort": soundLine()}, nil)
+			send(Msg{"ev": "ready", "w": eng.W, "h": eng.H, "threads": runtime.NumCPU(), "soundPort": soundLine(), "picPort": picLine()}, nil)
 			continue
 		}
 		if eng == nil {

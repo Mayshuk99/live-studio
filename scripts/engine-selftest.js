@@ -15,7 +15,26 @@ const e = new NativeEngine();
 const stats = []; let exited = null, ready = false, camOk = false, outLines = [], pv = 0, pvBad = 0, pvFlat = 0, vf = 0, vfBad = 0, vfFlat = 0;
 const videoLog = [];
 const PW = 640, PH = 360; // the window's camera pictures (YUV 4:2:0, see engine/preview.go)
-e.on('msg', (h, payload) => {
+// the monitors' pictures come on the picture line (a WebSocket the window opens to the engine, engine/picline.go) once it is open
+let wsPics = 0, stdoutPics = 0, wsOpenAt = 0;
+const onPic = (h, payload, viaWS) => {
+  if (h.ev !== 'cam-frame' && h.ev !== 'vid-frame') return false;
+  if (viaWS) wsPics++; else if (wsOpenAt && Date.now() - wsOpenAt > 500) stdoutPics++;
+  return true;
+};
+function openPicLine(port) {
+  if (typeof WebSocket !== 'function') { console.log('(no WebSocket in this Node: picture line not checked)'); wsPics = -1; return; }
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/?key=${e.soundKey}`); ws.binaryType = 'arraybuffer';
+  ws.onopen = () => { wsOpenAt = Date.now(); };
+  ws.onmessage = ev => { const b = ev.data, dv = new DataView(b), hl = dv.getUint32(0, true), pl = dv.getUint32(4, true);
+    const h = JSON.parse(Buffer.from(b, 8, hl).toString()); onPic(h, null, true); e.emit('msg', h, Buffer.from(b, 8 + hl, pl), true); };
+  // a wrong key is turned away
+  const bad = new WebSocket(`ws://127.0.0.1:${port}/?key=wrong`); bad.onopen = () => { badOpened = true; }; bad.onerror = () => {};
+}
+let badOpened = false;
+e.on('msg', (h, payload, viaWS) => {
+  if (h.ev === 'ready' && h.picPort && !viaWS) openPicLine(h.picPort);
+  if (!viaWS) onPic(h, payload, false);
   if (h.ev === 'cam-frame') {
     if (h.fmt !== 'yuv' || h.w !== PW || h.h !== PH || !payload || payload.length !== PW * PH * 3 / 2) pvBad++;
     else { pv++; let lo = 255, hi = 0; for (let i = 0; i < PW * PH; i += 97) { lo = Math.min(lo, payload[i]); hi = Math.max(hi, payload[i]); } if (hi - lo < 40) pvFlat++; }
@@ -94,6 +113,8 @@ at(12, async () => {
   if (!/each picture shown twice/.test(vidLine)) fail('a 30 fps video in a 59.94 program should come at half the rate');
   if (!vidPid || !camPid) fail('the engine did not report its processes');
   if (pv < 100 || pvBad || pvFlat > pv / 10) fail(`camera pictures for the window: ${pv} good, ${pvBad} wrong, ${pvFlat} flat`);
+  console.log(`picture line: ${wsPics} pictures on it, ${stdoutPics} still on stdout after it opened, wrong key ${badOpened ? 'LET IN' : 'turned away'}`);
+  if (wsPics !== -1 && (wsPics < 100 || stdoutPics > 0 || badOpened)) fail('the monitors\' pictures do not come on the picture line');
   // (a 30 fps clip on air for about 3.5 s: each new picture once)
   console.log(`video pictures for the window: ${vf} good, ${vfBad} wrong, ${vfFlat} flat`);
   if (vf < 50 || vfBad || vfFlat > vf / 10) fail(`video pictures for the window: ${vf} good, ${vfBad} wrong, ${vfFlat} flat`);

@@ -549,9 +549,33 @@
     refreshInputStatus();
   }
   function natCloseCamera(id) { if (NAT.cams.delete(id) && NAT.ready) { S.nativeSend({ cmd: 'camera-close', id }); natPreviewCams(); } }
-  if (S.onNative) S.onNative((h, payload) => {
+  /* the picture line: the monitors' pictures straight from the engine (engine/picline.go), not through the main process —
+     at "Highest" that was about 120 MB a second and the window got only 8–19 screen refreshes a second (28 Nov) */
+  const natTD = new TextDecoder();
+  function natPicLine(port, key) {
+    if (NAT.pic) { try { NAT.pic.onclose = null; NAT.pic.close(); } catch (e) { /* */ } NAT.pic = null; }
+    if (!port || !key || typeof WebSocket !== 'function') return;
+    let ws; try { ws = new WebSocket(`ws://127.0.0.1:${port}/?key=${encodeURIComponent(key)}`); } catch (e) { return; }
+    ws.binaryType = 'arraybuffer'; NAT.pic = ws;
+    ws.onopen = () => { NAT.picFails = 0; if (NAT.picSaid !== port) { NAT.picSaid = port; logEvent('ENGINE', 'the monitors\u2019 pictures come straight from the engine (not through the main process)'); } };
+    ws.onmessage = e => {
+      const b = e.data; if (!(b instanceof ArrayBuffer) || b.byteLength < 8) return;
+      const dv = new DataView(b), hl = dv.getUint32(0, true), pl = dv.getUint32(4, true);
+      if (8 + hl + pl > b.byteLength) return;
+      let h; try { h = JSON.parse(natTD.decode(new Uint8Array(b, 8, hl))); } catch (x) { return; }
+      natEvent(h, pl ? new Uint8Array(b, 8 + hl, pl) : null);
+    };
+    // closed: the engine sends them the old way meanwhile; tried again, but not for ever if it never opens
+    ws.onclose = () => {
+      if (NAT.pic !== ws) return;
+      NAT.pic = null; NAT.picFails = (NAT.picFails || 0) + 1;
+      if (NAT.picFails === 5) logEvent('ENGINE', 'the direct line for the monitors\u2019 pictures does not open — they come through the main process (as before)');
+      if (NAT.ready && NAT.picFails < 5) setTimeout(() => { if (!NAT.pic && NAT.ready) natPicLine(port, key); }, 1000);
+    };
+  }
+  function natEvent(h, payload) {
     switch (h.ev) {
-      case 'ready': NAT.ready = true; NAT.monSaid = null; logEvent('ENGINE', `ready · ${h.w}×${h.h} · ${h.threads} threads`); natResync(); natEncProbe(false); break;
+      case 'ready': NAT.ready = true; NAT.monSaid = null; logEvent('ENGINE', `ready · ${h.w}×${h.h} · ${h.threads} threads`); natPicLine(h.picPort, h.picKey); natResync(); natEncProbe(false); break;
       case 'cam-status': {
         const cam = camById(h.id), d = NAT.cams.get(h.id);
         rt.camStatus.set(h.id, { ok: h.ok, text: h.ok ? (d && d.dev.net ? `${d.dev.name} · ${d.dev.w}×${d.dev.h} · native` : d && d.dev.deint ? `${d.dev.label} · deinterlaced · native (${d.dev.name} ${d.dev.n + 1})` : `${d ? d.dev.w : natW()}×${d ? d.dev.h : natH()} · ${settings.output.fps} fps · native${d ? ` (${d.dev.name} ${d.dev.n + 1})` : ''}`) : h.text });
@@ -571,10 +595,12 @@
         if (rt.encProbeDraw) rt.encProbeDraw();
         break;
       case 'exit':
+        natPicLine(null);
         if (NAT.on) { NAT.ready = false; NAT.cams.clear(); logEvent('ENGINE', `stopped (${h.error || 'code ' + h.code}) — restarting`); toast('The native engine stopped — restarting it…', 'error'); }
         break;
     }
-  });
+  }
+  if (S.onNative) S.onNative(natEvent);
   // ask the engine to test its own NVIDIA encoder now (when it is switched on, and each time the engine starts with it on)
   function natEncProbe(say) { if (!NAT.ready || settings.output.encoder !== 'nvenc' || settings.output.engineEncoder !== 'on') return; NAT.encAsked = !!say; S.nativeSend({ cmd: 'enc-probe' }); }
   // the sound goes straight from the sound thread to the engine (through the sound relay); if that line does not work, through the window
@@ -602,7 +628,7 @@
     return true;
   }
   async function natStop() {
-    NAT.on = false; NAT.ready = false; rt.eng = null; engine.onFrame = null; NAT.M = null;
+    NAT.on = false; NAT.ready = false; rt.eng = null; engine.onFrame = null; NAT.M = null; natPicLine(null);
     mixer.disablePcmTap();
     for (const id of [...NAT.cams.keys()]) { NAT.cams.delete(id); engine.removeSource(id); }
     if (S.nativeStop) await S.nativeStop();
