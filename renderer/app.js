@@ -552,7 +552,8 @@
       }
       case 'cam-frame': if (payload && NAT.cams.has(h.id)) engine.rawPatch(h.id, { full: true, w: h.w, h: h.h, data: payload, yuv: h.fmt === 'yuv' }); break;
       case 'stats': rt.engStats = h; natAuto(h); isoCheck(h); break;
-      case 'audio-port-ok': NAT.portOK = true; logEvent('ENGINE', 'sound goes straight from the sound thread to the engine'); break;
+      case 'audio-port-ok': if (!NAT.portOK) logEvent('ENGINE', 'sound goes straight from the sound thread to the engine'); NAT.portOK = true; break;
+      case 'audio-port-lost': NAT.portOK = false; if (NAT.on) natAudioPort(); break; // (the sound relay restarted: a new line to it)
       case 'log': logEvent('ENGINE', h.line); break;
       case 'enc-probe': // the answer to natEncProbe() below (the engine also wrote it to the log)
         rt.encProbe = h;
@@ -566,20 +567,21 @@
   });
   // ask the engine to test its own NVIDIA encoder now (when it is switched on, and each time the engine starts with it on)
   function natEncProbe(say) { if (!NAT.ready || settings.output.encoder !== 'nvenc' || settings.output.engineEncoder !== 'on') return; NAT.encAsked = !!say; S.nativeSend({ cmd: 'enc-probe' }); }
+  // the sound goes straight from the sound thread to the engine (through the sound relay); if that line does not work, through the window
+  function natAudioPort() {
+    if (!S.isApp || NAT.portOK) return;
+    const ch = new MessageChannel();
+    window.postMessage('ls-native-audio-port', '*', [ch.port2]);
+    mixer.pcmTapPort(ch.port1);
+    setTimeout(() => { if (NAT.on && !NAT.portOK) { mixer.pcmTapPort(null); logEvent('ENGINE', 'sound goes to the engine through the window (the direct line did not answer)'); } }, 4000);
+  }
   async function natStart() {
     if (!S.nativeStart) return false;
     const [num, den] = fpsND(settings.output.fps || 59.94);
     const r = await S.nativeStart({ w: natW(), h: natH(), fpsNum: num, fpsDen: den, moveSpeed: settings.moveSpeed ?? 0.12 });
     if (!r || r.error) { toast(`Native engine: ${r ? r.error : 'no answer'} — using the classic engine.`, 'error'); logEvent('ENGINE', `could not start: ${r ? r.error : 'no answer'}`); return false; }
     NAT.on = true; rt.eng = NAT;
-    mixer.enablePcmTap((pcm, rate, ch) => { if (NAT.ready) S.nativeAudio(rate, pcm, ch); }).then(() => {
-      // the sound goes straight from the sound thread to the engine; if that line does not work, through the window
-      if (!S.isApp || NAT.portOK) return;
-      const ch = new MessageChannel();
-      window.postMessage('ls-native-audio-port', '*', [ch.port2]);
-      mixer.pcmTapPort(ch.port1);
-      setTimeout(() => { if (NAT.on && !NAT.portOK) { mixer.pcmTapPort(null); logEvent('ENGINE', 'sound goes to the engine through the window (the direct line did not answer)'); } }, 4000);
-    }).catch(e => logEvent('ENGINE', 'sound could not be connected: ' + e.message));
+    mixer.enablePcmTap((pcm, rate, ch) => { if (NAT.ready) S.nativeAudio(rate, pcm, ch); }).then(natAudioPort).catch(e => logEvent('ENGINE', 'sound could not be connected: ' + e.message));
     if (!NAT.devices) S.nativeDevices().then(d => {
       NAT.devices = d || { video: [] };
       for (const v of NAT.devices.video) logEvent('NATIVE', `card ${v.name} #${v.n + 1}: ${(v.modes || []).length} formats${natExact(v).length ? ` · has ${natW()}×${natH()} at ${settings.output.fps} ✓` : ''}`);

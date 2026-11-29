@@ -1,7 +1,7 @@
 {
   "name": "live-studio",
   "productName": "Live Studio",
-  "version": "1.53.4",
+  "version": "1.53.5",
   "description": "Live video production and streaming for Blackmagic capture cards and YouTube",
   "main": "main.js",
   "author": "Konstantin",
@@ -33,6 +33,7 @@
     },
     "files": [
       "main.js",
+      "sound-relay.js",
       "preload.js",
       "streamer.js",
       "native-engine.js",

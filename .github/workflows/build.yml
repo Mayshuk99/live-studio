@@ -83,6 +83,9 @@ jobs:
       - name: Test the native engine (fake camera, fade, graphic, sound, recording)
         run: node scripts/engine-selftest.js resources/engine/ls-engine.exe resources/ffmpeg/ffmpeg.exe
 
+      - name: Self-test — sound relay (its own process between the window and the engine)
+        run: node scripts/relay-selftest.js resources/engine/ls-engine.exe
+
       - name: Build the plug-in host (VST3 inserts on the Master)
         shell: pwsh
         run: |

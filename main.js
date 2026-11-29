@@ -1,6 +1,6 @@
 /* Live Studio — desktop app (Electron main process) */
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, session, shell, safeStorage, powerSaveBlocker, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, session, shell, safeStorage, powerSaveBlocker, Menu, utilityProcess } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { spawn } = require('child_process');
@@ -45,6 +45,37 @@ function writeJSON(file, obj) {
   fs.writeFileSync(tmp, JSON.stringify(obj, null, 2));
   fs.renameSync(tmp, file);
 }
+/* the show and the settings are saved often (each change): written without holding the main process up, one write per
+   file at a time, in order; the newest one waiting replaces any older one that has not started yet */
+const jsonWrites = new Map();
+function writeJSONSoon(file, obj) {
+  const text = JSON.stringify(obj, null, 2);
+  let w = jsonWrites.get(file);
+  if (!w) { w = { busy: false, next: null }; jsonWrites.set(file, w); }
+  w.next = text;
+  const run = async () => {
+    if (w.busy || w.next === null) return;
+    w.busy = true;
+    const t = w.next; w.next = null; w.cur = t;
+    try {
+      await fs.promises.mkdir(path.dirname(file), { recursive: true });
+      await fs.promises.writeFile(file + '.tmp', t);
+      await fs.promises.rename(file + '.tmp', file);
+    } catch (e) { try { fs.writeFileSync(file, t); } catch (x) { /* */ } }
+    w.busy = false; w.cur = null;
+    run();
+  };
+  run();
+}
+// (on quit: whatever is still waiting is written at once)
+function flushJSONWrites() {
+  for (const [file, w] of jsonWrites) {
+    const t = w.next !== null ? w.next : w.busy ? w.cur : null;
+    if (t !== null && t !== undefined) { try { fs.writeFileSync(file, t); } catch (e) { /* */ } }
+    w.next = null;
+  }
+}
+app.on('will-quit', flushJSONWrites);
 
 let win = null;
 let isLive = false;
@@ -68,14 +99,16 @@ nat.on('msg', (h, payload) => {
     for (const v of Object.values(h.videos || {})) if (v && v.pid) natKids.set(v.pid, 'video');
   }
   if (h.ev === 'out-log' || h.ev === 'out-exit' || h.ev === 'out-started' || h.ev === 'enc-failed') { outputs.engineEvent(h); return; }
-  if (h.ev === 'ready') { for (const st of natWebs.values()) st.sent = false; for (const [id] of natWebs) webRepaint(id); }
+  if (h.ev === 'ready') { for (const st of natWebs.values()) st.sent = false; for (const [id] of natWebs) webRepaint(id); relayEngine(h.soundPort); }
   if (h.ev === 'exit') {
+    relayPost({ t: 'stop' });
     outputs.engineGone();
     if (natWanted) setTimeout(() => { if (natWanted && !nat.proc) { const exe = enginePath(app); if (exe) nat.start(exe, natWanted); } }, 1500);
   }
   natSendEv(h, payload);
 });
 ipcMain.handle('native:start', (e, opts) => {
+  startRelay();
   const exe = enginePath(app);
   if (!exe) return { error: 'The native engine is missing from this installation — update Live Studio.' };
   natWanted = Object.assign({}, opts, { ffmpeg: outputs.ffmpegPath });
@@ -113,10 +146,36 @@ ipcMain.handle('ndi:list', () => new Promise(resolve => {
   });
 }));
 ipcMain.on('native:audio', (e, rate, pcm, ch) => { if (nat.soundRoom) nat.send({ cmd: 'audio', rate, ch: ch || 2 }, pcm); });
-// the direct line from the window's sound thread (does not wait for the window when it is busy)
+/* the sound relay (sound-relay.js): its own small process between the window's sound thread and the engine, so the main
+   process being busy for a moment (saving, starting FFmpeg…) can never hold the program's sound up */
+let relay = null, relayUp = false, relayFails = 0, relaySoundPort = 0;
+const relayPost = (m, ports) => { if (relay && relayUp) try { relay.postMessage(m, ports || []); return true; } catch (e) { /* */ } return false; };
+function relayEngine(port) { if (port) relaySoundPort = port; if (relaySoundPort && nat.soundKey) relayPost({ t: 'engine', port: relaySoundPort, key: nat.soundKey }); }
+function startRelay() {
+  if (relay || !utilityProcess || relayFails >= 3) return;
+  try { relay = utilityProcess.fork(path.join(__dirname, 'sound-relay.js'), [], { serviceName: 'Live Studio sound' }); } catch (e) { relay = null; relayFails = 3; natSendEv({ ev: 'log', line: `sound relay could not start (${e.message}) — the sound goes through the main process` }); return; }
+  const me = relay;
+  me.on('message', m => {
+    if (!m) return;
+    if (m.t === 'up') { relayUp = true; if (nat.ready) relayEngine(); }
+    else if (m.t === 'audio') { if (nat.soundRoom) nat.send({ cmd: 'audio', rate: m.rate, ch: m.ch || 2 }, m.pcm); }
+    else if (m.t === 'port-ok') natSendEv({ ev: 'audio-port-ok' });
+    else if (m.t === 'log') natSendEv({ ev: 'log', line: m.line });
+  });
+  me.on('exit', code => {
+    if (relay !== me) return;
+    relay = null; relayUp = false; relayFails++;
+    natSendEv({ ev: 'log', line: `sound relay stopped (code ${code})${relayFails < 3 ? ' — restarting it' : ' — the sound goes through the main process from now on'}` });
+    if (relayFails < 3) setTimeout(startRelay, 500);
+    natSendEv({ ev: 'audio-port-lost' }); // (the window opens its line again: to the new relay, or to the main process)
+  });
+}
+// the direct line from the window's sound thread (does not wait for the window when it is busy): handed to the relay
 ipcMain.on('native:audio-port', e => {
   const port = e.ports && e.ports[0];
   if (!port) return;
+  if (relayPost({ t: 'audio-port' }, [port])) return;
+  // (no relay: the main process takes the sound itself, as before)
   let first = true;
   port.on('message', ev => {
     const d = ev.data;
@@ -359,7 +418,7 @@ ipcMain.handle('app:ffmpeg', () => new Promise(resolve => {
   });
 }));
 ipcMain.handle('show:load', () => readJSON(showFile(), null));
-ipcMain.handle('show:save', (e, obj) => { writeJSON(showFile(), obj); return true; });
+ipcMain.handle('show:save', (e, obj) => { writeJSONSoon(showFile(), obj); return true; });
 
 ipcMain.handle('settings:load', () => {
   const s = readJSON(settingsFile(), {});
@@ -390,7 +449,7 @@ ipcMain.handle('settings:save', (e, obj) => {
   for (const d of Array.isArray(s.streams) ? s.streams : []) {
     if (d.key && safeStorage.isEncryptionAvailable()) { d.keyEnc = safeStorage.encryptString(d.key).toString('base64'); delete d.key; }
   }
-  writeJSON(settingsFile(), s);
+  writeJSONSoon(settingsFile(), s);
   outputs.ffmpegPath = ffmpegPath();
   applyUpdMode();
   return true;
@@ -493,6 +552,7 @@ function procSample() {
   procCpu.parts = parts;
 }
 app.whenReady().then(() => { setTimeout(procSample, 3000); setInterval(procSample, 2000); });
+app.whenReady().then(() => startRelay()); // (ready before the window opens its sound line)
 // which way of decoding on the graphics card works here (the encoders use it from then on)
 let decodeInfo = { mode: 'checking' };
 app.whenReady().then(() => setTimeout(() => {
