@@ -2443,7 +2443,7 @@
     rt.monMax = use < k - 0.01 ? use : 0;
   }
   /* Video: how the width is shared between Preview and Live (each page keeps its own): 50 % = equal; more = Live bigger */
-  const monSplit = () => { const m = settings.ui.monSplit; return (m && m[view]) || 0.5; };
+  const monSplit = () => 0.5; // (1.53.1: Preview and Live always the same size — the balance slider is gone)
   function applyMonSplit() {
     const m = document.querySelector('.monitors');
     if (!m) return;
@@ -2606,7 +2606,7 @@
         el('button', { class: 'btn small', title: 'Shorter', onclick: () => resize(p, 0, -1) }, '▴'),
         el('button', { class: 'btn small', title: 'Taller', onclick: () => resize(p, 0, 1) }, '▾'),
         el('button', { class: 'btn small danger', title: 'Hide panel', onclick: () => { p.hidden = true; saveSettings(); renderGrid(); } }, '✕'));
-      const head = el('div', { class: 'panel-head' }, el('h3', null, PANEL_DEFS[p.id].title), el('span', { class: 'head-hint' }, PANEL_DEFS[p.id].hint || ''), p.id === 'speakers' ? null : headSize(p.id), p.id === 'monitors' ? headMonSplit() : null, tools); // (People: among its own tools in the header row)
+      const head = el('div', { class: 'panel-head' }, el('h3', null, PANEL_DEFS[p.id].title), el('span', { class: 'head-hint' }, PANEL_DEFS[p.id].hint || ''), p.id === 'speakers' ? null : headSize(p.id), tools); // (People: among its own tools in the header row)
       const body = el('div', { class: 'panel-body' });
       const placed = p.x !== undefined && p.y !== undefined;
       const panel = el('section', { class: 'panel', style: placed ? `grid-column: ${p.x + 1} / span ${p.w}; grid-row: ${p.y + 1} / span ${p.h};` : `grid-column: span ${p.w}; grid-row: span ${p.h};`, dataset: { id: p.id } }, head, body);
