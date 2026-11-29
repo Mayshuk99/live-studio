@@ -1350,7 +1350,9 @@ window.I18N_RU = {
     "No room there — move or shrink the panel next to it first (or drag this one somewhere else).": "Там нет места — сначала сдвиньте или уменьшите соседнюю панель (или перетащите эту в другое место).",
     "Wide buttons: picture beside the name": "Широкие кнопки: картинка рядом с названием",
     "Square tiles: picture above the name": "Квадратные плитки: картинка над названием",
-    "Names only: small buttons, no pictures": "Только названия: маленькие кнопки без картинок"
+    "Names only: small buttons, no pictures": "Только названия: маленькие кнопки без картинок",
+    "Stats at the top": "Статистика вверху",
+    "The engine / CPU / GPU / frame counter line at the top. Hidden, it still shows a problem (dropped frames, hitches, overheating).": "Строка вверху с движком, CPU, GPU и счётчиком кадров. Если скрыта, всё равно покажет проблему (пропуски кадров, рывки, перегрев)."
   },
   tpl: [
     ["“{0}” not found — using the Windows default for now", "«{0}» не найдено — пока используется устройство Windows по умолчанию"],
@@ -1561,6 +1563,6 @@ window.I18N_RU = {
     ["{0} (Setup)", "{0} (Настройка)"],
     ["Arrangement “{0}” updated.", "Раскладка «{0}» обновлена."],
     ["Arrangement “{0}” saved — pick it any time under Arrangement.", "Раскладка «{0}» сохранена — выбирайте её в списке «Раскладка…»."],
-    ["Saves the {0} page as it is now: where every panel is and how big, the size sliders and the text size. Pick it again any time under Arrangement. The same name replaces the old one.", "Сохраняет страницу «{0}» как она есть сейчас: где какая панель и её размер, ползунки размеров и размер текста. Выбрать её можно в любой момент в списке «Раскладка…». С тем же именем старая заменяется."]
+    ["Saves the {0} page as it is now: where every panel is and how big, the size sliders, the button looks, the stats line and the text size. Pick it again any time under Arrangement. The same name replaces the old one.", "Сохраняет страницу «{0}» как она есть сейчас: где какая панель и её размер, ползунки размеров, вид кнопок, строку статистики и размер текста. Выбрать её можно в любой момент в списке «Раскладка…». С тем же именем старая заменяется."]
   ]
 };

@@ -2377,7 +2377,8 @@
       parts.push(`frame ${engine.stats.frames.toLocaleString()}`);
       parts.push(drops.total ? `<span class="bad">⚠ ${drops.total} dropped</span>` : '<span class="good">0 dropped</span>');
     }
-    hl.innerHTML = parts.join(' · ');
+    // hidden by choice (Layout → Stats at the top): only a problem still shows (dropped frames, hitches, a hot CPU / GPU)
+    hl.innerHTML = settings.ui.hideStats ? parts.filter(x => x.includes('class="bad"')).join(' · ') : parts.join(' · ');
     hl.title = 'Click for frame statistics';
     // warn once when frames start dropping while live or recording
     if (!rt.eng && (rt.live || rt.rec) && drops.total - (rt.dropSeen || 0) >= Math.max(5, engine.fps / 2) && Date.now() - (rt.dropWarnAt || 0) > 60000) { rt.dropWarnAt = Date.now(); toast(`Frames are being dropped (${drops.total} so far). Click the frame counter at the top for details.`, 'error'); }
@@ -2391,6 +2392,7 @@
     r.setProperty('--scale', settings.ui.scale);
     r.setProperty('--accent', settings.ui.accent);
     document.body.style.setProperty('--card', settings.ui.card || 1);
+    document.body.classList.toggle('no-stats', !!settings.ui.hideStats);
     document.body.style.setProperty('--spk', settings.ui.spk || 1);
     document.body.style.setProperty('--gfx', settings.ui.gfx || 1);
   }
@@ -2514,12 +2516,14 @@
     $('#layoutBar').classList.toggle('hidden', !on);
     $('#uiScale').value = settings.ui.scale;
     $('#uiAccent').value = settings.ui.accent;
+    $('#uiStats').checked = !settings.ui.hideStats;
     renderGrid();
     if (on) requestAnimationFrame(() => { layFreeze(); renderGrid(); });
   }
   $('#layoutDone').addEventListener('click', () => setEditing(false));
   $('#uiScale').addEventListener('input', e => { settings.ui.scale = +e.target.value; applyUI(); saveSettings(); });
   $('#uiAccent').addEventListener('input', e => { settings.ui.accent = e.target.value; applyUI(); saveSettings(); });
+  $('#uiStats').addEventListener('change', e => { settings.ui.hideStats = !e.target.checked; applyUI(); saveSettings(); });
   $('#layoutReset').addEventListener('click', () => { settings.ui.layouts = defaultLayouts(); saveSettings(); renderGrid(); });
   /* arrangements: the ready-made ones (Run Show page), and your own — saved with their page, the panels' places and
      sizes, the size sliders (monitors, Preview ↔ Live, Service width, buttons) and the text size */
@@ -2538,7 +2542,7 @@
     const v = view, pick = k => { const m = settings.ui[k]; return m && typeof m === 'object' ? m[v] : undefined; };
     return { id: uid('lay'), name, view: v, layout: JSON.parse(JSON.stringify(curLayout())),
       mon: pick('mon'), monSplit: pick('monSplit'), svc: pick('svc'),
-      card: settings.ui.card || 1, spk: settings.ui.spk || 1, gfx: settings.ui.gfx || 1, scale: settings.ui.scale || 1 };
+      card: settings.ui.card || 1, spk: settings.ui.spk || 1, gfx: settings.ui.gfx || 1, scale: settings.ui.scale || 1, gfxView: settings.ui.gfxView || 'wide', hideStats: !!settings.ui.hideStats };
   }
   function applyMyLayout(m) {
     const v = m.view === 'setup' ? 'setup' : 'live', L = JSON.parse(JSON.stringify(m.layout || []));
@@ -2548,7 +2552,8 @@
       if (!settings.ui[k] || typeof settings.ui[k] !== 'object') settings.ui[k] = {};
       if (m[k] === undefined) delete settings.ui[k][v]; else settings.ui[k][v] = m[k];
     }
-    for (const k of ['card', 'spk', 'gfx', 'scale']) if (m[k]) settings.ui[k] = m[k];
+    for (const k of ['card', 'spk', 'gfx', 'scale', 'gfxView']) if (m[k]) settings.ui[k] = m[k];
+    if (m.hideStats !== undefined) { settings.ui.hideStats = m.hideStats; $('#uiStats').checked = !m.hideStats; }
     $('#uiScale').value = settings.ui.scale;
     applyUI(); saveSettings(); setView(v);
     logEvent('LAYOUT', `arrangement “${m.name}” (${pageName(v)})`);
@@ -2578,7 +2583,7 @@
     };
     draw();
     openModal('Save arrangement', el('div', null,
-      el('div', { class: 'muted', style: 'font-size:.88em;margin-bottom:10px' }, `Saves the ${pageName(view)} page as it is now: where every panel is and how big, the size sliders and the text size. Pick it again any time under Arrangement. The same name replaces the old one.`),
+      el('div', { class: 'muted', style: 'font-size:.88em;margin-bottom:10px' }, `Saves the ${pageName(view)} page as it is now: where every panel is and how big, the size sliders, the button looks, the stats line and the text size. Pick it again any time under Arrangement. The same name replaces the old one.`),
       el('div', { class: 'row', style: 'gap:8px' }, name, el('button', { class: 'btn primary', onclick: save }, '💾 Save')),
       el('h3', { style: 'margin-top:16px' }, 'My arrangements'), list));
     setTimeout(() => name.focus(), 0);
