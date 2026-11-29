@@ -1115,8 +1115,16 @@
         if (lh > BH) { shift(0, (lh - BH) / 2, P => P.t !== 'img'); for (const P of parts) if (P.t === 'img') P.y = 0; BH = lh; }
       }
     }
-    const x0 = full ? 0 : align === 'l' ? mx : align === 'r' ? W - mx - BW : (W - BW) / 2;
-    const y0 = v === 't' ? my : v === 'b' ? H - my - BH : (H - BH) / 2;
+    let x0 = full ? 0 : align === 'l' ? mx : align === 'r' ? W - mx - BW : (W - BW) / 2;
+    let y0 = v === 't' ? my : v === 'b' ? H - my - BH : (H - BH) / 2;
+    /* placed with the mouse (the designer's preview): D.at is where the label's anchor is, as a share of the picture —
+       its left / centre / right edge (by the text alignment) and its top / middle / bottom (by the row), so a longer
+       name grows away from that point the way it does on the grid. Kept on the picture. */
+    const at = D.at;
+    if (at && isFinite(at.x) && isFinite(at.y)) {
+      if (!full) x0 = Math.max(0, Math.min(W - BW, at.x * W - (align === 'l' ? 0 : align === 'r' ? BW : BW / 2)));
+      y0 = Math.max(0, Math.min(H - BH, at.y * H - (v === 't' ? 0 : v === 'b' ? BH : BH / 2)));
+    }
     for (const P of parts) { if (P.t === 'text') { P.left += x0; P.y += y0; } else { P.x += x0; P.y += y0; } }
     // rows (one per line of text, in reading order) are what the step-by-step animations move one after another
     const raw = new Map();

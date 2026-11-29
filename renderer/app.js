@@ -3812,6 +3812,39 @@
     // the logo stays when another look is picked or the design is reset (it is yours, not part of the look)
     const keepLogo = dz => { const o = {}; for (const k2 of ['logo', 'logoPos', 'logoSize', 'logoGap']) if (dz && dz[k2] !== undefined) o[k2] = dz[k2]; return o; };
     const body = el('div');
+    /* drag the label in the preview to put it anywhere (design.at, engine.js labelLayout). Where it ends up also picks
+       the nearest square of the grid, which sets how the text lines up and which way a longer name grows. Snaps to the
+       middle of the picture. */
+    {
+      const PW = 960, PH = 540, LE = window.LiveEngine;
+      const toPic = e => { const r = pv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * PW, y: (e.clientY - r.top) / r.height * PH }; };
+      const lay = () => LE.labelLayout(octx, PW, PH, sampleOf(holder.style, holder.design));
+      const inBlock = (p, L2) => L2 && p.x >= L2.block.x && p.x <= L2.block.x + L2.block.w && p.y >= L2.block.y && p.y <= L2.block.y + L2.block.h;
+      const markGrid = pos => body.querySelectorAll('.pos-grid .btn').forEach(b => { const on = b.title === pos; b.classList.toggle('sel', on); b.textContent = on ? '●' : ''; });
+      let drag = null;
+      pv.addEventListener('pointerdown', e => {
+        const L2 = lay(), p = toPic(e); if (!inBlock(p, L2)) return;
+        const pad = 40 * L2.k, bw = L2.block.w - 2 * pad, bh = L2.block.h - 2 * pad;
+        drag = { p, x0: L2.block.x + pad, y0: L2.block.y + pad, bw, bh, full: bw >= PW - 1, col: L2.align };
+        playId++; prog = 1; goingOut = false; // (stops ▶ Test)
+        pv.setPointerCapture(e.pointerId); pv.style.cursor = 'grabbing'; e.preventDefault();
+      });
+      pv.addEventListener('pointermove', e => {
+        const p = toPic(e);
+        if (!drag) { pv.style.cursor = inBlock(p, lay()) ? 'grab' : ''; return; }
+        const { bw, bh } = drag;
+        let x = Math.max(0, Math.min(PW - bw, drag.x0 + p.x - drag.p.x)), y = Math.max(0, Math.min(PH - bh, drag.y0 + p.y - drag.p.y));
+        if (Math.abs(x + bw / 2 - PW / 2) < 10) x = PW / 2 - bw / 2;
+        if (Math.abs(y + bh / 2 - PH / 2) < 10) y = PH / 2 - bh / 2;
+        const cx = x + bw / 2, cy = y + bh / 2;
+        const col = drag.full ? drag.col : cx < PW / 3 ? 'l' : cx > PW * 2 / 3 ? 'r' : 'c', row = cy < PH / 3 ? 't' : cy > PH * 2 / 3 ? 'b' : 'm';
+        const ax = col === 'l' ? x : col === 'r' ? x + bw : x + bw / 2, ay = row === 't' ? y : row === 'b' ? y + bh : y + bh / 2;
+        holder.design = Object.assign({}, holder.design, { position: row + col, at: { x: Math.round(ax / PW * 1e4) / 1e4, y: Math.round(ay / PH * 1e4) / 1e4 } });
+        onChange(); paint(); markGrid(row + col);
+      });
+      const end = () => { if (!drag) return; drag = null; pv.style.cursor = ''; draw(); paint(); redrawThumbs(); };
+      pv.addEventListener('pointerup', end); pv.addEventListener('pointercancel', end);
+    }
     // your logo in the title: one of the show's pictures (or a new one), beside or above the text
     const logoBox = d => {
       const imgs = show.files.filter(f => f.kind === 'image');
@@ -3888,8 +3921,11 @@
             el('div', { class: 'field' }, el('span', null, 'Accent'), select([['left', layout === 'split' ? 'Dot at the start' : 'Bar on the side'], ['under', 'Line underneath'], ['top', 'Line on top'], ['none', 'None']], d.bar, v => set('bar', v))),
             slider({ label: 'Accent thickness', min: 2, max: 30, step: 1, value: d.barWidth, reset: base('barWidth'), fmt: v => `${v}`, onInput: v => set('barWidth', v) }),
             el('h3', null, 'Position on screen'),
-            el('div', { class: 'pos-grid' }, ['tl', 'tc', 'tr', 'ml', 'mc', 'mr', 'bl', 'bc', 'br'].map(p => el('button', { class: 'btn' + (d.position === p ? ' sel' : ''), title: p, onclick: () => { set('position', p); draw(); } }, d.position === p ? '●' : ''))),
-            slider({ label: 'From edge', min: 0.02, max: 0.25, step: 0.005, value: d.margin, reset: base('margin'), fmt: v => `${Math.round(v * 100)}%`, onInput: v => set('margin', v) }))),
+            el('div', { class: 'pos-grid' }, ['tl', 'tc', 'tr', 'ml', 'mc', 'mr', 'bl', 'bc', 'br'].map(p => el('button', { class: 'btn' + (d.position === p ? ' sel' : ''), title: p, onclick: () => {
+              const dz = Object.assign({}, holder.design, { position: p }); delete dz.at; holder.design = dz; onChange(); draw(); paint(); // (back on the grid)
+            } }, d.position === p ? '●' : ''))),
+            el('div', { class: 'muted', style: 'font-size:.82em;margin:6px 0' }, d.at ? 'Placed with the mouse. Click a square to put it back on the grid.' : 'Or drag the title in the picture above to put it anywhere.'),
+            d.at ? null : slider({ label: 'From edge', min: 0.02, max: 0.25, step: 0.005, value: d.margin, reset: base('margin'), fmt: v => `${Math.round(v * 100)}%`, onInput: v => set('margin', v) }))),
         el('div', { class: 'row', style: 'margin-top:14px' },
           el('button', { class: 'btn small', onclick: () => { holder.design = keepLogo(holder.design); onChange(); draw(); paint(); } }, 'Reset this design'),
           el('button', { class: 'btn small', onclick: () => {
