@@ -265,6 +265,15 @@
   const blackCanvas = el('canvas', { width: 16, height: 9 }); blackCanvas.getContext('2d').fillRect(0, 0, 16, 9);
   engine.setSource('black', blackCanvas, 'image');
   engine.onTransitionEnd = () => { renderTally(); };
+  /* a video on air with the native engine: its monitors show the engine's pictures (engine.js altFrame), so this window's own
+     copy stops decoding its picture and plays only its sound (28 Nov: the monitors dropped to 8–10 fps while the opening video
+     played, on a GTX 1080 and on an RTX 2080 alike). Off air it decodes its picture again, for Preview and the thumbnails. */
+  engine.onAlt = (id, on, v) => {
+    const t = v && v.videoTracks && v.videoTracks.length ? v.videoTracks[0] : null;
+    if (!t) { if (on && !rt.vtNote) { rt.vtNote = 1; logEvent('NATIVE', 'video on air: the monitors show the engine’s pictures (this window still decodes its own copy too)'); } return; }
+    if (on && t.selected) { t.selected = false; if (rt.vtNote !== 2) { rt.vtNote = 2; logEvent('NATIVE', `video “${natName(id)}” on air: the monitors show the engine’s pictures, this window plays only its sound`); } }
+    else if (!on && !t.selected) { t.selected = true; if (v.paused) { try { v.currentTime = v.currentTime; } catch (e) { /* */ } } } // (a picture again where it stands)
+  };
   const previewCanvas = el('canvas', { width: 960, height: Math.round(960 * settings.output.height / settings.output.width) });
   engine.previewCanvas = previewCanvas;
   engine.previewCtx = previewCanvas.getContext('2d');
@@ -6046,7 +6055,7 @@
         const hz = 1000 * n / sumT; rt.screenHz = hz;
         logEvent('DISPLAY', `screen refresh ${hz.toFixed(3)} Hz${hz < engine.fps - 0.02 ? ` — LOWER than the output ${engine.fps} fps: set the screen to 60 Hz in Windows display settings` : ''}`);
       } }; requestAnimationFrame(f); }
-    setTimeout(() => { if (rt.pc) logEvent('PC', `${(rt.pc.cpuName || '').trim()} · ${rt.pc.cores} threads · ${rt.pc.gpuName || 'GPU ?'}`); }, 4000);
+    setTimeout(() => { if (rt.pc) { const g = rt.pc.gpuFeat; logEvent('PC', `${(rt.pc.cpuName || '').trim()} · ${rt.pc.cores} threads · ${rt.pc.gpuName || 'GPU ?'}${g ? ` · this window: video decoding ${g.video}, WebGL ${g.webgl}, compositing ${g.raster}` : ''}`); } }, 4000);
 
     // events: what changed, checked 10 times a second
     const last = { prog: null, pv: null, live: false, rec: false, recon: false, service: null, black: 0, webs: new Map(), labels: new Map() };
@@ -6086,8 +6095,10 @@
       const rep = Math.max(0, (st.camRepeat || 0) - prev.rep), skip = Math.max(0, (st.camSkip || 0) - prev.skip); prev.rep = st.camRepeat || 0; prev.skip = st.camSkip || 0;
       if (missed > 0) flags.push('miss'); if (rep > 0 || skip > 0) flags.push('cam');
       const cs = engine._clockSrc(), mode = cs && cs.sync ? `sync q${cs.q ? cs.q.length : 0}` : st.locked ? 'cam-lock' : 'refresh';
-      let line = `out ${st.fps}fps miss ${missed} draw ${st.renderMs.toFixed(1)}ms ui ${(rt.uiMs || 0).toFixed(1)}ms` + (busy.length ? ` busy ${busy.length}×${Math.round(Math.max(...busy))}ms` : '');
+      const rafs = Math.max(0, (st.rafs || 0) - (prev.rafs || 0)); prev.rafs = st.rafs || 0; // screen refreshes this window was given
+      let line = `out ${st.fps}fps${rafs && rafs < 50 ? ` (refreshes ${rafs})` : ''} miss ${missed} draw ${st.renderMs.toFixed(1)}ms ui ${(rt.uiMs || 0).toFixed(1)}ms` + (busy.length ? ` busy ${busy.length}×${Math.round(Math.max(...busy))}ms` : '');
       line += ` | air "${nameOf(engine.trans ? engine.trans.to : engine.programId)}" ${mode} rep ${rep} skip ${skip}`;
+      { const ve = st.vidEng || 0, vo = st.vidOwn || 0; st.vidEng = 0; st.vidOwn = 0; if (ve || vo) line += ` video pictures: engine ${ve} own ${vo}`; } // (the window's monitors: the engine's pictures of the video on air, or its own copy's)
       for (const c of cams) {
         const late = Math.max(0, c.late - (prev.late.get(c.id) || 0)); prev.late.set(c.id, c.late);
         if (late > 0) flags.push('camlate');

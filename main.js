@@ -19,6 +19,8 @@ app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 app.commandLine.appendSwitch('force_high_performance_gpu');
 
 if (!app.requestSingleInstanceLock()) { app.quit(); }
+// how this window's own pictures and videos are handled by the graphics card (for the log: a video decoded by the processor here shows)
+const gpuFeat = () => { try { const f = app.getGPUFeatureStatus() || {}; return { video: f.video_decode, webgl: f.webgl2 || f.webgl, raster: f.gpu_compositing }; } catch (e) { return null; } };
 
 const userDir = () => app.getPath('userData');
 const showFile = () => path.join(userDir(), 'current-show.json');
@@ -337,7 +339,8 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
-      backgroundThrottling: false
+      backgroundThrottling: false,
+      enableBlinkFeatures: 'AudioVideoTracks' // (video.videoTracks: a video on air with the native engine stops decoding its picture here, see renderer/app.js engine.onAlt)
     }
   });
   Menu.setApplicationMenu(null);
@@ -658,7 +661,7 @@ ipcMain.handle('pc:stats', () => {
     if (pc.ps !== undefined) parts.monitor = r1(pc.ps);
     if (pc.cpu !== null) parts.otherPrograms = r1(Math.max(0, pc.cpu - Object.values(parts).reduce((a, b) => a + b, 0)));
   }
-  return { cpu: pc.cpu, cpuTemp: pc.cpuTemp, gpu: pc.gpu, gpuTemp: pc.gpuTemp, gpuName: pc.gpuName, mem: pc.mem, cores: os.cpus().length, cpuName: (os.cpus()[0] || {}).model, parts, topOther: pc.top || [], decode: decodeInfo };
+  return { cpu: pc.cpu, cpuTemp: pc.cpuTemp, gpu: pc.gpu, gpuTemp: pc.gpuTemp, gpuName: pc.gpuName, mem: pc.mem, cores: os.cpus().length, cpuName: (os.cpus()[0] || {}).model, parts, topOther: pc.top || [], decode: decodeInfo, gpuFeat: gpuFeat() };
 });
 
 /* ---------- web page overlays: pages rendered off-screen (like a browser source) ---------- */

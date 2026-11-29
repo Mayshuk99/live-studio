@@ -334,7 +334,7 @@
       const s = this.sources.get(id);
       if (s) {
         if (s.reader) { s.sync = false; try { s.reader.cancel(); } catch (e) { /* */ } for (const f of s.q || []) f.close(); s.q = []; }
-        if (s.alt) this.gl.deleteTexture(s.alt.tex);
+        if (s.alt) { this.gl.deleteTexture(s.alt.tex); if (s.useAlt && this.onAlt) this.onAlt(id, false, s.el); }
         this.gl.deleteTexture(s.tex); this.sources.delete(id);
       }
     }
@@ -399,7 +399,7 @@
       }
       if (s.kind === 'video') {
         const A = s.alt;
-        if (A && performance.now() - A.at < 400) {             // the engine's pictures (see altFrame)
+        if (A && performance.now() - A.at < 700) {             // the engine's pictures (see altFrame; sent at least 4 times a second while on air)
           const f = A.pend;
           if (f) {
             gl.bindTexture(gl.TEXTURE_2D, A.tex);
@@ -407,11 +407,11 @@
             if (A.w === f.w && A.h === f.h) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, f.w, f.h * 3 / 2, gl.RED, gl.UNSIGNED_BYTE, f.data);
             else gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, f.w, f.h * 3 / 2, 0, gl.RED, gl.UNSIGNED_BYTE, f.data);
             gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
-            A.w = f.w; A.h = f.h; A.pend = null; s.ver = (s.ver || 0) + 1;
+            A.w = f.w; A.h = f.h; A.pend = null; s.ver = (s.ver || 0) + 1; this.stats.vidEng = (this.stats.vidEng || 0) + 1;
           }
-          if (A.w) { s.useAlt = true; s.ready = true; return s; }
+          if (A.w) { if (!s.useAlt) { s.useAlt = true; if (this.onAlt) this.onAlt(id, true, el); } s.ready = true; return s; }
         }
-        if (s.useAlt) { s.useAlt = false; s.fresh = true; s.ver = (s.ver || 0) + 1; } // back to its own copy: take its picture now
+        if (s.useAlt) { s.useAlt = false; s.fresh = true; s.ver = (s.ver || 0) + 1; if (this.onAlt) this.onAlt(id, false, el); } // back to its own copy: take its picture now
         if (el.readyState < 2 || !el.videoWidth) { s.ready = false; return s; }
         if (s.rvfc && !s.fresh && s.uploaded) {
           // safety net: if frame callbacks stop arriving while playing, fall back to uploading every frame
@@ -433,6 +433,7 @@
           gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, el);
         }
         s.uploaded = true; s.ready = true; s.fresh = false; s.dirty = false; s.ver = (s.ver || 0) + 1;
+        if (s.kind === 'video' && !el.srcObject) this.stats.vidOwn = (this.stats.vidOwn || 0) + 1;
       } catch (e) { s.ready = false; }
       return s;
     }
@@ -898,7 +899,7 @@
     start() {
       if (this.running) return;
       this.running = true;
-      const raf = () => { if (!this.running) return; requestAnimationFrame(raf); this._lastRaf = performance.now(); this._tick(false); };
+      const raf = () => { if (!this.running) return; requestAnimationFrame(raf); this._lastRaf = performance.now(); this.stats.rafs = (this.stats.rafs || 0) + 1; this._tick(false); };
       requestAnimationFrame(raf);
       // keeps rendering when the window is minimised or covered
       this._timer = setInterval(() => this._tick(true), Math.max(4, 1000 / this.fps / 2));

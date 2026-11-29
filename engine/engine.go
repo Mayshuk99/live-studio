@@ -94,9 +94,10 @@ type Engine struct {
 
 	pvPgmW, pvPgmH, pvPgmEvery int
 	pvCamW, pvCamH, pvCamEvery int
-	pvCamYUV                   bool           // the window takes YUV 4:2:0 pictures (sharper for the same data)
-	pvVids                     bool           // the window also takes the pictures of the videos on air (instead of drawing its own)
-	vidSent                    map[string]int // the picture of each video the window has
+	pvCamYUV                   bool              // the window takes YUV 4:2:0 pictures (sharper for the same data)
+	pvVids                     bool              // the window also takes the pictures of the videos on air (instead of drawing its own)
+	vidSent                    map[string]int    // the picture of each video the window has
+	vidSentAt                  map[string]uint64 // and when it was sent
 	pvCams                     []string
 	kA, kS                     []byte // green screen: alpha and colour kept, per colour sample
 	pipFrame                   *Frame // the small picture, drawn at its own size
@@ -231,6 +232,7 @@ func (e *Engine) command(cmd string, m Msg, payload []byte) {
 		delete(e.videos, id)
 		delete(e.stills, id)
 		delete(e.vidSent, id)
+		delete(e.vidSentAt, id)
 		e.mu.Unlock()
 		if c != nil {
 			c.stop()
@@ -864,7 +866,7 @@ func (e *Engine) tick(n uint64, now time.Time) time.Duration {
 	var pvV []pvVid
 	if e.pvVids && camW > 0 && camH > 0 && camYUV {
 		if e.vidSent == nil {
-			e.vidSent = map[string]int{}
+			e.vidSent, e.vidSentAt = map[string]int{}, map[string]uint64{}
 		}
 		for id, v := range e.videos {
 			if e.vidTick[id] != n+1 { // not drawn this frame (not on air)
@@ -873,8 +875,9 @@ func (e *Engine) tick(n uint64, now time.Time) time.Duration {
 			v.mu.Lock()
 			f, cn := v.cur, v.curN
 			v.mu.Unlock()
-			if f != nil && e.vidSent[id] != cn {
-				e.vidSent[id] = cn
+			// (a paused one again every quarter of a second: the window goes on showing the engine's picture while it is on air)
+			if f != nil && (e.vidSent[id] != cn || n-e.vidSentAt[id] >= 15) {
+				e.vidSent[id], e.vidSentAt[id] = cn, n
 				pvV = append(pvV, pvVid{id, f}) // (v.cur stays as it is until the next frame: only this loop changes it)
 			}
 		}
