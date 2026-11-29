@@ -100,6 +100,7 @@
     media: { title: 'Service', hint: 'start and end the service' },
     speakers: { title: 'People', hint: 'click = preview, then TAKE · double-click = on screen now' },
     labels: { title: 'Titles & Graphics', hint: 'click = Preview, then TAKE · double-click = on air now' },
+    quick: { title: 'Translation & Logo' }, // (no hint: the title needs the room; the buttons say it when pointed at)
     inputs: { title: 'Cameras & Files' },
     editor: { title: 'Shot Framing', hint: 'zoom and move the picture' },
     color: { title: 'Color & Exposure' }
@@ -108,7 +109,7 @@
   const LAYOUTS = {
     // like Wirecast: big Preview and Program across the whole width, everything else in rows underneath
     live: [['monitors', 12, 6], ['shots', 5, 4], ['labels', 4, 2], ['media', 3, 4], ['speakers', 4, 2]], // audio controls sit under the monitors
-    classic: [['monitors', 9, 6], ['media', 3, 3], ['audio', 3, 3], ['shots', 12, 2], ['speakers', 6, 2], ['labels', 6, 2]], // (Service and Audio both beside the monitors; Shots across the whole width)
+    classic: [['monitors', 9, 6], ['media', 3, 3], ['audio', 3, 3], ['shots', 12, 2], ['speakers', 5, 2], ['labels', 4, 2], ['quick', 3, 2]], // (Service and Audio both beside the monitors; Shots across the whole width; translation and logo buttons in the corner)
     setup: [['monitors', 9, 5], ['audio', 3, 5], ['inputs', 4, 5], ['editor', 4, 5], ['color', 4, 5]]
   };
   const layoutFrom = name => {
@@ -196,6 +197,27 @@
       const au = g('audio'); L.splice(L.indexOf(au), 1); L.splice(L.indexOf(g('shots')) + 1, 0, au);
     }
     settings.ui.classicV = 1;
+  }
+  /* 1.54.2: the translation and logo buttons get their own panel in the bottom right corner, beside Titles & Graphics
+     (People gives 1 column and Titles 2 when they are side by side, otherwise Titles gives 3). Where there is no room it
+     stays hidden and the buttons stay on top of Titles & Graphics, as before. */
+  if (!settings.ui.quickV) {
+    const L = settings.ui.layouts.live, lb = L.find(p => p.id === 'labels' && !p.hidden), sp = L.find(p => p.id === 'speakers' && !p.hidden), q = L.find(p => p.id === 'quick');
+    if (lb && q && q.hidden) {
+      const placed = lb.x !== undefined && lb.y !== undefined, vis = L.filter(p => !p.hidden);
+      const besideP = sp && (placed ? sp.x !== undefined && sp.y === lb.y && sp.x + sp.w === lb.x : vis.indexOf(sp) === vis.indexOf(lb) - 1);
+      const right = placed ? lb.x + lb.w : 0;
+      let ok = true;
+      if (besideP && sp.w >= 5 && lb.w >= 5) { sp.w -= 1; lb.w -= 2; if (placed) lb.x -= 1; }
+      else if (lb.w >= 6) lb.w -= 3;
+      else ok = false;
+      if (ok) {
+        Object.assign(q, { hidden: false, w: 3, h: lb.h });
+        if (placed) Object.assign(q, { x: right - 3, y: lb.y }); else { delete q.x; delete q.y; }
+        L.splice(L.indexOf(q), 1); L.splice(L.indexOf(lb) + 1, 0, q);
+      }
+    }
+    settings.ui.quickV = 1;
   }
   // 1.52.5: classic layout — Audio moved up beside the monitors, under Service; Shots across the whole width
   if (settings.ui.classicV === 1) {
@@ -3600,7 +3622,10 @@
       const st = b.querySelector('.q-state'); if (st) st.textContent = armed ? (on ? 'TAKE HIDES' : 'IN PREVIEW') : on ? 'ON AIR' : '';
     });
   }
-  function quickStrip() {
+  // the translation & logo panel is on the page: its buttons are there, not on top of Titles & Graphics
+  const quickPanelShown = () => curLayout().some(p => p.id === 'quick' && !p.hidden);
+  RENDER.quick = body => { body.innerHTML = ''; body.classList.add('quick-body'); put(body, quickStrip(true)); };
+  function quickStrip(panel) {
     const q = ensureQuick();
     const btn = b => {
       if (!quickExists(b)) return el('button', { class: 'qbtn unset', title: 'Choose what this button shows', onclick: openQuickSetup }, el('span', { class: 'q-name' }, b.label || '—'), el('span', { class: 'q-state' }, 'set up'));
@@ -3611,11 +3636,16 @@
         ondblclick: () => { armGfx(null); const x = it(); if (x) { x.toggle(); refresh('labels'); } } },
         el('span', { class: 'q-name' }, b.label || '—'), el('span', { class: 'q-state' }));
     };
-    const strip = el('div', { class: 'quick' },
-      el('div', { class: 'q-group' }, el('span', { class: 'q-label' }, 'Translation'), el('div', { class: 'q-btns' }, ...q.tr.map(btn))),
-      el('div', { class: 'q-group' }, el('span', { class: 'q-label' }, 'Logo'), el('div', { class: 'q-btns' }, ...q.logo.map(btn))),
-      el('span', { class: 'grow' }),
-      el('button', { class: 'btn small q-gear', title: 'Choose which web page / picture each button shows', onclick: openQuickSetup }, '⚙'));
+    const gear = el('button', { class: 'btn small q-gear', title: 'Choose which web page / picture each button shows', onclick: openQuickSetup }, '⚙');
+    const strip = panel
+      ? el('div', { class: 'quick quick-panel' },
+        el('div', { class: 'q-group' }, el('div', { class: 'q-head' }, el('span', { class: 'q-label' }, '🌐 Translation'), gear), el('div', { class: 'q-btns' }, ...q.tr.map(btn))),
+        el('div', { class: 'q-group' }, el('div', { class: 'q-head' }, el('span', { class: 'q-label' }, '🖼 Logo')), el('div', { class: 'q-btns' }, ...q.logo.map(btn))))
+      : el('div', { class: 'quick' },
+        el('div', { class: 'q-group' }, el('span', { class: 'q-label' }, 'Translation'), el('div', { class: 'q-btns' }, ...q.tr.map(btn))),
+        el('div', { class: 'q-group' }, el('span', { class: 'q-label' }, 'Logo'), el('div', { class: 'q-btns' }, ...q.logo.map(btn))),
+        el('span', { class: 'grow' }),
+        gear);
     requestAnimationFrame(syncQuick);
     return strip;
   }
@@ -4012,7 +4042,8 @@
     row.append(el('div', { class: 'gtile add', title: 'Add a title, picture or web page', onclick: addGfx }, '＋'));
     // mouse wheel scrolls the row sideways when it is longer than the panel
     row.addEventListener('wheel', e => { if (row.scrollWidth > row.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { row.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
-    put(body, quickStrip(), row);
+    put(body, quickPanelShown() ? null : quickStrip(), row);
+    if (rt.bodies && rt.bodies.quick) refresh('quick'); // (everything that redraws Titles & Graphics redraws the buttons too)
   };
   setInterval(() => { document.querySelectorAll('.gtile.web, .gtile.pic').forEach(t => { const c = t.querySelector('canvas'); if (t._gfx && c && c.isConnected) drawGfxThumb(c, t._gfx); }); }, 2000);
   function editLabel(L) {

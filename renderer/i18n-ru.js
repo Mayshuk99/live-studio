@@ -1365,7 +1365,8 @@ window.I18N_RU = {
     "Kept when you pick another design. “Use this look for all…” puts it on every title and speaker name.": "Сохраняется при выборе другого дизайна. «Использовать этот вид для всех…» добавит его во все титры и подписи выступающих.",
     "Choose a picture of the show or import one — a PNG with a transparent background looks best.": "Выберите картинку из шоу или импортируйте — лучше всего PNG с прозрачным фоном.",
     "Placed with the mouse. Click a square to put it back on the grid.": "Поставлено мышкой. Нажмите на квадрат, чтобы вернуть на сетку.",
-    "Or drag the title in the picture above to put it anywhere.": "Или перетащите титр мышкой на картинке выше — куда угодно."
+    "Or drag the title in the picture above to put it anywhere.": "Или перетащите титр мышкой на картинке выше — куда угодно.",
+    "Translation & Logo": "Перевод и логотип"
   },
   tpl: [
     ["“{0}” not found — using the Windows default for now", "«{0}» не найдено — пока используется устройство Windows по умолчанию"],
