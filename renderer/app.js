@@ -2476,9 +2476,10 @@
     document.body.classList.toggle('no-stats', !!settings.ui.hideStats);
     document.body.style.setProperty('--spk', settings.ui.spk || 1);
     document.body.style.setProperty('--gfx', settings.ui.gfx || 1);
+    document.body.style.setProperty('--qk', settings.ui.qk || 1); // (Translation & Logo buttons)
   }
   /* the size of a panel's buttons, right in its header (Shots, People, Titles & Graphics): drag to change, double-click = 100 % */
-  const SIZE_KEYS = { shots: 'card', speakers: 'spk', labels: 'gfx', monitors: 'mon', media: 'svc' };
+  const SIZE_KEYS = { shots: 'card', speakers: 'spk', labels: 'gfx', monitors: 'mon', media: 'svc', quick: 'qk' };
   /* Service: how wide it is (each page keeps its own). The columns it covers get this weight, the others 1 — so the
      monitors beside it get wider as it narrows. */
   const svcK = () => { const m = settings.ui.svc; return (m && m[view]) || 1; };
@@ -2623,7 +2624,7 @@
     const v = view, pick = k => { const m = settings.ui[k]; return m && typeof m === 'object' ? m[v] : undefined; };
     return { id: uid('lay'), name, view: v, layout: JSON.parse(JSON.stringify(curLayout())),
       mon: pick('mon'), monSplit: pick('monSplit'), svc: pick('svc'),
-      card: settings.ui.card || 1, spk: settings.ui.spk || 1, gfx: settings.ui.gfx || 1, scale: settings.ui.scale || 1, gfxView: settings.ui.gfxView || 'wide', hideStats: !!settings.ui.hideStats };
+      card: settings.ui.card || 1, spk: settings.ui.spk || 1, gfx: settings.ui.gfx || 1, qk: settings.ui.qk || 1, scale: settings.ui.scale || 1, gfxView: settings.ui.gfxView || 'wide', hideStats: !!settings.ui.hideStats };
   }
   function applyMyLayout(m) {
     const v = m.view === 'setup' ? 'setup' : 'live', L = JSON.parse(JSON.stringify(m.layout || []));
@@ -2633,7 +2634,7 @@
       if (!settings.ui[k] || typeof settings.ui[k] !== 'object') settings.ui[k] = {};
       if (m[k] === undefined) delete settings.ui[k][v]; else settings.ui[k][v] = m[k];
     }
-    for (const k of ['card', 'spk', 'gfx', 'scale', 'gfxView']) if (m[k]) settings.ui[k] = m[k];
+    for (const k of ['card', 'spk', 'gfx', 'qk', 'scale', 'gfxView']) if (m[k]) settings.ui[k] = m[k];
     if (m.hideStats !== undefined) { settings.ui.hideStats = m.hideStats; $('#uiStats').checked = !m.hideStats; }
     $('#uiScale').value = settings.ui.scale;
     applyUI(); saveSettings(); setView(v);
