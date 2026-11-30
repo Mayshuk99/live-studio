@@ -464,7 +464,7 @@
      A separate program captures the cameras itself, mixes the program on its own steady clock (locked to the camera
      on air) and feeds YouTube and the recording. This window still does everything you see and touch: it tells the
      engine what is on air and sends it the graphics, captions and sound; the engine sends back small camera pictures. */
-  const NAT = { on: false, ready: false, devices: null, cams: new Map(), M: null, force: new Map(), tried: new Map() }; // force / tried: 1080i vs 1080p chosen automatically
+  const NAT = { on: false, ready: false, devices: null, cams: new Map(), M: null, force: new Map(), tried: new Map(), noI: new Set() }; // force / tried: 1080i vs 1080p chosen automatically; noI: cameras whose card gave no picture as 1080i (not switched there again from combing)
   rt.eng = null; // NAT while the native engine is in use
   const natW = () => settings.output.width || 1920, natH = () => settings.output.height || 1080;
   // the size a camera is captured at: the output size up to 1080p; for 4K / 1440p output the camera's own size (Inputs → resolution)
@@ -678,9 +678,17 @@
       const cam = camById(id), s2 = st.cams && st.cams[id];
       if (!cam || !s2 || cam.net || (cam.signal && cam.signal !== 'auto')) continue;
       const age = performance.now() - c.since, out = settings.output.fps || 59.94;
-      // whole frames that are combed: the camera is interlaced → deinterlace them
-      c.comb = s2.ok && s2.comb > 3 ? c.comb + 1 : 0;
-      if (!c.deint && c.comb >= 3) {
+      /* whole frames that are combed: the camera is interlaced → deinterlace them. Only when the card gives whole frames at
+         half the field rate (≤ 30 a second): a card that delivers 59.94 real pictures a second is getting a progressive
+         signal, and "combing" there is the picture itself (slide text, thin lines, an LED wall) — 29 Nov a 1080p camera was
+         switched to 1080i twice in the service, the card refused it and the camera was black for 8 s each time, and the
+         projector's card (no 1080i format at all) said "interlaced" every second for minutes. Not again once 1080i was
+         tried and gave no picture, nor when this card has no 1080i format to switch to. */
+      const capFps = +(c.dev.capFps || c.dev.fps) || out, v0 = (NAT.devices && NAT.devices.video || []).find(x => x.name + '#' + x.n === c.key);
+      const triedI = (NAT.tried.get(id) || new Set()).has('i') || NAT.noI.has(id);
+      const combCan = !c.deint && capFps <= 31 && !triedI && v0 && !!natPlan(v0, cam, 'i').deint;
+      c.comb = combCan && s2.ok && s2.comb > 3 ? c.comb + 1 : 0;
+      if (combCan && c.comb >= 3) {
         NAT.force.set(id, 'i');
         logEvent('NATIVE', `camera ${cam.name}: the picture is interlaced (combing ${s2.comb}‰) — deinterlacing it`);
         toast(`${cam.name}: interlaced signal (1080i) recognised — deinterlacing it.`, 'ok');
@@ -693,6 +701,7 @@
       const tried = NAT.tried.get(id) || new Set();
       if (c.bad >= 5 && out > 30 && !tried.has('done')) {
         tried.add(c.deint ? 'i' : 'p'); NAT.tried.set(id, tried);
+        if (c.deint) NAT.noI.add(id);
         const other = c.deint ? 'p' : 'i', v = (NAT.devices.video || []).find(x => x.name + '#' + x.n === c.key);
         if (!tried.has(other) && v && (other === 'p' ? natExact(v, false, cam).length : natExact(v, false, cam, out / 2).length)) {
           NAT.force.set(id, other);
