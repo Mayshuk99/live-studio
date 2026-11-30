@@ -216,7 +216,7 @@ func (e *Engine) command(cmd string, m Msg, payload []byte) {
 	switch cmd {
 	case "camera":
 		id := m.str("id")
-		c := newCamera(e, id, m.strs("args"), m.num("fps"), int(m.num("w")), int(m.num("h")), m.str("exe"), m.boolean("free"))
+		c := newCamera(e, id, m.strs("args"), m.num("fps"), int(m.num("w")), int(m.num("h")), m.str("exe"), m.boolean("free"), parseDLWant(m))
 		e.mu.Lock()
 		old := e.cams[id]
 		e.cams[id] = c
@@ -224,6 +224,15 @@ func (e *Engine) command(cmd string, m Msg, payload []byte) {
 		if old != nil {
 			old.stop()
 		}
+	case "decklink-list": // the Blackmagic cards Blackmagic's own interface sees (for "Blackmagic direct" in Inputs)
+		go func() {
+			list, err := dlList()
+			if err != nil {
+				send(Msg{"ev": "decklink", "error": err.Error()}, nil)
+				return
+			}
+			send(Msg{"ev": "decklink", "cards": list}, nil)
+		}()
 	case "camera-close", "source-remove":
 		id := m.str("id")
 		e.mu.Lock()
@@ -967,7 +976,7 @@ func (e *Engine) sendStats() {
 	for id, c := range e.cams {
 		c.secondTick()
 		c.mu.Lock()
-		cams[id] = Msg{"fps": c.fps, "ok": c.ok, "jitMs": float64(c.jit.Microseconds()) / 1000, "late": c.tooLate, "comb": math.Round(c.comb*10) / 10, "dark": c.dark, "pid": pidOf(c.cmd)}
+		cams[id] = Msg{"fps": c.fps, "ok": c.ok, "jitMs": float64(c.jit.Microseconds()) / 1000, "late": c.tooLate, "comb": math.Round(c.comb*10) / 10, "dark": c.dark, "pid": pidOf(c.cmd), "direct": c.dl != nil}
 		c.mu.Unlock()
 	}
 	for id, v := range e.videos {

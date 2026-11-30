@@ -51,6 +51,12 @@ e.on('msg', (h, payload, viaWS) => {
 const fail = msg => { console.error('FAIL', msg); process.exit(1); };
 if (!e.start(exe, { w: W, h: H, fpsNum: 60000, fpsDen: 1001, ffmpeg: ff })) fail('engine did not start');
 e.send({ cmd: 'camera', id: 'A', args: ['-re', '-f', 'lavfi', '-i', `testsrc2=size=${W}x${H}:rate=60000/1001`] });
+// Blackmagic direct with no Blackmagic driver here: the device list answers, and the camera hands itself back to the usual way
+let dlList = null, dlFail = null;
+e.on('msg', h => { if (h.ev === 'decklink') dlList = h; else if (h.ev === 'cam-direct-fail' && h.id === 'D') dlFail = h; });
+e.send({ cmd: 'decklink-list' });
+e.send({ cmd: 'camera', id: 'D', w: 1920, h: 1080, fps: 59.94, dl: { idx: 0, pid: '', name: 'DeckLink test' }, args: [] });
+setTimeout(() => e.send({ cmd: 'camera-close', id: 'D' }), 6000);
 e.send({ cmd: 'preview', cam: { w: PW, h: PH, every: 2, fmt: 'yuv' }, cams: ['A'], vids: true, pgm: { w: 0, h: 0, every: 0 } });
 const ow = 400, oh = 80, px = new Uint8Array(ow * oh * 4).fill(200);
 let ph = 0;
@@ -155,6 +161,9 @@ at(12, async () => {
   if (good.code !== 0 || !good.j || !good.j.ok || good.j.frames !== 30) fail('the encoder test does not pass a good encoder');
   if (bad.code !== 1 || !bad.j || bad.j.ok) fail('the encoder test does not catch swapped colours');
   if (!real.j || ![0, 1, 2].includes(real.code) || (real.code === 0) !== !!real.j.ok) fail(`the NVIDIA encoder test ended badly (code ${real.code})`);
+  console.log(`Blackmagic direct: list → ${dlList && (dlList.error || (dlList.cards || []).length + ' devices')} · camera → ${dlFail ? 'back to the usual way (' + dlFail.why + ')' : 'no answer'}`);
+  if (!dlList) fail('the Blackmagic device list did not answer');
+  if (!dlFail && !(dlList.cards || []).length) fail('a Blackmagic direct camera with no Blackmagic device did not hand itself back to the usual way');
   console.log(`OK   native engine (recording ${size} bytes)`);
   process.exit(0);
 });

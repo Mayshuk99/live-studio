@@ -464,7 +464,10 @@
      A separate program captures the cameras itself, mixes the program on its own steady clock (locked to the camera
      on air) and feeds YouTube and the recording. This window still does everything you see and touch: it tells the
      engine what is on air and sends it the graphics, captions and sound; the engine sends back small camera pictures. */
-  const NAT = { on: false, ready: false, devices: null, cams: new Map(), M: null, force: new Map(), tried: new Map(), noI: new Set() }; // force / tried: 1080i vs 1080p chosen automatically; noI: cameras whose card gave no picture as 1080i (not switched there again from combing)
+  /* NAT.dl: the Blackmagic devices Blackmagic's own interface sees (engine "decklink-list"); a camera with cam.direct is
+     read through it — no FFmpeg (29 Nov: the two cameras through FFmpeg took about a processor core each). dlBad: cameras
+     whose direct way did not work this session (the engine said why) — those go the usual way. */
+  const NAT = { on: false, ready: false, devices: null, cams: new Map(), M: null, force: new Map(), tried: new Map(), noI: new Set(), dl: null, dlErr: '', dlBad: new Map() }; // force / tried: 1080i vs 1080p chosen automatically; noI: cameras whose card gave no picture as 1080i (not switched there again from combing)
   rt.eng = null; // NAT while the native engine is in use
   const natW = () => settings.output.width || 1920, natH = () => settings.output.height || 1080;
   // the size a camera is captured at: the output size up to 1080p; for 4K / 1440p output the camera's own size (Inputs → resolution)
@@ -544,9 +547,31 @@
     const said = `${m.w}×${m.h} at ${fps} fps`;
     if (NAT.monSaid !== said) { NAT.monSaid = said; logEvent('ENGINE', `cameras in the window's monitors: ${said} (stream and recording get the full picture)`); }
   }
+  const dlKey = c => c.pid && c.pid !== '0' ? 'p' + c.pid : 'i' + c.idx;
+  function natDirect(cam) {
+    if (!cam.direct || NAT.dlBad.has(cam.id) || !NAT.dl) return null;
+    const d = cam.direct;
+    return NAT.dl.find(c => c.capture && d.pid && d.pid !== '0' && c.pid === d.pid) || NAT.dl.find(c => c.capture && c.idx === d.idx && c.name === d.name) || null;
+  }
+  function natOpenDirect(cam, c) {
+    const [W, H] = natCap(cam), fps = settings.output.fps || 59.94, key = 'dl:' + dlKey(c), prev = NAT.cams.get(cam.id);
+    if (prev && prev.key === key) return;
+    const dev = { dl: { idx: c.idx, pid: c.pid || '', name: c.name }, w: W, h: H, fps, name: c.name, n: 0, direct: true };
+    NAT.cams.set(cam.id, { key, fmt: 'dl', deint: null, dev, since: performance.now(), bad: 0, comb: 0 });
+    rt.camStatus.set(cam.id, { ok: false, text: `Connecting to ${c.name} (Blackmagic direct)…` });
+    S.nativeCamera(cam.id, dev);
+    if (cam.color) S.nativeSend(Object.assign({ cmd: 'color', id: cam.id }, cam.color));
+    natPreviewCams();
+    logEvent('NATIVE', `camera ${cam.name}: Blackmagic direct — ${c.name} · ${W}×${H} at ${fps} (no FFmpeg)`);
+    refreshInputStatus();
+  }
   function natOpenCamera(cam) {
     if (!engine.sources.has(cam.id) || engine.sources.get(cam.id).kind !== 'raw') engine.setRawSource(cam.id);
     if (cam.net) { natOpenNet(cam); return; }
+    if (NAT.ready && cam.direct && !NAT.dlBad.has(cam.id)) {
+      if (NAT.dl === null && NAT.dlAsked) { rt.camStatus.set(cam.id, { ok: false, text: 'Looking for the Blackmagic devices…' }); refreshInputStatus(); return; } // (opened when the list comes)
+      const c = natDirect(cam); if (c) { natOpenDirect(cam, c); return; }
+    }
     if (!NAT.ready || !NAT.devices) { rt.camStatus.set(cam.id, { ok: false, text: 'Starting the native engine…' }); refreshInputStatus(); return; }
     const d = natCard(cam);
     if (!d) { const c = natCap(cam); rt.camStatus.set(cam.id, { ok: false, text: `No free capture card with ${c[0]}×${c[1]} at ${settings.output.fps} fps — choose one below` }); refreshInputStatus(); return; }
@@ -604,10 +629,29 @@
   }
   function natEvent(h, payload) {
     switch (h.ev) {
-      case 'ready': NAT.ready = true; NAT.monSaid = null; logEvent('ENGINE', `ready · ${h.w}×${h.h} · ${h.threads} threads`); natPicLine(h.picPort, h.picKey); natResync(); natEncProbe(false); break;
+      case 'ready': NAT.ready = true; NAT.monSaid = null; NAT.dl = null; NAT.dlAsked = false; natDLList(); logEvent('ENGINE', `ready · ${h.w}×${h.h} · ${h.threads} threads`); natPicLine(h.picPort, h.picKey); natResync(); natEncProbe(false); break;
+      case 'decklink': { // the Blackmagic devices for "Blackmagic direct" (Inputs)
+        NAT.dl = h.cards || []; NAT.dlErr = h.error || '';
+        const said = h.error ? `Blackmagic direct: ${h.error}` : `Blackmagic direct: ${NAT.dl.filter(c => c.capture).map(c => c.name).join(', ') || 'no Blackmagic device that captures'}`;
+        if (NAT.dlSaid !== said) { NAT.dlSaid = said; logEvent('NATIVE', said); }
+        for (const cam of show.cameras) if (cam.direct && !cam.net) natOpenCamera(cam);
+        refresh('inputs');
+        break;
+      }
+      case 'cam-direct-fail': { // the direct way does not work for this camera: the usual way (FFmpeg)
+        const cam = camById(h.id);
+        if (!cam || !cam.direct) break;
+        NAT.dlBad.set(h.id, h.why || '');
+        logEvent('NATIVE', `camera ${cam.name}: Blackmagic direct does not work (${h.why}) — the usual way (FFmpeg)`);
+        toast(`${cam.name}: Blackmagic direct did not work (${h.why}) — captured the usual way.`, 'error');
+        NAT.cams.delete(cam.id);
+        natOpenCamera(cam);
+        refresh('inputs');
+        break;
+      }
       case 'cam-status': {
         const cam = camById(h.id), d = NAT.cams.get(h.id);
-        rt.camStatus.set(h.id, { ok: h.ok, text: h.ok ? (d && d.dev.net ? `${d.dev.name} · ${d.dev.w}×${d.dev.h} · native` : d && d.dev.deint ? `${d.dev.label} · deinterlaced · native (${d.dev.name} ${d.dev.n + 1})` : `${d ? d.dev.w : natW()}×${d ? d.dev.h : natH()} · ${settings.output.fps} fps · native${d ? ` (${d.dev.name} ${d.dev.n + 1})` : ''}`) : h.text });
+        rt.camStatus.set(h.id, { ok: h.ok, text: h.ok ? (d && d.dev.direct ? `${d.dev.w}×${d.dev.h} · ${d.dev.fps} fps · Blackmagic direct (${d.dev.name})` : d && d.dev.net ? `${d.dev.name} · ${d.dev.w}×${d.dev.h} · native` : d && d.dev.deint ? `${d.dev.label} · deinterlaced · native (${d.dev.name} ${d.dev.n + 1})` : `${d ? d.dev.w : natW()}×${d ? d.dev.h : natH()} · ${settings.output.fps} fps · native${d ? ` (${d.dev.name} ${d.dev.n + 1})` : ''}`) : h.text });
         refreshInputStatus();
         if (cam) logEvent('NATIVE', `camera ${cam.name}: ${h.ok ? 'picture is coming in' : h.text}`);
         break;
@@ -676,7 +720,7 @@
   function natAuto(st) {
     for (const [id, c] of NAT.cams) {
       const cam = camById(id), s2 = st.cams && st.cams[id];
-      if (!cam || !s2 || cam.net || (cam.signal && cam.signal !== 'auto')) continue;
+      if (!cam || !s2 || cam.net || c.dev.direct || (cam.signal && cam.signal !== 'auto')) continue; // (direct: the card itself notices the signal)
       const age = performance.now() - c.since, out = settings.output.fps || 59.94;
       /* whole frames that are combed: the camera is interlaced → deinterlace them. Only when the card gives whole frames at
          half the field rate (≤ 30 a second): a card that delivers 59.94 real pictures a second is getting a progressive
@@ -715,6 +759,11 @@
       }
     }
   }
+  function natDLList() { if (NAT.ready && (!S.isApp || /^Win/.test(navigator.platform))) {
+    NAT.dlAsked = true; S.nativeSend({ cmd: 'decklink-list' });
+    // no answer: the cameras waiting for it go the usual way
+    setTimeout(() => { if (NAT.ready && NAT.dl === null) { NAT.dl = []; NAT.dlErr = 'no answer'; for (const cam of show.cameras) if (cam.direct && !cam.net) natOpenCamera(cam); } }, 8000);
+  } }
   function natResync() {
     if (!NAT.ready) return;
     NAT.M = { pid: undefined, sig: '', trans: null, black: null, webs: new Map(), labels: new Map(), stills: new Map(), videos: new Map(), bands: new Map(), noted: new Set() };
@@ -5518,6 +5567,25 @@
       n.textContent = st.text; n.className = st.ok ? 'status-ok' : 'status-bad';
     });
   }
+  /* how a Blackmagic card is read with the native engine: the Windows driver through FFmpeg (as before), or straight
+     through Blackmagic's own interface — less processor, the card notices the signal itself */
+  function directRow(cam) {
+    if (!NAT.on || !NAT.dl) return null;
+    const cards = NAT.dl.filter(c => c.capture);
+    if (!cards.length && !cam.direct) return null;
+    const cur = cam.direct ? dlKey(cam.direct) : '', why = NAT.dlBad.get(cam.id);
+    return el('div', null,
+      el('div', { class: 'row', style: 'margin-top:6px' }, el('span', { class: 'muted', style: 'font-size:.85em;white-space:nowrap' }, 'Capture way'),
+        select([['', 'Windows driver (FFmpeg)'], ...cards.map(c => [dlKey(c), `Blackmagic direct — ${c.name}`]), ...(cam.direct && !cards.some(c => dlKey(c) === cur) ? [[cur, `Blackmagic direct — ${cam.direct.name} (not found)`]] : [])],
+          cur, v => {
+            const c = cards.find(x => dlKey(x) === v);
+            cam.direct = c ? { idx: c.idx, pid: c.pid || '', name: c.name } : null;
+            NAT.dlBad.delete(cam.id); changed();
+            logEvent('CAMERA', `${cam.name}: capture way ${c ? 'Blackmagic direct — ' + c.name : 'Windows driver (FFmpeg)'}`);
+            NAT.cams.delete(cam.id); natOpenCamera(cam); refresh('inputs');
+          }, { class: 'grow', title: 'Blackmagic direct: the card gives its pictures straight to the engine through Blackmagic’s own driver interface — no FFmpeg, less processor. If it does not work, the camera is captured the usual way by itself.' })),
+      why ? el('div', { class: 'muted', style: 'font-size:.8em;margin-top:3px' }, `Blackmagic direct did not work: ${why}. Choose it again to retry.`) : null);
+  }
   RENDER.inputs = body => {
     body.innerHTML = '';
     put(body, el('div', { class: 'section', style: 'border:0;margin:0;padding:0' }, el('h4', null, 'Cameras & capture cards')));
@@ -5537,12 +5605,13 @@
           NAT.on && NAT.devices ? el('div', { class: 'row', style: 'margin-top:6px' }, el('span', { class: 'muted', style: 'font-size:.85em;white-space:nowrap' }, 'Card (native engine)'),
             select([['', 'Automatic'], ...NAT.devices.video.map(v => [`${v.name}|${v.n}`, `${v.name} — card ${v.n + 1}${natExact(v, false, cam).length ? '' : (settings.output.fps || 59.94) > 30 && natExact(v, false, cam, (settings.output.fps || 59.94) / 2).length ? ' (1080i only)' : ` (no ${settings.output.fps} fps)`}`])],
               cam.native ? `${cam.native.name}|${cam.native.n}` : '', v => { const i = v.lastIndexOf('|'); cam.native = v ? { name: v.slice(0, i), n: +v.slice(i + 1) } : null; changed(); NAT.cams.delete(cam.id); natOpenCamera(cam); }, { class: 'grow' })) : null,
+          directRow(cam),
           el('div', { style: 'font-size:.85em;margin-top:5px' }, el('span', { dataset: { camStatus: cam.id } })))));
     }
     put(body, el('div', { class: 'row', style: 'margin-bottom:14px' },
       el('button', { class: 'btn', onclick: addCamera }, '+ Add camera'),
       el('button', { class: 'btn', title: 'A picture from the network: NDI (other computers, NDI cameras and phones), SRT or RTSP (IP cameras, encoders)', onclick: addNetSource }, '+ Network source (NDI / SRT / RTSP)'),
-      el('button', { class: 'btn ghost small', onclick: async () => { await refreshDevices(); refresh('inputs'); toast(`Found ${rt.devices.video.length} video and ${rt.devices.audio.length} audio devices.`); } }, '↻ Rescan devices')));
+      el('button', { class: 'btn ghost small', onclick: async () => { await refreshDevices(); natDLList(); refresh('inputs'); toast(`Found ${rt.devices.video.length} video and ${rt.devices.audio.length} audio devices.`); } }, '↻ Rescan devices')));
 
     put(body, el('div', { class: 'section' }, el('h4', null, 'Video, picture & music files')));
     if (!show.files.length) put(body, el('div', { class: 'empty' }, 'Add intro/ending videos, background loops or logos.'));

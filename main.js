@@ -129,6 +129,8 @@ ipcMain.on('native:camera', (e, id, dev) => {
     } else nat.send({ cmd: 'camera', id, free: true, w: dev.w, h: dev.h, args: require('./streamer').netArgs(Object.assign({ w: dev.w, h: dev.h }, dev.net)) });
     return;
   }
+  // a Blackmagic card through Blackmagic's own interface (engine/camera_dl.go): no FFmpeg for it
+  if (dev.dl) { nat.send({ cmd: 'camera', id, fps: dev.fps, w: dev.w, h: dev.h, dl: dev.dl, args: [] }); return; }
   nat.send({ cmd: 'camera', id, fps: dev.fps, w: dev.w, h: dev.h, args: require('./streamer').captureArgs(dev) });
 });
 /* NDI: the helper finds the sources on the network (needs the NDI Runtime from NDI Tools) */

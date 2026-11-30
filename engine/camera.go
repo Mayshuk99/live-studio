@@ -61,15 +61,24 @@ type Camera struct {
 	jit     time.Duration
 	tooLate int // frames that came later than the mixer's cushion
 	lateSec int
+	dl      *dlWant       // a Blackmagic card read through its own interface (camera_dl.go), not FFmpeg
+	dlStop  chan struct{} // closed when the camera stops or the direct way gives up
+	dlEnd   sync.Once
+	dlGot   int
+	dlNoSig int
 }
 
 // w, h: the size it is captured at (the camera's own; 0 = the output size). It is scaled to the output when drawn,
 // so a 1080p camera in a 4K output is captured — and piped — at 1080p.
-func newCamera(e *Engine, id string, args []string, fps float64, w, h int, exe string, free bool) *Camera {
+func newCamera(e *Engine, id string, args []string, fps float64, w, h int, exe string, free bool, dl *dlWant) *Camera {
 	if w < 16 || h < 16 || w%2 != 0 || h%2 != 0 {
 		w, h = e.W, e.H
 	}
-	c := &Camera{id: id, args: args, e: e, held: -1, filling: 0, period: e.period, lock: !free, W: w, H: h, exe: exe, free: free}
+	c := &Camera{id: id, args: args, e: e, held: -1, filling: 0, period: e.period, lock: !free, W: w, H: h, exe: exe, free: free, dl: dl}
+	if dl != nil {
+		c.dlStop = make(chan struct{})
+		c.dl.Fps = fps
+	}
 	if fps > 1 {
 		c.period = time.Duration(float64(time.Second) / fps)
 		// a 59.94 camera into a 60 output (or the other way): show it, but never pull the output clock to it
@@ -144,6 +153,10 @@ func (c *Camera) arrived(now time.Time) {
 }
 
 func (c *Camera) loop() {
+	if c.dl != nil {
+		c.dlLoop()
+		return
+	}
 	for attempt := 0; ; attempt++ {
 		c.mu.Lock()
 		if c.stopped {
@@ -210,12 +223,8 @@ func (c *Camera) loop() {
 			if _, err := io.ReadFull(r, buf.Buf); err != nil {
 				break
 			}
-			if got%30 == 5 { // about once a second: does the picture look interlaced (combing), or black?
-				comb, mean := combScore(buf)
-				c.mu.Lock()
-				c.comb = c.comb*0.6 + comb*0.4
-				c.dark = mean < 20
-				c.mu.Unlock()
+			if got%30 == 5 {
+				c.look(buf)
 			}
 			c.arrived(time.Now())
 			got++
@@ -284,11 +293,23 @@ func (c *Camera) release() {
 	c.mu.Unlock()
 }
 
+// about once a second: does the picture look interlaced (combing), or black?
+func (c *Camera) look(buf *Frame) {
+	comb, mean := combScore(buf)
+	c.mu.Lock()
+	c.comb = c.comb*0.6 + comb*0.4
+	c.dark = mean < 20
+	c.mu.Unlock()
+}
+
 func (c *Camera) stop() {
 	c.mu.Lock()
 	c.stopped = true
 	cmd := c.cmd
 	c.mu.Unlock()
+	if c.dlStop != nil {
+		c.dlEnd.Do(func() { close(c.dlStop) })
+	}
 	if cmd != nil && cmd.Process != nil {
 		cmd.Process.Kill()
 	}

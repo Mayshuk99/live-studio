@@ -1369,7 +1369,12 @@ window.I18N_RU = {
     "Translation & Logo": "Перевод и логотип",
     "+ Add": "+ Добавить",
     "Add a shot": "Добавить кадр",
-    "Add a person (name and title for their caption)": "Добавить человека (имя и должность для подписи)"
+    "Add a person (name and title for their caption)": "Добавить человека (имя и должность для подписи)",
+    "Looking for the Blackmagic devices…": "Поиск устройств Blackmagic…",
+    "no Blackmagic device that captures": "нет устройства Blackmagic для захвата",
+    "Capture way": "Способ захвата",
+    "Windows driver (FFmpeg)": "Драйвер Windows (FFmpeg)",
+    "Blackmagic direct: the card gives its pictures straight to the engine through Blackmagic’s own driver interface — no FFmpeg, less processor. If it does not work, the camera is captured the usual way by itself.": "Blackmagic напрямую: карта отдаёт картинку прямо в движок через собственный интерфейс драйвера Blackmagic — без FFmpeg, меньше нагрузка на процессор. Если не заработает, камера сама вернётся к обычному способу."
   },
   tpl: [
     ["“{0}” not found — using the Windows default for now", "«{0}» не найдено — пока используется устройство Windows по умолчанию"],
@@ -1580,6 +1585,13 @@ window.I18N_RU = {
     ["{0} (Setup)", "{0} (Настройка)"],
     ["Arrangement “{0}” updated.", "Раскладка «{0}» обновлена."],
     ["Arrangement “{0}” saved — pick it any time under Arrangement.", "Раскладка «{0}» сохранена — выбирайте её в списке «Раскладка…»."],
-    ["Saves the {0} page as it is now: where every panel is and how big, the size sliders, the button looks, the stats line and the text size. Pick it again any time under Arrangement. The same name replaces the old one.", "Сохраняет страницу «{0}» как она есть сейчас: где какая панель и её размер, ползунки размеров, вид кнопок, строку статистики и размер текста. Выбрать её можно в любой момент в списке «Раскладка…». С тем же именем старая заменяется."]
+    ["Saves the {0} page as it is now: where every panel is and how big, the size sliders, the button looks, the stats line and the text size. Pick it again any time under Arrangement. The same name replaces the old one.", "Сохраняет страницу «{0}» как она есть сейчас: где какая панель и её размер, ползунки размеров, вид кнопок, строку статистики и размер текста. Выбрать её можно в любой момент в списке «Раскладка…». С тем же именем старая заменяется."],
+    ["Connecting to {0} (Blackmagic direct)…", "Подключение к {0} (Blackmagic напрямую)…"],
+    ["Blackmagic direct: {0}", "Blackmagic напрямую: {0}"],
+    ["{0}: Blackmagic direct did not work ({1}) — captured the usual way.", "{0}: Blackmagic напрямую не заработал ({1}) — захват обычным способом."],
+    ["{0}×{1} · {2} fps · Blackmagic direct ({3})", "{0}×{1} · {2} к/с · Blackmagic напрямую ({3})"],
+    ["Blackmagic direct — {0}", "Blackmagic напрямую — {0}"],
+    ["Blackmagic direct — {0} (not found)", "Blackmagic напрямую — {0} (не найдено)"],
+    ["Blackmagic direct did not work: {0}. Choose it again to retry.", "Blackmagic напрямую не заработал: {0}. Выберите его снова, чтобы попробовать ещё раз."]
   ]
 };
