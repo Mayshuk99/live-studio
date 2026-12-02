@@ -694,7 +694,9 @@
     if (!NAT.devices) S.nativeDevices().then(d => {
       NAT.devices = d || { video: [] };
       for (const v of NAT.devices.video) logEvent('NATIVE', `card ${v.name} #${v.n + 1}: ${(v.modes || []).length} formats${natExact(v).length ? ` · has ${natW()}×${natH()} at ${settings.output.fps} ✓` : ''}`);
-      natResync(); refresh('inputs');
+      // the cameras not open yet (a full resync here reopened the Blackmagic direct ones a second after they started)
+      if (NAT.ready) { for (const c of show.cameras) if (!c.net && !NAT.cams.has(c.id)) natOpenCamera(c); natPreviewCams(); }
+      refresh('inputs');
     }).catch(() => { NAT.devices = { video: [] }; });
     engine.onFrame = natFrame;
     logEvent('ENGINE', 'native engine (OBS-style) started');
@@ -6254,7 +6256,7 @@
     const o = settings.output, nameOf = id => { const sh = id && getShot(id); return sh ? sh.name : (id || '—'); };
     const camName = id => { const c = show.cameras.find(x => x.id === id); return c ? c.name : id; };
     S.version().then(v => S.ffmpegVersion().then(fv => logEvent('START', `Live Studio ${v} · FFmpeg ${fv || '?'} · output ${o.width}×${o.height} at ${o.fps} fps · encoder ${o.encoder} · stream ${o.bitrate} kbps / audio ${o.audioBitrate || 160} · recording ${o.recordBitrate} kbps · picture engine ${o.engine === 'native' ? 'NATIVE (OBS-style)' : 'classic'} · screen ${screen.width}×${screen.height} @${devicePixelRatio}×`)).catch(() => {})).catch(() => {});
-    for (const c of show.cameras) { const st = rt.camStatus.get(c.id) || {}; logEvent('CAMERA', `${c.name}: ${c.deviceLabel || 'device'} · wanted ${c.res || 1080}p ${c.fps || 'auto'} · ${st.text || ''} · ${engine.sources.get(c.id) && engine.sources.get(c.id).sync ? 'frame sync on' : 'frame sync off (screen-refresh timing)'}`); }
+    for (const c of show.cameras) { const st = rt.camStatus.get(c.id) || {}; const nd = NAT.on && NAT.cams.get(c.id); logEvent('CAMERA', `${c.name}: ${nd && nd.dev.direct ? 'Blackmagic direct' : c.deviceLabel || 'device'} · wanted ${c.res || 1080}p ${c.fps || 'auto'} · ${st.text || ''} ${nd ? '' : ` · ${engine.sources.get(c.id) && engine.sources.get(c.id).sync ? 'frame sync on' : 'frame sync off (screen-refresh timing)'}`}`); }
     for (const a of show.audio.inputs) logEvent('AUDIO', `input ${a.name || a.id}: ${a.deviceLabel || a.label || ''}`);
     logEvent('AUDIO', `headphones: ${settings.monitorOut && settings.monitorOut.label || 'Windows default'} · program playback: ${settings.playbackOut && settings.playbackOut.label || 'off'} · limiter ${show.audio.master.limiter ? 'on' : 'off'} · compressor ${show.audio.master.dyn && show.audio.master.dyn.comp && show.audio.master.dyn.comp.on ? 'on' : 'off'} · plug-ins: ${allChains().filter(c => chainIns(c).length).map(c => `${chainName(c)}: ${chainIns(c).map(x => x.name + (x.bypass ? ' (bypassed)' : '')).join(' → ')}`).join(' · ') || 'none'}${allIns().length ? ` (${vstMs()} ms)` : ''} · recording tracks: ${tracksOn().map(t => `${t.n} ${trackName(t)} ← ${[...show.audio.inputs, { id: 'media', name: 'Videos', tracks: show.audio.media.tracks }].filter(a => (a.tracks || []).includes(t.n)).map(a => a.name).join(', ') || 'nothing'}`).join(' · ') || 'none'}`);
     // the screen's refresh rate (the program used to follow it; it matters for smooth video)
