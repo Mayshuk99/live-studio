@@ -829,3 +829,31 @@ body.editing .panel.lay-moving { opacity: .6; }
 .gfx-body.v-name .tile-row .gtile.chip .edit { top: 50%; transform: translateY(-50%); }
 .gfx-body.v-name .tile-row .gtile.chip .spk-air { top: 1px; bottom: auto; right: 30px; }
 .gfx-body.v-name .tile-row .gtile.add { height: calc(40px * var(--scale) * var(--gfx)); min-height: 0; max-height: none; }
+
+/* ======== A · Even grid look (body.look-cards, Dec 2026 design): every panel the same card — one radius, one
+   header style, even gaps, a blue-grey palette. :where() keeps these as weak as the plain rules they replace, so
+   a selected, on-air or primary state still wins. ======== */
+body.look-cards { --bg: #0b0e14; --panel: #121722; --panel-2: #1a2130; --line: #222a3a; --text: #e8edf6; --muted: #8d99b0; background: var(--bg); }
+:where(body.look-cards) .topbar { background: #0e121a; border-bottom-color: #1e2533; }
+:where(body.look-cards) .grid { gap: calc(14px * var(--scale)); padding: 14px; }
+:where(body.look-cards) .panel { border-radius: 14px; background: #121722; border: 1px solid #222a3a; }
+:where(body.look-cards) .panel-head { background: transparent; border-bottom: 0; padding: 11px 14px 3px; }
+:where(body.look-cards) .panel-head h3 { color: #b6c0d4; font-size: .8em; letter-spacing: .06em; text-transform: uppercase; font-weight: 700; }
+:where(body.look-cards) .panel-body { padding: 8px 14px 14px; }
+:where(body.look-cards) .head-add { background: transparent; border-color: transparent; color: #93b4f8; }
+:where(body.look-cards) .btn { background: #1a2130; border-color: #2a3346; border-radius: 9px; }
+:where(body.look-cards) .btn:hover { background: #212a3c; border-color: #3b4660; }
+:where(body.look-cards) .shot { background: #1a2130; border-color: #2a3346; border-radius: 12px; }
+:where(body.look-cards) .spk { background: #1a2130; border-radius: 12px; }
+:where(body.look-cards) .monitor .screen { border-width: 2px; border-radius: 10px; }
+:where(body.look-cards) .monitor.preview .screen { border-color: #22c55e; }
+:where(body.look-cards) .monitor.program .screen { border-color: #ef4444; }
+:where(body.look-cards) input[type=text], :where(body.look-cards) input[type=number], :where(body.look-cards) select, :where(body.look-cards) textarea { background: #0d121b; }
+:where(body.look-cards) .modal-card { background: #141a26; }
+body.look-cards.editing .panel-head { background: #1a2232; }
+/* (narrow cards: the title stays, the tools wrap to a second line; the grey hints are left out — the even look keeps a header to its title and buttons) */
+:where(body.look-cards) .panel-head { flex-wrap: wrap; row-gap: 6px; }
+body.look-cards .panel-head h3 { flex-shrink: 0; }
+body.look-cards .panel-head .head-hint { display: none; }
+/* People: its tools sit on the header elsewhere (over the hint); in the even look they get their own row under the title */
+body.look-cards .spk-tools { position: static; background: transparent; padding: 0 0 8px; flex-wrap: wrap; justify-content: flex-start; }

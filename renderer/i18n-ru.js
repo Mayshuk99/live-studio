@@ -1374,7 +1374,8 @@ window.I18N_RU = {
     "no Blackmagic device that captures": "нет устройства Blackmagic для захвата",
     "Capture way": "Способ захвата",
     "Windows driver (FFmpeg)": "Драйвер Windows (FFmpeg)",
-    "Blackmagic direct: the card gives its pictures straight to the engine through Blackmagic’s own driver interface — no FFmpeg, less processor. If it does not work, the camera is captured the usual way by itself.": "Blackmagic напрямую: карта отдаёт картинку прямо в движок через собственный интерфейс драйвера Blackmagic — без FFmpeg, меньше нагрузка на процессор. Если не заработает, камера сама вернётся к обычному способу."
+    "Blackmagic direct: the card gives its pictures straight to the engine through Blackmagic’s own driver interface — no FFmpeg, less processor. If it does not work, the camera is captured the usual way by itself.": "Blackmagic напрямую: карта отдаёт картинку прямо в движок через собственный интерфейс драйвера Blackmagic — без FFmpeg, меньше нагрузка на процессор. Если не заработает, камера сама вернётся к обычному способу.",
+    "A · Even grid (all panels alike)": "A · Ровная сетка (все окна одинаковые)"
   },
   tpl: [
     ["“{0}” not found — using the Windows default for now", "«{0}» не найдено — пока используется устройство Windows по умолчанию"],

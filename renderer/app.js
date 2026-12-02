@@ -110,6 +110,8 @@
     // like Wirecast: big Preview and Program across the whole width, everything else in rows underneath
     live: [['monitors', 12, 6], ['shots', 5, 4], ['labels', 4, 2], ['media', 3, 4], ['speakers', 4, 2]], // audio controls sit under the monitors
     classic: [['monitors', 9, 6], ['media', 3, 3], ['audio', 3, 3], ['shots', 12, 2], ['speakers', 5, 2], ['labels', 4, 2], ['quick', 3, 2]], // (Service and Audio both beside the monitors; Shots across the whole width; translation and logo buttons in the corner)
+    // A · Even grid (Dec 2026 design): monitors with Service and Audio beside them, then four panels of the same size in a row; the even look with it (look: 'cards')
+    grid: [['monitors', 9, 6], ['media', 3, 3], ['audio', 3, 3], ['shots', 3, 3], ['speakers', 3, 3], ['labels', 3, 3], ['quick', 3, 3]],
     setup: [['monitors', 9, 5], ['audio', 3, 5], ['inputs', 4, 5], ['editor', 4, 5], ['color', 4, 5]]
   };
   const layoutFrom = name => {
@@ -2537,6 +2539,7 @@
     document.body.style.setProperty('--spk', settings.ui.spk || 1);
     document.body.style.setProperty('--gfx', settings.ui.gfx || 1);
     document.body.style.setProperty('--qk', settings.ui.qk || 1); // (Translation & Logo buttons)
+    document.body.classList.toggle('look-cards', settings.ui.look === 'cards'); // A · Even grid: every panel the same card
   }
   /* the size of a panel's buttons, right in its header (Shots, People, Titles & Graphics): drag to change, double-click = 100 % */
   const SIZE_KEYS = { shots: 'card', speakers: 'spk', labels: 'gfx', monitors: 'mon', media: 'svc', quick: 'qk' };
@@ -2689,14 +2692,15 @@
     sel.append(el('option', { value: '' }, 'Arrangement…'),
       el('optgroup', { label: 'Ready-made (Run Show)' },
         el('option', { value: 'live' }, 'Big monitors (like Wirecast)'),
-        el('option', { value: 'classic' }, 'Classic (monitors + side column)')));
+        el('option', { value: 'classic' }, 'Classic (monitors + side column)'),
+        el('option', { value: 'grid' }, 'A · Even grid (all panels alike)')));
     if (myLayouts().length) sel.append(el('optgroup', { label: 'My arrangements' }, ...myLayouts().map(m => el('option', { value: 'my:' + m.id }, m.view === 'setup' ? `${m.name} (Setup)` : m.name))));
   }
   function snapLayout(name) {
     const v = view, pick = k => { const m = settings.ui[k]; return m && typeof m === 'object' ? m[v] : undefined; };
     return { id: uid('lay'), name, view: v, layout: JSON.parse(JSON.stringify(curLayout())),
       mon: pick('mon'), monSplit: pick('monSplit'), svc: pick('svc'),
-      card: settings.ui.card || 1, spk: settings.ui.spk || 1, gfx: settings.ui.gfx || 1, qk: settings.ui.qk || 1, scale: settings.ui.scale || 1, gfxView: settings.ui.gfxView || 'wide', hideStats: !!settings.ui.hideStats };
+      card: settings.ui.card || 1, spk: settings.ui.spk || 1, gfx: settings.ui.gfx || 1, qk: settings.ui.qk || 1, scale: settings.ui.scale || 1, gfxView: settings.ui.gfxView || 'wide', hideStats: !!settings.ui.hideStats, look: settings.ui.look || '' };
   }
   function applyMyLayout(m) {
     const v = m.view === 'setup' ? 'setup' : 'live', L = JSON.parse(JSON.stringify(m.layout || []));
@@ -2708,6 +2712,7 @@
     }
     for (const k of ['card', 'spk', 'gfx', 'qk', 'scale', 'gfxView']) if (m[k]) settings.ui[k] = m[k];
     if (m.hideStats !== undefined) { settings.ui.hideStats = m.hideStats; $('#uiStats').checked = !m.hideStats; }
+    if (m.look !== undefined) settings.ui.look = m.look;
     $('#uiScale').value = settings.ui.scale;
     applyUI(); saveSettings(); setView(v);
     logEvent('LAYOUT', `arrangement “${m.name}” (${pageName(v)})`);
@@ -2750,6 +2755,8 @@
     if (!v) return;
     if (v.startsWith('my:')) { const m = myLayouts().find(x => 'my:' + x.id === v); if (m) applyMyLayout(m); return; }
     settings.ui.layouts.live = layoutFrom(v);
+    settings.ui.look = v === 'grid' ? 'cards' : ''; applyUI(); // (the A look goes with its arrangement; the others have the usual one)
+    logEvent('LAYOUT', `ready-made arrangement “${v}”`);
     for (const k of ['mon', 'monSplit', 'svc']) if (settings.ui[k] && typeof settings.ui[k] === 'object') delete settings.ui[k].live; // (sliders back to 100 %)
     saveSettings(); setView('live'); renderGrid();
   });
