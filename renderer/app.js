@@ -5938,8 +5938,15 @@
       el('div', { class: 'field' }, el('span', null, 'Save recordings to'), el('div', { class: 'row' }, el('input', { type: 'text', class: 'grow', value: s.recordDir, readonly: true, id: 'recDir' }),
         el('button', { class: 'btn small', onclick: async () => { const p = await S.pickFolder(); if (p) { s.recordDir = p; $('#recDir').value = p; saveSettings(); } } }, 'Change…'),
         el('button', { class: 'btn small', onclick: () => S.openFolder(s.recordDir) }, 'Open'))),
-      el('div', { class: 'grid2' },
-        el('div', { class: 'field' }, check(' Also start recording when I press GO LIVE (normally recording starts with START SERVICE)', s.autoRecord, v => { s.autoRecord = v; saveSettings(); }))),
+      /* when recording starts by itself — one choice for both buttons (Dec 2026: with only “also at GO LIVE” unticked,
+         START SERVICE still recorded, by its own tick in Service → Edit, and that looked like the setting not working) */
+      el('div', { class: 'field' }, el('span', null, 'Start recording by itself'),
+        select([['service', 'With START SERVICE'], ['live', 'Already with GO LIVE'], ['manual', 'Never — only with the REC button']],
+          s.autoRecord ? 'live' : (SV().start.record ? 'service' : 'manual'), v => {
+            s.autoRecord = v === 'live'; SV().start.record = v !== 'manual';
+            saveSettings(); changed();
+            logEvent('SETTINGS', `recording starts ${v === 'live' ? 'with GO LIVE' : v === 'service' ? 'with START SERVICE' : 'only with the REC button'}`);
+          })),
       el('h4', { style: 'margin:6px 0' }, 'Recording quality'),
       qualityBlock('rec'),
       el('h4', { id: 'set-iso', style: 'margin:12px 0 4px' }, 'ISO recording — each camera in its own file'),

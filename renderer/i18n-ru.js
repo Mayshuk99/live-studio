@@ -1375,7 +1375,11 @@ window.I18N_RU = {
     "Capture way": "Способ захвата",
     "Windows driver (FFmpeg)": "Драйвер Windows (FFmpeg)",
     "Blackmagic direct: the card gives its pictures straight to the engine through Blackmagic’s own driver interface — no FFmpeg, less processor. If it does not work, the camera is captured the usual way by itself.": "Blackmagic напрямую: карта отдаёт картинку прямо в движок через собственный интерфейс драйвера Blackmagic — без FFmpeg, меньше нагрузка на процессор. Если не заработает, камера сама вернётся к обычному способу.",
-    "A · Even grid (all panels alike)": "A · Ровная сетка (все окна одинаковые)"
+    "A · Even grid (all panels alike)": "A · Ровная сетка (все окна одинаковые)",
+    "Start recording by itself": "Начинать запись сама",
+    "With START SERVICE": "С кнопкой НАЧАТЬ СЛУЖЕНИЕ",
+    "Already with GO LIVE": "Уже с кнопкой В ЭФИР",
+    "Never — only with the REC button": "Никогда — только кнопкой ЗАПИСЬ"
   },
   tpl: [
     ["“{0}” not found — using the Windows default for now", "«{0}» не найдено — пока используется устройство Windows по умолчанию"],
