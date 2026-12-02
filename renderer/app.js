@@ -1932,7 +1932,7 @@
         if (fx) logEvent('ENCODER', `${this.kind}: picture delayed ${(o.videoDelayMs ?? 20) + fx} ms (sync ${o.videoDelayMs ?? 20} + plug-ins ${fx})`);
         const opts = this.kind === 'stream'
           ? Object.assign({ kind: 'stream', url, bitrate: kbps, audioBitrate: akbps, adv: rec }, base)
-          : Object.assign({ kind: 'record', dir: settings.recordDir, name: show.showName, bitrate: o.recordBitrate, audioBitrate: o.recordAudioBitrate || 256, adv: rec, timecode: this.tc || (rec && rec.timecode ? timecodeNow(rec.fps || o.fps) : ''), group: this.group || '', groupSize: this.groupSize || 0,
+          : Object.assign({ kind: 'record', dir: settings.recordDir, name: show.showName, fileBase: recBaseNow(), bitrate: o.recordBitrate, audioBitrate: o.recordAudioBitrate || 256, adv: rec, timecode: this.tc || (rec && rec.timecode ? timecodeNow(rec.fps || o.fps) : ''), group: this.group || '', groupSize: this.groupSize || 0,
             tracks: tracksOn().map(t => ({ n: t.n, name: trackName(t) })) }, base);
         if (opts.kind === 'record' && opts.tracks.length) logEvent('RECORD', `sound tracks: 1 Program${opts.tracks.map(t => ` · ${t.n} ${t.name}`).join('')}`);
         if (rec) logEvent('ENCODER', `${who}: own encoder settings — ${recAdvText(rec, encoder)}`);
@@ -1951,7 +1951,7 @@
       this.enc0 = enc0; this.conv = !!(rec && rec.fps > 0 && Math.abs(rec.fps - o.fps) > 0.1);
       const opts = this.kind === 'stream'
         ? { kind: 'stream', url, fps: o.fps, bitrate: kbps, encoder, safe, audioBitrate: akbps, inputCodec: codecOf(mime), adv: rec, width: engine.W, height: engine.H }
-        : { kind: 'record', dir: settings.recordDir, name: show.showName, fps: o.fps, encoder, safe, bitrate: o.recordBitrate, audioBitrate: o.recordAudioBitrate || 256, inputCodec: codecOf(mime), adv: rec, timecode: rec && rec.timecode ? timecodeNow(rec.fps || o.fps) : '', width: engine.W, height: engine.H };
+        : { kind: 'record', dir: settings.recordDir, name: show.showName, fileBase: recBaseNow(), fps: o.fps, encoder, safe, bitrate: o.recordBitrate, audioBitrate: o.recordAudioBitrate || 256, inputCodec: codecOf(mime), adv: rec, timecode: rec && rec.timecode ? timecodeNow(rec.fps || o.fps) : '', width: engine.W, height: engine.H };
       if (rec) logEvent('ENCODER', `${who}: own encoder settings — ${recAdvText(rec, encoder)}`);
       const r = await S.outStart(opts);
       if (!r || r.error) throw new Error(r ? r.error : 'Encoder did not start');
@@ -2097,6 +2097,61 @@
 
   /* ---------- ISO recording: each camera in its own file as well (native engine). Every file has the program sound,
      starts on the same frame as the recording and carries the same timecode, so editors line them up by themselves. */
+  /* the recording's file name from the pattern in Settings → Recording (Dec 2026: the user wanted the weekday, date and year
+     on the file). Day and month names in the interface's language. The program adds “ (2)” if such a file is already there. */
+  const REC_NAME_DEF = '{show} {year}-{month}-{day} {time}';
+  const REC_TOKENS = [['{show}', 'Show name'], ['{weekday}', 'Weekday'], ['{d}', 'Day'], ['{day}', 'Day 01'], ['{monthname}', 'Month name'], ['{month}', 'Month 01'], ['{year}', 'Year'], ['{time}', 'Time']];
+  function recFileBase(pattern, d = new Date()) {
+    const loc = (window.I18N && window.I18N.lang === 'ru') ? 'ru-RU' : 'en-US';
+    const p = n => String(n).padStart(2, '0');
+    let wd = '', mn = '';
+    try {
+      wd = new Intl.DateTimeFormat(loc, { weekday: 'long' }).format(d);
+      // Russian needs the month as in a date (“2 декабря”), not alone (“декабрь”)
+      const part = new Intl.DateTimeFormat(loc, { day: 'numeric', month: 'long' }).formatToParts(d).find(x => x.type === 'month');
+      mn = part ? part.value : '';
+    } catch { /* keep them empty */ }
+    const cap = t => t ? t[0].toLocaleUpperCase(loc) + t.slice(1) : t;
+    const v = { show: show.showName || 'Live Studio', weekday: cap(wd), d: String(d.getDate()), day: p(d.getDate()), monthname: mn, month: p(d.getMonth() + 1),
+      year: String(d.getFullYear()), time: `${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}` };
+    const out = String(pattern || REC_NAME_DEF).replace(/\{(\w+)\}/g, (m, k) => k in v ? v[k] : m)
+      .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '');
+    return out || `${v.show} ${v.year}-${v.month}-${v.day} ${v.time}`;
+  }
+  const recBaseNow = () => recFileBase(settings.recordName);
+  function recNameBlock() {
+    const s = settings;
+    const inp = el('input', { type: 'text', class: 'grow mono', value: s.recordName || REC_NAME_DEF, spellcheck: false, translate: 'no' });
+    const ex = el('span', { class: 'mono', translate: 'no' });
+    const show1 = () => { ex.textContent = recFileBase(inp.value) + '.mp4'; };
+    const save = () => { const v = inp.value.trim(); s.recordName = v && v !== REC_NAME_DEF ? v : ''; saveSettings(); show1(); };
+    inp.addEventListener('input', save);
+    inp.addEventListener('change', () => logEvent('SETTINGS', `recording file name: ${inp.value.trim() || REC_NAME_DEF}`));
+    const put = t => {
+      const a = inp.selectionStart ?? inp.value.length, b = inp.selectionEnd ?? a, v = inp.value;
+      const pre = v.slice(0, a), post = v.slice(b);
+      const sp1 = pre && !/[\s\-_.(]$/.test(pre) ? ' ' : '', sp2 = post && !/^[\s\-_.)]/.test(post) ? ' ' : '';
+      inp.value = pre + sp1 + t + sp2 + post; inp.focus();
+      const at = (pre + sp1 + t).length; inp.setSelectionRange(at, at); save();
+    };
+    const presets = [
+      ['{show} {year}-{month}-{day} {time}', 'Show · 2026-12-06 · time (as before)'],
+      ['{weekday} {d} {monthname} {year}', 'Weekday · 6 December 2026'],
+      ['{weekday} {d} {monthname} {year} {time}', 'Weekday · date · time'],
+      ['{year}-{month}-{day} {weekday} {show}', '2026-12-06 · weekday · show'],
+      ['{day}.{month}.{year} {weekday}', '06.12.2026 · weekday']];
+    const pick = select([['', 'Ready-made…'], ...presets], '', v => { if (v) { inp.value = v; save(); logEvent('SETTINGS', `recording file name: ${v}`); } pick.value = ''; }, { style: 'width:auto;flex:none;max-width:40%' });
+    show1();
+    return el('div', { class: 'field' }, el('span', null, 'File name'),
+      el('div', null,
+        el('div', { class: 'row', style: 'gap:6px' }, inp, pick,
+          el('button', { class: 'btn small', title: 'Back to: show name, date, time', onclick: () => { inp.value = REC_NAME_DEF; save(); } }, 'Reset')),
+        el('div', { class: 'row wrap', style: 'gap:4px;margin-top:6px' }, el('span', { class: 'muted', style: 'font-size:.85em' }, 'Add:'),
+          REC_TOKENS.map(([t, l]) => el('button', { class: 'btn small', title: t, onclick: () => put(t) }, l))),
+        el('div', { class: 'muted', style: 'font-size:.85em;margin-top:6px' }, el('span', null, 'Example:'), ' ', ex),
+        el('div', { class: 'muted', style: 'font-size:.85em' }, 'Weekday and month are written in the language of the interface. If a file with this name is already there, “ (2)” is added. ISO camera files get “ ISO” and the camera name at the end.')));
+  }
+
   const ISO_DEF = () => ({ on: false, codec: 'prores-lt', q: 3 });
   const isoCfg = () => Object.assign(ISO_DEF(), settings.iso || {});
   const isoCams = () => show.cameras.filter(c => c.iso !== false);
@@ -2104,7 +2159,7 @@
   async function startIso(cams, group, size, tc) {
     const C = isoCfg(), o = settings.output, fx = vstMs();
     for (const cam of cams) {
-      const r = await S.outStart({ kind: 'iso', engine: true, src: cam.id, camName: cam.name, dir: settings.recordDir, name: show.showName, codec: C.codec, q: C.q, timecode: tc, group, groupSize: size, width: o.width, height: o.height, fps: o.fps, videoDelayMs: (o.videoDelayMs ?? 20) + fx }).catch(e => ({ error: e.message }));
+      const r = await S.outStart({ kind: 'iso', engine: true, src: cam.id, camName: cam.name, dir: settings.recordDir, name: show.showName, fileBase: recBaseNow(), codec: C.codec, q: C.q, timecode: tc, group, groupSize: size, width: o.width, height: o.height, fps: o.fps, videoDelayMs: (o.videoDelayMs ?? 20) + fx }).catch(e => ({ error: e.message }));
       if (!r || r.error) { toast(`ISO ${cam.name}: ${r ? r.error : 'could not start'}`, 'error'); continue; }
       rt.iso.set(r.id, { cam, drops: 0 });
     }
@@ -5947,6 +6002,7 @@
             saveSettings(); changed();
             logEvent('SETTINGS', `recording starts ${v === 'live' ? 'with GO LIVE' : v === 'service' ? 'with START SERVICE' : 'only with the REC button'}`);
           })),
+      recNameBlock(),
       el('h4', { style: 'margin:6px 0' }, 'Recording quality'),
       qualityBlock('rec'),
       el('h4', { id: 'set-iso', style: 'margin:12px 0 4px' }, 'ISO recording — each camera in its own file'),

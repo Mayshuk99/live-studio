@@ -521,3 +521,23 @@ Start recording by itself	Начинать запись сама
 With START SERVICE	С кнопкой НАЧАТЬ СЛУЖЕНИЕ
 Already with GO LIVE	Уже с кнопкой В ЭФИР
 Never — only with the REC button	Никогда — только кнопкой ЗАПИСЬ
+File name	Имя файла
+Show name	Название
+Weekday	День недели
+Day	Число
+Day 01	Число 01
+Month name	Месяц словом
+Month 01	Месяц 01
+Year	Год
+Time	Время
+Show · 2026-12-06 · time (as before)	Название · 2026-12-06 · время (как было)
+Weekday · 6 December 2026	День недели · 6 декабря 2026
+Weekday · date · time	День недели · дата · время
+2026-12-06 · weekday · show	2026-12-06 · день недели · название
+06.12.2026 · weekday	06.12.2026 · день недели
+Ready-made…	Готовые…
+Back to: show name, date, time	Вернуть: название, дата, время
+Reset	Сбросить
+Add:	Добавить:
+Example:	Пример:
+Weekday and month are written in the language of the interface. If a file with this name is already there, “ (2)” is added. ISO camera files get “ ISO” and the camera name at the end.	День недели и месяц пишутся на языке программы. Если файл с таким именем уже есть, добавится « (2)». К файлам ISO камер в конце добавится « ISO» и имя камеры.

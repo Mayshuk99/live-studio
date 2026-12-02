@@ -301,6 +301,21 @@ function parseStats(line) {
   };
 }
 
+/* the recording's file name: the one the window made from its pattern (Settings → Recording → File name), else
+   show name + date and time; never over a file that is already there (a pattern without the time could repeat) */
+const cleanName = n => String(n || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').replace(/\s+/g, ' ').trim().slice(0, 150);
+function recBase(o) {
+  const b = cleanName(o.fileBase);
+  return b || `${cleanName(o.name) || 'Live Studio'} ${stamp()}`;
+}
+function freeBase(dir, base, exts) {
+  for (let i = 1; i < 1000; i++) {
+    const b = i === 1 ? base : `${base} (${i})`;
+    if (!exts.some(e => fs.existsSync(path.join(dir, b + e)))) return b;
+  }
+  return `${base} ${stamp()}`;
+}
+
 function stamp() {
   const d = new Date();
   const p = n => String(n).padStart(2, '0');
@@ -334,7 +349,7 @@ class OutputManager extends EventEmitter {
     } else if (o.kind === 'iso') {
       ensureDir(o.dir);
       const C = ISO_CODECS[o.codec] || ISO_CODECS['prores-lt'];
-      const base = `${(o.name || 'Live Studio').replace(/[\\/:*?"<>|]/g, '_')} ${stamp()} ISO ${(o.camName || o.src || '').replace(/[\\/:*?"<>|]/g, '_')}`;
+      const base = freeBase(o.dir, `${recBase(o)} ISO ${cleanName(o.camName || o.src)}`, ['.' + C.ext, '.recording.mp4']);
       finalFile = path.join(o.dir, `${base}.${C.ext}`);
       // H.264 is written crash-safe and tidied into a normal MP4 at the end (small files); ProRes / MJPEG are used as written
       if (C.ext === 'mp4') partFile = path.join(o.dir, `${base}.recording.mp4`);
@@ -349,7 +364,7 @@ class OutputManager extends EventEmitter {
       args = nativeArgs(o, partFile);
     } else {
       ensureDir(o.dir);
-      const base = `${(o.name || 'Live Studio').replace(/[\\/:*?"<>|]/g, '_')} ${stamp()}`;
+      const base = freeBase(o.dir, recBase(o), ['.mp4', '.recording.mp4']);
       finalFile = path.join(o.dir, base + '.mp4');
       partFile = path.join(o.dir, base + '.recording.mp4');
       args = recordArgs(o, partFile);
