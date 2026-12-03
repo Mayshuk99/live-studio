@@ -386,8 +386,9 @@ function createWindow() {
 app.whenReady().then(() => {
   const ses = session.defaultSession;
   // allow cameras / capture cards / audio interfaces
-  ses.setPermissionRequestHandler((wc, perm, cb) => cb(['media', 'fullscreen', 'clipboard-sanitized-write'].includes(perm)));
-  ses.setPermissionCheckHandler((wc, perm) => ['media', 'fullscreen', 'clipboard-sanitized-write'].includes(perm));
+  // midi: USB MIDI controllers (Behringer etc.) for shortcuts and faders — no sysex
+  ses.setPermissionRequestHandler((wc, perm, cb) => cb(['media', 'fullscreen', 'clipboard-sanitized-write', 'midi'].includes(perm)));
+  ses.setPermissionCheckHandler((wc, perm) => ['media', 'fullscreen', 'clipboard-sanitized-write', 'midi'].includes(perm));
   createWindow();
   setupUpdater();
 });

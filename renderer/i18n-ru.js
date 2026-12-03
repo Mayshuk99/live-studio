@@ -1398,7 +1398,27 @@ window.I18N_RU = {
     "Back to: show name, date, time": "Вернуть: название, дата, время",
     "Add:": "Добавить:",
     "Example:": "Пример:",
-    "Weekday and month are written in the language of the interface. If a file with this name is already there, “ (2)” is added. ISO camera files get “ ISO” and the camera name at the end.": "День недели и месяц пишутся на языке программы. Если файл с таким именем уже есть, добавится « (2)». К файлам ISO камер в конце добавится « ISO» и имя камеры."
+    "Weekday and month are written in the language of the interface. If a file with this name is already there, “ (2)” is added. ISO camera files get “ ISO” and the camera name at the end.": "День недели и месяц пишутся на языке программы. Если файл с таким именем уже есть, добавится « (2)». К файлам ISO камер в конце добавится « ISO» и имя камеры.",
+    "Keyboard & MIDI shortcuts": "Клавиши и MIDI",
+    "MIDI faders & knobs → volume": "MIDI-фейдеры и крутилки → громкость",
+    "Click “🎹 Learn”, then move a fader or turn a knob on the controller. ¾ of the way up = 0 dB, the top = +12 dB, the bottom = off.": "Нажмите «🎹 Назначить», затем двиньте фейдер или поверните крутилку на пульте. ¾ хода вверх = 0 дБ, самый верх = +12 дБ, внизу = выключено.",
+    "Press a button on the controller… (Esc)": "Нажмите кнопку на пульте… (Esc — отмена)",
+    "Move a fader or knob… (Esc)": "Двиньте фейдер или крутилку… (Esc — отмена)",
+    "Press a button on the MIDI controller for this": "Нажмите кнопку на MIDI-пульте для этого действия",
+    "Move a fader or knob on the MIDI controller for this": "Двиньте фейдер или крутилку на MIDI-пульте для этой громкости",
+    "🎹 Learn": "🎹 Назначить",
+    "Remove the MIDI control": "Убрать MIDI-управление",
+    "No MIDI controller found — plug it in by USB, it shows up here by itself.": "MIDI-пульт не найден — подключите его по USB, он появится здесь сам.",
+    "Use MIDI": "Включить MIDI",
+    "Clear all MIDI": "Очистить всё MIDI",
+    "MIDI controller": "MIDI-пульт",
+    "MIDI is not available on this computer.": "MIDI недоступен на этом компьютере.",
+    "Master (program)": "Мастер (программа)",
+    "Keyboard shortcuts & MIDI": "Горячие клавиши и MIDI",
+    "Choose your own key — or a button on a MIDI controller (Behringer, Korg, Akai, Stream Deck MIDI) — for every action, shot, label and speaker; MIDI faders for the volumes. F11 = full screen.": "Выберите свою клавишу — или кнопку на MIDI-пульте (Behringer, Korg, Akai, Stream Deck MIDI) — для каждого действия, кадра, титра и выступающего; MIDI-фейдеры — для громкости. F11 = полный экран.",
+    "⌨ Keys & 🎹 MIDI…": "⌨ Клавиши и 🎹 MIDI…",
+    "Cancel": "Отмена",
+    "MIDI could not start:": "MIDI не запустился:"
   },
   tpl: [
     ["“{0}” not found — using the Windows default for now", "«{0}» не найдено — пока используется устройство Windows по умолчанию"],
@@ -1616,6 +1636,10 @@ window.I18N_RU = {
     ["{0}×{1} · {2} fps · Blackmagic direct ({3})", "{0}×{1} · {2} к/с · Blackmagic напрямую ({3})"],
     ["Blackmagic direct — {0}", "Blackmagic напрямую — {0}"],
     ["Blackmagic direct — {0} (not found)", "Blackmagic напрямую — {0} (не найдено)"],
-    ["Blackmagic direct did not work: {0}. Choose it again to retry.", "Blackmagic напрямую не заработал: {0}. Выберите его снова, чтобы попробовать ещё раз."]
+    ["Blackmagic direct did not work: {0}. Choose it again to retry.", "Blackmagic напрямую не заработал: {0}. Выберите его снова, чтобы попробовать ещё раз."],
+    ["Track {0} — {1}", "Дорожка {0} — {1}"],
+    ["{0} was moved from another action.", "{0} — перенесено с другого действия."],
+    ["{0} was moved from another fader.", "{0} — перенесено с другого фейдера."],
+    ["Fader (pitch bend) · {0}", "Фейдер (pitch bend) · {0}"]
   ]
 };

@@ -157,7 +157,8 @@
     output: { width: 1920, height: 1080, fps: 30, bitrate: 8000, encoder: 'x264', audioBitrate: 160, recordBitrate: 20000, recordAudioBitrate: 256 },
     recordDir: '', autoRecord: false, ftbAudio: true, zebra: false, moveSpeed: 0.12, updates: 'ask',
     ui: { scale: 1, accent: '#3b82f6', card: 1, spk: 1, gfx: 1, layouts: defaultLayouts(), layoutV: 5 },
-    hotkeys: {}
+    hotkeys: {},
+    midi: { on: true, actions: {}, faders: {} }
   });
   function merge(base, over) {
     if (!over || typeof over !== 'object' || Array.isArray(over)) return over === undefined ? base : over;
@@ -4685,6 +4686,7 @@
     rt.meters.clear();
     const m = show.audio.master;
     const [mFader, mDb] = chFader(null, m, -60, () => mixer.setMaster(m));
+    mFader.dataset.masterFader = '1';
     const rows = el('div', { class: 'ch-list' });
     for (const a of show.audio.inputs) {
       const dev = rt.devices.audio.find(d => d.id === a.deviceId);
@@ -6032,9 +6034,9 @@
         el('button', { class: 'btn', onclick: async () => { const o2 = await S.importShow(); if (o2) { await loadShowObject(o2); closeModal(); toast('Show opened.', 'ok'); } } }, 'Open show…'),
         el('button', { class: 'btn danger', onclick: async () => { if (rt.live) return toast('End the stream first.', 'error'); await loadShowObject(defaultShow()); closeModal(); } }, 'New empty show')),
 
-      el('h3', { id: 'set-keys' }, 'Keyboard shortcuts'),
-      el('div', { class: 'row' }, el('span', { class: 'muted grow' }, 'Choose your own key for every action, shot, label and speaker. F11 = full screen.'),
-        el('button', { class: 'btn', onclick: openShortcuts }, '⌨ Edit keyboard shortcuts…')),
+      el('h3', { id: 'set-keys' }, 'Keyboard shortcuts & MIDI'),
+      el('div', { class: 'row' }, el('span', { class: 'muted grow' }, 'Choose your own key — or a button on a MIDI controller (Behringer, Korg, Akai, Stream Deck MIDI) — for every action, shot, label and speaker; MIDI faders for the volumes. F11 = full screen.'),
+        el('button', { class: 'btn', onclick: openShortcuts }, '⌨ Keys & 🎹 MIDI…')),
 
       el('h3', null, 'About'),
       el('div', { class: 'row' }, el('span', null, `Live Studio ${version}`), ffv, el('span', { class: 'grow' }), updStatus,
@@ -6188,6 +6190,7 @@
       const km = keymap(), ov = settings.hotkeys;
       put(body,
         el('div', { class: 'muted', style: 'margin-bottom:12px' }, 'Click “Change”, then press the key you want (you can hold Ctrl, Alt or Shift too). Works with USB keypads and Stream Deck buttons set to send a key.'),
+        midiStatus(),
         el('div', { class: 'row', style: 'margin-bottom:6px' }, el('span', { class: 'grow' }), el('button', { class: 'btn small danger', onclick: () => { settings.hotkeys = {}; saveSettings(); draw(); refreshAll(); } }, 'Reset all to defaults')));
       let group = '';
       for (const a of km.list) {
@@ -6200,15 +6203,40 @@
           capturing ? el('kbd', { class: 'keychip big wait' }, 'Press a key… (Esc to cancel)') : (combo ? el('kbd', { class: 'keychip big' }, keyName(combo)) : el('span', { class: 'muted' }, 'none')),
           el('button', { class: 'btn small', onclick: () => { rt.capture = a.id; draw(); } }, 'Change'),
           el('button', { class: 'btn small', title: 'No key', disabled: !combo, onclick: () => { settings.hotkeys[a.id] = ''; saveSettings(); draw(); refreshAll(); } }, '✕'),
-          el('button', { class: 'btn small', title: 'Back to default', disabled: !custom, onclick: () => { delete settings.hotkeys[a.id]; saveSettings(); draw(); refreshAll(); } }, '↺')));
+          el('button', { class: 'btn small', title: 'Back to default', disabled: !custom, onclick: () => { delete settings.hotkeys[a.id]; saveSettings(); draw(); refreshAll(); } }, '↺'),
+          midiCell('action', a.id)));
       }
+      // faders and knobs → volumes
+      body.append(el('h3', null, 'MIDI faders & knobs → volume'),
+        el('div', { class: 'muted', style: 'margin-bottom:6px' }, 'Click “🎹 Learn”, then move a fader or turn a knob on the controller. ¾ of the way up = 0 dB, the top = +12 dB, the bottom = off.'));
+      for (const f of midiFaders()) body.append(el('div', { class: 'key-row' + (MIDI.learn && MIDI.learn.id === f.id ? ' capturing' : '') }, el('span', { class: 'grow' }, f.name), midiCell('fader', f.id)));
     };
+    // the MIDI part of a row: what it is set to, Learn, ✕
+    function midiCell(kind, id) {
+      const map = kind === 'action' ? midiCfg().actions : midiCfg().faders, k = map[id];
+      const learning = MIDI.learn && MIDI.learn.id === id && MIDI.learn.kind === kind;
+      return el('span', { class: 'midi-cell' },
+        learning ? el('kbd', { class: 'keychip big wait' }, kind === 'action' ? 'Press a button on the controller… (Esc)' : 'Move a fader or knob… (Esc)')
+          : k ? el('kbd', { class: 'keychip big midi' }, midiName(k)) : null,
+        el('button', { class: 'btn small', title: kind === 'action' ? 'Press a button on the MIDI controller for this' : 'Move a fader or knob on the MIDI controller for this', onclick: () => { rt.capture = null; MIDI.learn = learning ? null : { kind, id }; draw(); } }, learning ? 'Cancel' : '🎹 Learn'),
+        k ? el('button', { class: 'btn small', title: 'Remove the MIDI control', onclick: () => { delete map[id]; saveSettings(); draw(); } }, '✕') : null);
+    }
+    function midiStatus() {
+      const cfg = midiCfg();
+      return el('div', { class: 'midi-status row wrap' },
+        el('b', null, '🎹 MIDI'),
+        el('span', { class: MIDI.names.length ? 'status-ok' : 'muted', translate: MIDI.names.length ? 'no' : null }, MIDI.err || (MIDI.names.length ? MIDI.names.join(', ') : 'No MIDI controller found — plug it in by USB, it shows up here by itself.')),
+        el('span', { class: 'grow' }),
+        el('label', { class: 'row', style: 'gap:6px' }, el('input', { type: 'checkbox', checked: cfg.on, onchange: e => { cfg.on = e.target.checked; saveSettings(); logEvent('MIDI', `controllers ${cfg.on ? 'on' : 'off'}`); } }), 'Use MIDI'),
+        el('button', { class: 'btn small danger', disabled: !Object.keys(cfg.actions).length && !Object.keys(cfg.faders).length, onclick: () => { cfg.actions = {}; cfg.faders = {}; saveSettings(); draw(); } }, 'Clear all MIDI'));
+    }
     rt.redrawShortcuts = draw;
     draw();
-    openModal('Keyboard shortcuts', body);
+    openModal('Keyboard & MIDI shortcuts', body);
   }
   // capture a new key while the shortcut editor is waiting
   document.addEventListener('keydown', e => {
+    if (MIDI.learn && e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); MIDI.learn = null; rt.redrawShortcuts && rt.redrawShortcuts(); return; }
     if (!rt.capture) return;
     e.preventDefault(); e.stopImmediatePropagation();
     const id = rt.capture;
@@ -6222,7 +6250,7 @@
     refreshAll();
   }, true);
   const _closeModal = closeModal;
-  closeModal = () => { rt.capture = null; _closeModal(); };
+  closeModal = () => { rt.capture = null; MIDI.learn = null; _closeModal(); };
 
   document.addEventListener('keydown', e => {
     if (rt.capture) return;
@@ -6237,6 +6265,101 @@
   });
   // buttons shouldn't keep keyboard focus (so Space/Enter always mean Take/Cut)
   document.addEventListener('mouseup', e => { const b = e.target.closest && e.target.closest('button'); if (b) setTimeout(() => b.blur(), 0); });
+
+  /* ================= MIDI controllers (Dec 2026) — Behringer X-Touch / BCF / BCR, Korg nanoKONTROL, Akai APC…,
+     and Stream Deck through its MIDI plug-in. Like the keyboard shortcuts: “Learn”, then press a button on the
+     controller. Buttons run actions; faders and knobs set mixer volumes. Kept in the settings, not in the show. ===== */
+  const MIDI = { acc: null, err: '', names: [], learn: null, cc: new Map(), seen: '' };
+  const midiCfg = () => { const m = settings.midi = settings.midi || {}; m.actions = m.actions || {}; m.faders = m.faders || {}; if (m.on === undefined) m.on = true; return m; };
+  // what a message is: a button press (note, CC going up, program change) or a position (CC, pitch bend) 0…1
+  function midiParse(d) {
+    const st = d[0] & 0xf0, ch = (d[0] & 0x0f) + 1;
+    if (st === 0x90 && d[2] > 0) return { key: `n${ch}:${d[1]}`, press: true, val: d[2] / 127 };
+    if (st === 0x80 || (st === 0x90 && d[2] === 0)) return { key: `n${ch}:${d[1]}`, press: false, val: 0, release: true };
+    if (st === 0xb0) {
+      // a CC button: pressed when it goes up past the middle — or sends “on” again after a pause (buttons that never send “off”)
+      const key = `c${ch}:${d[1]}`, now = performance.now(), prev = MIDI.cc.get(key) || { v: 0, t: 0 }; MIDI.cc.set(key, { v: d[2], t: now });
+      return { key, press: d[2] >= 64 && (prev.v < 64 || now - prev.t > 250), val: d[2] / 127, pos: true };
+    }
+    if (st === 0xc0) return { key: `p${ch}:${d[1]}`, press: true, val: 1 };
+    if (st === 0xe0) return { key: `b${ch}`, press: false, val: ((d[2] << 7) | d[1]) / 16383, pos: true };
+    return null;
+  }
+  const NOTE = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  function midiName(k) {
+    if (!k) return '';
+    const m = /^([ncpb])(\d+)(?::(\d+))?$/.exec(k); if (!m) return k;
+    const ch = `ch ${m[2]}`, n = +m[3];
+    if (m[1] === 'n') return `Note ${n} (${NOTE[n % 12]}${Math.floor(n / 12) - 1}) · ${ch}`;
+    if (m[1] === 'c') return `CC ${n} · ${ch}`;
+    if (m[1] === 'p') return `Program ${n + 1} · ${ch}`;
+    return `Fader (pitch bend) · ${ch}`;
+  }
+  // every fader a controller can drive: master, each input, the videos, the recording tracks
+  function midiFaders() {
+    const out = [{ id: 'master', name: 'Master (program)', cfg: show.audio.master, apply: () => mixer.setMaster(show.audio.master) }];
+    for (const a of show.audio.inputs) out.push({ id: 'in:' + a.id, name: a.name, cfg: a, apply: () => mixer.update(a.id, a), meter: a.id });
+    out.push({ id: 'media', name: 'Videos', cfg: show.audio.media, apply: () => mixer.update('media', show.audio.media), meter: 'media' });
+    for (const t of tracksOn()) out.push({ id: 'tr:' + t.n, name: `Track ${t.n} — ${trackName(t)}`, cfg: t, apply: () => applyTracks(), meter: 'tr:' + t.n });
+    return out;
+  }
+  // fader position → dB: ¾ of the way up = 0 dB (like a desk), top = +12, bottom = off
+  const posToDb = v => (v >= 0.75 ? Math.round((v - 0.75) / 0.25 * 12 * 2) / 2 : v < 0.01 ? -60 : Math.max(-60, Math.round(40 * Math.log10(v / 0.75) * 2) / 2)) + 0;
+  function midiSetFader(f, v) {
+    const db = posToDb(v);
+    if (f.cfg.gain === db) return;
+    f.cfg.gain = db; f.apply(); changed();
+    // move the fader on screen too, if the mixer is open
+    const w = f.id === 'master' ? document.querySelector('[data-master-fader]') : (rt.meters.get(f.meter) || {}).m;
+    const r = w && w.querySelector('input[type=range]');
+    if (r) { r.value = db; const dbs = w.nextElementSibling; if (dbs && dbs.classList.contains('ch-db')) dbs.textContent = dbText(db); }
+  }
+  function midiMessage(e, port) {
+    const msg = midiParse(e.data); if (!msg) return;
+    const cfg = midiCfg();
+    MIDI.seen = `${midiName(msg.key)} — ${port}`;
+    if (MIDI.learn) {
+      const L = MIDI.learn;
+      if (L.kind === 'action' && !msg.press) return;              // wait for a press (not a release or a fader)
+      if (L.kind === 'fader' && !msg.pos) return;                 // wait for a fader / knob
+      MIDI.learn = null;
+      const map = L.kind === 'action' ? cfg.actions : cfg.faders;
+      for (const [id, k] of Object.entries(map)) if (k === msg.key && id !== L.id) { delete map[id]; toast(L.kind === 'action' ? `${midiName(msg.key)} was moved from another action.` : `${midiName(msg.key)} was moved from another fader.`); }
+      map[L.id] = msg.key; saveSettings();
+      logEvent('MIDI', `learned ${midiName(msg.key)} (${port}) → ${L.kind} ${L.id}`);
+      rt.redrawShortcuts && rt.redrawShortcuts();
+      return;
+    }
+    if (!cfg.on) return;
+    if (msg.pos) {
+      const fid = Object.keys(cfg.faders).find(id => cfg.faders[id] === msg.key);
+      if (fid) { const f = midiFaders().find(x => x.id === fid); if (f) midiSetFader(f, msg.val); return; }
+    }
+    if (msg.press) {
+      const aid = Object.keys(cfg.actions).find(id => cfg.actions[id] === msg.key);
+      const a = aid && actions().find(x => x.id === aid);
+      if (a) { logEvent('MIDI', `${midiName(msg.key)} → ${a.label}`); a.run(); }
+    }
+  }
+  function midiPorts() {
+    if (!MIDI.acc) return;
+    const names = [];
+    MIDI.acc.inputs.forEach(inp => { names.push(inp.name); inp.onmidimessage = e => midiMessage(e, inp.name); });
+    const was = MIDI.names.join(', '), now = names.join(', ');
+    MIDI.names = names;
+    if (was !== now) logEvent('MIDI', now ? `controllers: ${now}` : 'no MIDI controller connected');
+    rt.redrawShortcuts && rt.redrawShortcuts();
+  }
+  async function midiStart() {
+    if (!navigator.requestMIDIAccess) { MIDI.err = 'MIDI is not available on this computer.'; return; }
+    try {
+      MIDI.acc = await navigator.requestMIDIAccess({ sysex: false });
+      MIDI.acc.onstatechange = () => midiPorts();                   // plugged in / out while the program runs
+      midiPorts();
+    } catch (e) { MIDI.err = 'MIDI could not start: ' + (e && e.message || e); logEvent('MIDI', MIDI.err); }
+  }
+  midiStart();
+  const midiChip = id => { const k = midiCfg().actions[id]; return k ? el('kbd', { class: 'keychip midi', title: 'MIDI controller' }, '🎹 ' + midiName(k)) : null; };
 
   /* ================= audio wake-up (browsers need a click before sound) ================= */
   const wake = $('#audioWake');
@@ -6441,5 +6564,5 @@
   function markGlitch() { logEvent('MARK', '>>> F9 pressed: glitch seen on screen / YouTube <<<'); logFlush(); toast('Marked in the log ✓ (F9)', 'ok'); }
   document.addEventListener('keydown', e => { if (e.key === 'F9') { e.preventDefault(); markGlitch(); } });
   startServiceLog();
-  window.__live = { Feed, engine, mixer, get show() { return show; }, settings, rt, take, takeShot, setPreview, addFiles, deckStep, refreshAll, startService, endService, showHold, toggleLabel, setBlack, toggleWeb, markGlitch, logFlush, switchEngine, NAT, goLive, togglePic, VSTR, vstSync, openDynamics, openSettings, openServiceEdit, openHoldDesigner, openMixer, openShortcuts, openYouTube, setLanguage };
+  window.__live = { Feed, engine, mixer, get show() { return show; }, settings, rt, take, takeShot, setPreview, addFiles, deckStep, refreshAll, startService, endService, showHold, toggleLabel, setBlack, toggleWeb, markGlitch, logFlush, switchEngine, NAT, goLive, togglePic, VSTR, vstSync, openDynamics, openSettings, openServiceEdit, openHoldDesigner, openMixer, openShortcuts, openYouTube, setLanguage, MIDI, midiMessage };
 })();

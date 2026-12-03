@@ -857,3 +857,7 @@ body.look-cards .panel-head h3 { flex-shrink: 0; }
 body.look-cards .panel-head .head-hint { display: none; }
 /* People: its tools sit on the header elsewhere (over the hint); in the even look they get their own row under the title */
 body.look-cards .spk-tools { position: static; background: transparent; padding: 0 0 8px; flex-wrap: wrap; justify-content: flex-start; }
+/* MIDI controllers (shortcuts editor) */
+.midi-status { gap: 10px; align-items: center; padding: 8px 10px; margin-bottom: 10px; border-radius: 8px; background: rgba(255,255,255,.04); border: 1px solid var(--line, rgba(255,255,255,.1)); }
+.midi-cell { display: inline-flex; gap: 6px; align-items: center; margin-left: 10px; padding-left: 10px; border-left: 1px solid rgba(255,255,255,.12); }
+.keychip.midi { background: rgba(124,58,237,.25); border-color: rgba(167,139,250,.5); }
