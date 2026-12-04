@@ -386,9 +386,12 @@ function createWindow() {
 app.whenReady().then(() => {
   const ses = session.defaultSession;
   // allow cameras / capture cards / audio interfaces
-  // midi: USB MIDI controllers (Behringer etc.) for shortcuts and faders — no sysex
-  ses.setPermissionRequestHandler((wc, perm, cb) => cb(['media', 'fullscreen', 'clipboard-sanitized-write', 'midi'].includes(perm)));
-  ses.setPermissionCheckHandler((wc, perm) => ['media', 'fullscreen', 'clipboard-sanitized-write', 'midi'].includes(perm));
+  // midi: USB MIDI controllers (Behringer etc.) for shortcuts and faders. Chromium now asks one bundled permission for
+  // all of Web MIDI, which Electron passes as “midiSysex” even when the page asks without sysex — so both are allowed
+  // (1.57.0 allowed only “midi”: “Permission to use Web MIDI API was not granted”).
+  const ALLOW = ['media', 'fullscreen', 'clipboard-sanitized-write', 'midi', 'midiSysex'];
+  ses.setPermissionRequestHandler((wc, perm, cb) => { const ok = ALLOW.includes(perm); if (!ok) console.warn('permission refused:', perm); cb(ok); });
+  ses.setPermissionCheckHandler((wc, perm) => ALLOW.includes(perm));
   createWindow();
   setupUpdater();
 });

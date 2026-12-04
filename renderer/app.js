@@ -6356,7 +6356,11 @@
       MIDI.acc = await navigator.requestMIDIAccess({ sysex: false });
       MIDI.acc.onstatechange = () => midiPorts();                   // plugged in / out while the program runs
       midiPorts();
-    } catch (e) { MIDI.err = 'MIDI could not start: ' + (e && e.message || e); logEvent('MIDI', MIDI.err); }
+    } catch (e) {
+      // ask again once, with sysex — some Chromium versions only grant the bundled permission that way
+      try { MIDI.acc = await navigator.requestMIDIAccess({ sysex: true }); MIDI.acc.onstatechange = () => midiPorts(); midiPorts(); logEvent('MIDI', 'started (second way)'); return; } catch { /* report the first error */ }
+      MIDI.err = 'MIDI could not start: ' + (e && e.message || e); logEvent('MIDI', MIDI.err);
+    }
   }
   midiStart();
   const midiChip = id => { const k = midiCfg().actions[id]; return k ? el('kbd', { class: 'keychip midi', title: 'MIDI controller' }, '🎹 ' + midiName(k)) : null; };
