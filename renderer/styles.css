@@ -887,3 +887,4 @@ body.look-cards .spk-tools { position: static; background: transparent; padding:
 .qm-box .qm-name { position: absolute; left: 0; top: -18px; font-size: 11px; line-height: 16px; padding: 0 6px; background: #7c3aed; color: #fff; border-radius: 3px; white-space: nowrap; pointer-events: none; }
 .qm-h { position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; background: #a78bfa; border: 1px solid #fff; border-radius: 2px; cursor: nwse-resize; }
 .q-gear.sel { background: #7c3aed; border-color: #a78bfa; color: #fff; }
+.panel-head .head-move { margin-left: 10px; flex: 0 0 auto; padding: 0 8px; }

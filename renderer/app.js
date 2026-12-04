@@ -2895,7 +2895,7 @@
         el('button', { class: 'btn small', title: 'Shorter', onclick: () => resize(p, 0, -1) }, '▴'),
         el('button', { class: 'btn small', title: 'Taller', onclick: () => resize(p, 0, 1) }, '▾'),
         el('button', { class: 'btn small danger', title: 'Hide panel', onclick: () => { p.hidden = true; saveSettings(); renderGrid(); } }, '✕'));
-      const head = el('div', { class: 'panel-head' }, el('h3', null, PANEL_DEFS[p.id].title), el('span', { class: 'head-hint' }, PANEL_DEFS[p.id].hint || ''), p.id === 'speakers' ? null : headSize(p.id), p.id === 'speakers' ? null : headAdd(p.id), p.id === 'labels' ? headGfxView() : null, tools); // (People: among its own tools in the header row)
+      const head = el('div', { class: 'panel-head' }, el('h3', null, PANEL_DEFS[p.id].title), el('span', { class: 'head-hint' }, PANEL_DEFS[p.id].hint || ''), p.id === 'speakers' ? null : headSize(p.id), p.id === 'speakers' ? null : headAdd(p.id), p.id === 'labels' ? headMove() : null, p.id === 'labels' ? headGfxView() : null, tools); // (People: among its own tools in the header row)
       const body = el('div', { class: 'panel-body' });
       const placed = p.x !== undefined && p.y !== undefined;
       const panel = el('section', { class: 'panel', style: placed ? `grid-column: ${p.x + 1} / span ${p.w}; grid-row: ${p.y + 1} / span ${p.h};` : `grid-column: span ${p.w}; grid-row: span ${p.h};`, dataset: { id: p.id } }, head, body);
@@ -3829,7 +3829,7 @@
         el('span', { class: 'q-name' }, b.label || '—'), el('span', { class: 'q-state' }));
     };
     const gear = el('button', { class: 'btn small q-gear', title: 'Choose which web page / picture each button shows', onclick: openQuickSetup }, '⚙');
-    const mover = () => el('button', { class: 'btn small q-gear' + (rt.qMove ? ' sel' : ''), title: rt.qMove ? 'Done moving' : 'Move the translation and the logo with the mouse on the Live monitor', onclick: qmToggle }, rt.qMove ? '✓' : '✥');
+    const mover = () => el('button', { class: 'btn small q-gear' + (rt.qMove ? ' sel' : ''), title: rt.qMove ? 'Done moving' : 'Move the translation and the logo with the mouse on the Live monitor', onclick: () => qmToggle() }, rt.qMove ? '✓' : '✥');
     const strip = panel
       ? el('div', { class: 'quick quick-panel' },
         el('div', { class: 'q-group' }, el('div', { class: 'q-head' }, el('span', { class: 'q-label' }, '🌐 Translation'), mover(), gear), el('div', { class: 'q-btns' }, ...q.tr.map(btn))),
@@ -3847,8 +3847,11 @@
      or not, so they can be placed first). Drag a box to move it, its corner to make it bigger or smaller (a picture
      keeps its shape; a page: hold Shift to keep its shape). Edges and the middle pull it in; Alt for none. */
   const qmLayer = el('div', { class: 'tk-layer qm-layer' });
+  // what gets a box: the Translation & Logo buttons, every picture / web page on air or cued in Preview, and any
+  // picture / page whose own window asked to be moved (“✥ Move with the mouse”)
   function qmItems() {
     const q = ensureQuick(), ids = [...q.tr, ...q.logo].filter(quickExists).map(b => b.id);
+    for (const o of [...show.pics, ...show.webs]) if (engine.webVisible(o.id) || rt.armedGfx === o.id || (rt.qmExtra && rt.qmExtra.has(o.id))) ids.push(o.id);
     return [...new Set(ids)].map(id => show.webs.find(w => w.id === id) ? { kind: 'web', o: show.webs.find(w => w.id === id) } : show.pics.find(p2 => p2.id === id) ? { kind: 'pic', o: show.pics.find(p2 => p2.id === id) } : null).filter(Boolean);
   }
   const qmRect = it => it.kind === 'web' ? it.o.rect.slice() : picRect(it.o);
@@ -3915,7 +3918,18 @@
   }
   window.addEventListener('resize', () => { if (rt.qMove) qmPlace(); });
   setInterval(() => { if (rt.qMove) qmPlace(); }, 500); // (pages redraw, panels change size, things go on and off air)
-  function qmToggle() { rt.qMove = !rt.qMove; qmPlace(); refresh('quick'); }
+  function qmToggle(on) {
+    rt.qMove = typeof on === 'boolean' ? on : !rt.qMove;
+    if (!rt.qMove) rt.qmExtra = null;
+    qmPlace(); refresh('quick'); refresh('labels');
+    document.querySelectorAll('.head-move').forEach(b => { b.classList.toggle('sel', !!rt.qMove); b.textContent = rt.qMove ? '✓' : '✥'; b.title = rt.qMove ? 'Done moving' : 'Move pictures and web pages with the mouse on the Live monitor'; });
+    if (rt.qMove && !qmItems().length) toast('Put a picture or web page on air (or in Preview) to move it with the mouse');
+  }
+  // from a picture's / page's own window: close it and put a box round just that one on the Live monitor
+  function qmFocus(id) { (rt.qmExtra || (rt.qmExtra = new Set())).add(id); closeModal(); qmToggle(true); }
+  function headMove() {
+    return el('button', { class: 'btn small q-gear head-move' + (rt.qMove ? ' sel' : ''), title: rt.qMove ? 'Done moving' : 'Move pictures and web pages with the mouse on the Live monitor', onclick: () => qmToggle() }, rt.qMove ? '✓' : '✥');
+  }
 
   /* ================= ticker (бегущая строка, Dec 2026) =================
      Paste the text, press ON AIR. Each line is a message of its own; a separator between them. Speed, where it runs
@@ -4130,6 +4144,7 @@
         el('div', { class: 'row', style: 'margin-top:14px' },
           isNew ? null : el('button', { class: 'btn danger', onclick: () => { closeWeb(w.id); show.webs = show.webs.filter(x => x !== w); show.shots.forEach(sh => { if (sh.webIds) sh.webIds = sh.webIds.filter(i => i !== w.id); }); delete settings.hotkeys['web:' + w.id]; saveSettings(); changed(); closeModal(); refresh('labels'); refresh('editor'); } }, 'Delete'),
           el('span', { class: 'grow' }),
+          el('button', { class: 'btn', title: 'Drag it on the Live monitor; pull its corner to change the size', onclick: () => qmFocus(w.id) }, '✥ Move with the mouse'),
           el('button', { class: 'btn', onclick: () => toggleWeb(w.id) }, 'Show / hide on air'),
           el('button', { class: 'btn primary', onclick: () => { closeModal(); refresh('labels'); refresh('editor'); } }, 'Done')));
       cancelAnimationFrame(raf); paint();
@@ -4193,6 +4208,7 @@
         el('div', { class: 'row', style: 'margin-top:14px' },
           isNew ? null : el('button', { class: 'btn danger', onclick: () => { engine.removeWeb(p2.id); show.pics = show.pics.filter(x => x !== p2); show.shots.forEach(sh => { if (sh.webIds) sh.webIds = sh.webIds.filter(i => i !== p2.id); }); delete settings.hotkeys['pic:' + p2.id]; saveSettings(); changed(); closeModal(); refresh('labels'); refresh('editor'); } }, 'Delete'),
           el('span', { class: 'grow' }),
+          p2.fileId ? el('button', { class: 'btn', title: 'Drag it on the Live monitor; pull its corner to change the size', onclick: () => qmFocus(p2.id) }, '✥ Move with the mouse') : null,
           el('button', { class: 'btn', onclick: () => togglePic(p2.id) }, 'Show / hide on air'),
           el('button', { class: 'btn primary', onclick: () => { closeModal(); refresh('labels'); refresh('editor'); } }, 'Done')));
       cancelAnimationFrame(raf); raf = requestAnimationFrame(paint);

@@ -1468,7 +1468,10 @@ window.I18N_RU = {
     "Drag to move · pull the corner to make it bigger or smaller · Alt: no snapping": "Перетащите, чтобы передвинуть · тяните за угол — больше или меньше · Alt — без примагничивания",
     "· Shift: keep its shape": "· Shift — сохранить пропорции",
     "Moved with the mouse": "Передвинуто мышкой",
-    "Drag to move · pull the corner to make it bigger or smaller · Alt: no snapping · Shift: keep its shape": "Перетащите, чтобы передвинуть · тяните за угол — больше или меньше · Alt — без примагничивания · Shift — сохранить пропорции"
+    "Drag to move · pull the corner to make it bigger or smaller · Alt: no snapping · Shift: keep its shape": "Перетащите, чтобы передвинуть · тяните за угол — больше или меньше · Alt — без примагничивания · Shift — сохранить пропорции",
+    "Move pictures and web pages with the mouse on the Live monitor": "Двигать картинки и веб-страницы мышкой на мониторе эфира",
+    "Put a picture or web page on air (or in Preview) to move it with the mouse": "Выведите картинку или веб-страницу в эфир (или в предпросмотр), чтобы двигать её мышкой",
+    "Drag it on the Live monitor; pull its corner to change the size": "Перетащите её на мониторе эфира; потяните за уголок, чтобы изменить размер"
   },
   tpl: [
     ["“{0}” not found — using the Windows default for now", "«{0}» не найдено — пока используется устройство Windows по умолчанию"],
