@@ -464,6 +464,16 @@
       PL.data = data ? Object.assign({}, data) : null; PL.dirty = true;
     }
     labelVisible(id) { const L = this.labels.get(id); return !!(L && L.target > 0); }
+    /* ---------- ticker ---------- */
+    // data: the show's ticker settings + text; on: on air or not; restart: from the beginning (from the right edge)
+    setTicker(data, on, restart) {
+      const T = this.ticker || (this.ticker = { alpha: 0, target: 0, pos: 0, done: false, ver: 0 });
+      const key = data ? JSON.stringify(data) : '';
+      if (key !== T.key) { T.key = key; T.data = data ? JSON.parse(key) : null; T.ver++; T.strip = null; }
+      if (on !== undefined) T.target = on && T.data ? 1 : 0;
+      if (restart) { T.pos = 0; T.done = false; T.restarts = (T.restarts || 0) + 1; }
+    }
+    tickerOn() { return !!(this.ticker && this.ticker.target > 0); }
     // a graphic cued in Preview: Preview shows the live shot with it (webId = a picture / web page), or without it (program only)
     setPreviewCue(cue) { this.previewCue = cue || null; }
 
@@ -632,6 +642,46 @@
         this._video(L.source, r, uv, opacity, zebra && !L.bg, L.key, matte);
       }
     }
+    _drawTicker(dt) {
+      const T = this.ticker;
+      if (!T || !T.data || (T.alpha <= 0 && T.target <= 0)) return;
+      const fade = T.data.fadeMs ?? 400;
+      T.alpha = fade > 0 ? clamp(T.alpha + (T.target > T.alpha ? 1 : -1) * dt / fade, Math.min(T.alpha, T.target), Math.max(T.alpha, T.target)) : T.target;
+      // (with the native engine this is only the Live monitor's picture: the engine moves its own, and says when it is done)
+      const W = this.W, H = this.H, d = T.data;
+      const g = tickerGeom(W, H, d), gk = [W, H, T.key].join('|');
+      if (!T.strip || T.gk !== gk) { T.gk = gk; T.geom = g; T.strip = tickerStrip(d, g) || { canvas: null, w: 2 }; T.bar = null; }
+      const G = T.geom, S = T.strip;
+      if (!T.cv) { T.cv = document.createElement('canvas'); T.ctx = T.cv.getContext('2d'); T.tex = this._newTex(); T.barCv = document.createElement('canvas'); }
+      if (!T.bar) { T.barCv.width = G.w; T.barCv.height = G.h; drawTickerBar(T.barCv.getContext('2d'), G, d); T.bar = true; }
+      if (T.cv.width !== G.w || T.cv.height !== G.h) { T.cv.width = G.w; T.cv.height = G.h; }
+      // move it on
+      const cw = G.tx1 - G.tx0, loops = tickerLoops(d);
+      if (!T.done && T.alpha > 0) {
+        T.pos += tickerSpeed(d, H) * dt / 1000;
+        if (!loops) { while (T.pos > cw + S.w) T.pos -= S.w; }
+        else if (T.pos >= cw + loops * S.w) { T.done = true; if (!this.onFrame) { T.target = 0; if (this.onTickerDone) this.onTickerDone(); } }
+      }
+      const c = T.ctx;
+      c.clearRect(0, 0, G.w, G.h); c.drawImage(T.barCv, 0, 0);
+      if (S.canvas) {
+        c.save(); c.beginPath(); c.rect(G.tx0 - G.x, 0, cw, G.h); c.clip();
+        const x0 = G.tx1 - G.x - Math.floor(T.pos);
+        for (let k = 0; loops ? k < loops : true; k++) {
+          const x = x0 + k * S.w;
+          if (x >= G.tx1 - G.x) break;
+          if (x + S.w > G.tx0 - G.x) c.drawImage(S.canvas, x, 0);
+        }
+        c.restore();
+      }
+      const gl = this.gl;
+      gl.bindTexture(gl.TEXTURE_2D, T.tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, T.cv);
+      gl.uniform1i(this.u.u_mode, 1); gl.uniform1i(this.u.u_keyOn, 0); gl.uniform1f(this.u.u_opacity, ease(clamp(T.alpha, 0, 1)));
+      gl.uniform4fv(this.u.u_dst, [G.x / W, G.y / H, G.w / W, G.h / H]);
+      gl.uniform4fv(this.u.u_src, [0, 0, 1, 1]);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
     _drawLabels(now, dt) {
       const gl = this.gl;
       for (const L of this.labels.values()) {
@@ -783,6 +833,7 @@
         this._drawShot(shot(this.programId), 1, true, false);
       }
       this._drawWebs(dt);
+      this._drawTicker(dt);
       this._drawLabels(now, dt);
       const b = this.black;
       const bp = clamp((now - b.start) / b.dur, 0, 1);
@@ -1251,6 +1302,74 @@
   }
   /* draw a label; prog 0..1 is how far its entrance has got (or, with out = true, how much of it is left while leaving) */
   // oy: the canvas holds only the rows from oy down (the native engine gets just the band a caption covers)
+  /* ---------- the ticker (бегущая строка, Dec 2026): a bar with an optional label box, and the text moving right to left
+     inside it. The same drawing for the window's engine and for the native engine (there the bar and the text strip are
+     two pictures: the engine moves the strip itself, so it runs smoothly whatever this window is doing). ---------- */
+  const TICKER_STYLES = {
+    A: { bg: '#1f2a5a', fg: '#ffffff', lbg: '#e0a23a', lfg: '#3a2400', alpha: 1, label: true },   // bar with a label box
+    B: { bg: '#000000', fg: '#ffffff', lbg: '#ffffff', lfg: '#111111', alpha: 0.5, label: false }, // thin, see-through
+    C: { bg: '#ffffff', fg: '#1f2a5a', lbg: '#1f2a5a', lfg: '#ffffff', alpha: 1, label: true }     // light
+  };
+  const TICKER_SIZES = { S: 40, M: 56, L: 76 };                  // bar height at 1080p
+  const TICKER_SPEEDS = [40, 70, 100, 130, 160, 200, 240, 290, 350, 420]; // pixels a second at 1080p, 1 … 10
+  const tickerSpeed = (d, H) => TICKER_SPEEDS[clamp(Math.round(d.speed || 4), 1, 10) - 1] * H / 1080;
+  function tickerLook(d) {
+    const st = TICKER_STYLES[d.style] || TICKER_STYLES.A, c = d.colors || {};
+    return { bg: c.bg || st.bg, fg: c.fg || st.fg, lbg: c.lbg || st.lbg, lfg: c.lfg || st.lfg, alpha: d.alpha ?? st.alpha, label: (d.labelOn ?? st.label) && !!(d.label || '').trim() };
+  }
+  const tkFont = (d, px, w) => `${w} ${px}px "${d.font || 'Segoe UI'}", "Segoe UI", Arial, sans-serif`;
+  let tkMeasure = null;
+  // where the bar is (output pixels, even), the label box and the strip of the bar the text runs in
+  function tickerGeom(W, H, d) {
+    const k = H / 1080, h = Math.max(8, Math.round((TICKER_SIZES[d.size] || 56) * k) & ~1);
+    const r = d.rect || { x: 0, y: 0.89, w: 1 };
+    const w = clamp(Math.round((r.w || 1) * W) & ~1, Math.min(W, 160), W);
+    const x = clamp(Math.round((r.x || 0) * W) & ~1, 0, W - w), y = clamp(Math.round((r.y ?? 0.89) * H) & ~1, 0, H - h);
+    const look = tickerLook(d), font = tkFont(d, Math.round(h * 0.5), d.weight || 600), lfont = tkFont(d, Math.round(h * 0.38), 700);
+    let lw = 0;
+    if (look.label) {
+      if (!tkMeasure) tkMeasure = document.createElement('canvas').getContext('2d');
+      tkMeasure.font = lfont;
+      lw = Math.min(Math.round(w * 0.45), Math.ceil(tkMeasure.measureText(d.label.trim()).width + h * 0.9)) & ~1;
+    }
+    const pad = Math.round(h * 0.3) & ~1;
+    return { x, y, w, h, lw, tx0: x + lw + pad, tx1: x + w - pad, font, lfont, look };
+  }
+  // the bar itself (no moving text): w × h
+  function drawTickerBar(ctx, g, d) {
+    const { w, h, look } = g;
+    ctx.clearRect(0, 0, w, h);
+    ctx.globalAlpha = clamp(look.alpha, 0, 1); ctx.fillStyle = look.bg; ctx.fillRect(0, 0, w, h); ctx.globalAlpha = 1;
+    if (g.lw) {
+      ctx.fillStyle = look.lbg; ctx.fillRect(0, 0, g.lw, h);
+      ctx.fillStyle = look.lfg; ctx.font = g.lfont; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
+      ctx.fillText(d.label.trim().toUpperCase(), g.lw / 2, h / 2 + 1, g.lw - h * 0.4);
+    }
+  }
+  // the text, once (with the gap that comes before it repeats): a transparent strip as tall as the bar
+  const TK_MAXW = 32000;
+  function tickerText(d) {
+    const sep = (d.sep ?? '●').trim(), lines = String(d.text || '').split(/\n+/).map(t => t.trim()).filter(Boolean);
+    return lines.join(sep ? `   ${sep}   ` : '      ');
+  }
+  function tickerStrip(d, g) {
+    const sep = (d.sep ?? '●').trim(), body = tickerText(d);
+    if (!body) return null;
+    const tail = d.repeat === 'once' ? '' : sep ? `   ${sep}   ` : '      ';
+    const c = document.createElement('canvas'), ctx = c.getContext('2d');
+    ctx.font = g.font;
+    const gap = Math.round(g.h * 1.5); // room after the text before it comes round again (or before it is gone)
+    let tw = Math.ceil(ctx.measureText(body + tail).width) + (tail ? 0 : gap);
+    const cut = tw > TK_MAXW;
+    tw = Math.min(TK_MAXW, tw + 2) & ~1;
+    c.width = tw; c.height = g.h;
+    ctx.font = g.font; ctx.textBaseline = 'middle'; ctx.fillStyle = g.look.fg;
+    ctx.fillText(body + tail, 0, g.h / 2 + Math.round(g.h * 0.03));
+    return { canvas: c, w: tw, cut };
+  }
+  // how many times it goes round (0 = until it is taken off)
+  const tickerLoops = d => d.repeat === 'once' ? 1 : d.repeat === 'times' ? clamp(Math.round(d.times || 3), 1, 99) : 0;
+
   function drawLabel(ctx, W, H, d, prog = 1, out = false, oy = 0) {
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.filter = 'none'; ctx.letterSpacing = '0px';
     ctx.clearRect(0, 0, Math.max(W, ctx.canvas.width), Math.max(H, ctx.canvas.height));
@@ -1332,5 +1451,5 @@
     return c;
   }
 
-  window.LiveEngine = { Engine, makeBars, keyCbCr, greenOf, GREEN_DEF, pipRect, NEUTRAL, LABEL_PRESETS, LABEL_STYLES, LABEL_ANIMS, labelDesign, labelAnimMs, drawLabel, labelLayout, setLabelImages };
+  window.LiveEngine = { tickerGeom, drawTickerBar, tickerStrip, tickerText, tickerSpeed, tickerLoops, TICKER_STYLES, TICKER_SIZES, Engine, makeBars, keyCbCr, greenOf, GREEN_DEF, pipRect, NEUTRAL, LABEL_PRESETS, LABEL_STYLES, LABEL_ANIMS, labelDesign, labelAnimMs, drawLabel, labelLayout, setLabelImages };
 })();

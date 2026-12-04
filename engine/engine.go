@@ -60,6 +60,7 @@ type Overlay struct {
 	layer           *Layer
 	alpha, target   float64
 	fadeMs, opacity float64
+	scroll          *Scroll // a ticker: moved every frame (see scroll.go)
 }
 
 type Engine struct {
@@ -335,6 +336,10 @@ func (e *Engine) command(cmd string, m Msg, payload []byte) {
 		e.patchOverlay(m, payload)
 	case "overlay-set":
 		e.overlaySet(m)
+	case "ticker":
+		e.setTicker(m, payload)
+	case "ticker-set":
+		e.tickerSet(m)
 	case "overlay-remove":
 		e.mu.Lock()
 		delete(e.overlays, m.str("id"))
@@ -463,7 +468,7 @@ func (e *Engine) patchOverlay(m Msg, payload []byte) {
 	e.mu.Lock()
 	o := e.overlays[id]
 	e.mu.Unlock()
-	if o == nil || pw <= 0 || ph <= 0 || len(payload) < pw*ph*4 || px < 0 || py < 0 || px+pw > o.sw || py+ph > o.sh {
+	if o == nil || o.scroll != nil || pw <= 0 || ph <= 0 || len(payload) < pw*ph*4 || px < 0 || py < 0 || px+pw > o.sw || py+ph > o.sh {
 		return
 	}
 	cp := *o
@@ -485,7 +490,7 @@ func (e *Engine) overlaySet(m Msg) {
 	id := m.str("id")
 	e.mu.Lock()
 	o := e.overlays[id]
-	if o == nil {
+	if o == nil || o.scroll != nil { // (a ticker: ticker-set)
 		e.mu.Unlock()
 		return
 	}
@@ -783,6 +788,16 @@ func (e *Engine) tick(n uint64, now time.Time) time.Duration {
 			} else {
 				o.alpha = math.Max(o.target, o.alpha-dt/o.fadeMs)
 			}
+		}
+		if o.scroll != nil {
+			if o.alpha > 0 {
+				if o.scroll.step(dt) {
+					o.target = 0 // its last round has gone by: it fades out, and the window is told
+					go send(Msg{"ev": "ticker-done", "id": o.id}, nil)
+				}
+				o.scroll.draw(of.f, int(ease(o.alpha)*o.opacity*256+0.5))
+			}
+			continue
 		}
 		if o.alpha > 0 {
 			blendLayer(of.f, o.layer, int(ease(o.alpha)*o.opacity*256+0.5))

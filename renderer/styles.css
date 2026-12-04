@@ -861,3 +861,23 @@ body.look-cards .spk-tools { position: static; background: transparent; padding:
 .midi-status { gap: 10px; align-items: center; padding: 8px 10px; margin-bottom: 10px; border-radius: 8px; background: rgba(255,255,255,.04); border: 1px solid var(--line, rgba(255,255,255,.1)); }
 .midi-cell { display: inline-flex; gap: 6px; align-items: center; margin-left: 10px; padding-left: 10px; border-left: 1px solid rgba(255,255,255,.12); }
 .keychip.midi { background: rgba(124,58,237,.25); border-color: rgba(167,139,250,.5); }
+/* ticker panel (1.58.0) */
+.tk-body { display: flex; flex-direction: column; gap: 6px; }
+.tk-text { width: 100%; box-sizing: border-box; resize: vertical; min-height: 52px; font-size: .95em; }
+.tk-state { font-size: .75em; font-weight: 700; letter-spacing: .5px; padding: 2px 8px; border-radius: 4px; background: rgba(255,255,255,.06); color: var(--muted); }
+.tk-state.on { background: #dc2626; color: #fff; }
+.tk-msgs { gap: 4px; align-items: center; }
+.tk-msg { display: inline-flex; }
+.tk-msg .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.tk-msg .tk-x { border-top-left-radius: 0; border-bottom-left-radius: 0; padding: 0 6px; opacity: .7; }
+.tk-msg.sel .btn:first-child { border-color: #38bdf8; color: #7dd3fc; }
+.tk-line { gap: 4px; align-items: center; }
+.tk-k { color: var(--muted); font-size: .85em; min-width: 64px; }
+.tk-chip.sel { background: #1d4ed8; border-color: #3b82f6; color: #fff; }
+.tk-more summary { cursor: pointer; color: var(--muted); font-size: .88em; }
+/* the box to drag on the Live monitor */
+.tk-layer { position: absolute; pointer-events: none; z-index: 5; }
+.tk-box { position: absolute; pointer-events: auto; cursor: move; outline: 2px dashed #38bdf8; outline-offset: 1px; touch-action: none; }
+.tk-box .tk-prev { width: 100%; height: 100%; display: block; opacity: .85; aspect-ratio: auto; max-width: none; max-height: none; }
+.tk-h { position: absolute; top: 0; bottom: 0; width: 10px; cursor: ew-resize; background: rgba(56,189,248,.55); }
+.tk-h.l { left: -5px; } .tk-h.r { right: -5px; }

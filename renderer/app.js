@@ -101,6 +101,7 @@
     speakers: { title: 'People', hint: 'click = preview, then TAKE · double-click = on screen now' },
     labels: { title: 'Titles & Graphics', hint: 'click = Preview, then TAKE · double-click = on air now' },
     quick: { title: 'Translation & Logo' }, // (no hint: the title needs the room; the buttons say it when pointed at)
+    ticker: { title: 'Ticker', hint: 'running text along the picture' },
     inputs: { title: 'Cameras & Files' },
     editor: { title: 'Shot Framing', hint: 'zoom and move the picture' },
     color: { title: 'Color & Exposure' }
@@ -221,6 +222,20 @@
       }
     }
     settings.ui.quickV = 1;
+  }
+  /* 1.58.0: the new Ticker panel is shown by itself where the Run Show page has an empty space; otherwise it waits under
+     “+ Show hidden panel…” (and a note says so) */
+  let tkNoteFirst = false;
+  if (!settings.ui.tickerV) {
+    const L = settings.ui.layouts.live, p = L.find(q => q.id === 'ticker'), placed = L.filter(q => !q.hidden && q.x !== undefined);
+    let shown = false;
+    if (p && p.hidden && placed.length) {
+      const maxY = Math.max(0, ...placed.map(q => q.y + q.h));
+      outer: for (const [w, h] of [[4, 3], [3, 3], [4, 2], [3, 2]]) for (let y = 0; y + h <= maxY; y++) for (let x = 0; x + w <= 12; x++) if (!layOverlaps(L, p, x, y, w, h)) { Object.assign(p, { x, y, w, h, hidden: false }); shown = true; break outer; }
+    }
+    if (p && p.hidden) Object.assign(p, { w: 4, h: 3 });
+    tkNoteFirst = !shown;
+    settings.ui.tickerV = 1;
   }
   // 1.52.5: classic layout — Audio moved up beside the monitors, under Service; Shots across the whole width
   if (settings.ui.classicV === 1) {
@@ -641,6 +656,7 @@
         refresh('inputs');
         break;
       }
+      case 'ticker-done': tickerDone(); break;
       case 'cam-direct-fail': { // the direct way does not work for this camera: the usual way (FFmpeg)
         const cam = camById(h.id);
         if (!cam || !cam.direct) break;
@@ -1035,6 +1051,47 @@
       M.labels.set(id, { state, at: now });
     }
     for (const [id] of M.labels) if (!engine.labels.has(id)) { S.nativeSend({ cmd: 'overlay-remove', id: 'lbl:' + id }); M.labels.delete(id); }
+    natTicker(M, now);
+  }
+  /* the ticker in the native engine: the bar is a picture like the others; the text is one strip the engine moves itself
+     (“ticker” in engine/scroll.go) — this window only sends it again when the text or its look changes */
+  function natTicker(M, now) {
+    const T = engine.ticker, st = M.tk || (M.tk = {});
+    const on = !!(T && T.data && T.target > 0);
+    if (!T || !T.data) { if (st.sent) { S.nativeSend({ cmd: 'overlay-remove', id: 'tk:bar' }); S.nativeSend({ cmd: 'overlay-remove', id: 'tk:text' }); M.tk = {}; } return; }
+    if (!on && !st.sent) return; // never on air yet: nothing to send
+    const LE = window.LiveEngine, W = natW(), H = natH(), d = T.data, g = LE.tickerGeom(W, H, d);
+    const fadeMs = d.fadeMs ?? 400;
+    let restart = (T.restarts || 0) !== st.restarts;
+    const stripKey = [W, H, g.h, g.font, g.look.fg, LE.tickerText(d), d.sep, d.repeat].join('|');
+    const barKey = [g.x, g.y, g.w, g.h, g.lw, g.lfont, d.label, JSON.stringify(g.look)].join('|');
+    const speed = LE.tickerSpeed(d, H), loops = LE.tickerLoops(d);
+    if (stripKey !== st.stripKey) {
+      const S2 = LE.tickerStrip(d, g);
+      if (!S2) { if (st.sent) S.nativeSend({ cmd: 'ticker-set', id: 'tk:text', visible: false }); }
+      else {
+        const px = S2.canvas.getContext('2d').getImageData(0, 0, S2.w, g.h).data;
+        S.nativeSend({ cmd: 'ticker', id: 'tk:text', sw: S2.w, sh: g.h, y: g.y, cx0: g.tx0, cx1: g.tx1, speed, loops, z: 901, fadeMs, visible: on, restart }, new Uint8Array(px.buffer));
+        st.sentAt = now;
+      }
+      if (S2) { st.restarts = T.restarts || 0; st.on = on; restart = false; } // (said in the strip's own message)
+      st.stripKey = stripKey; st.speed = speed; st.loops = loops; st.geo = [g.y, g.tx0, g.tx1].join(',');
+    }
+    if (barKey !== st.barKey && (on !== st.barOn || !st.barAt || now - st.barAt > 40)) { // (dragged: at most 25 times a second)
+      const c = document.createElement('canvas'); c.width = g.w; c.height = g.h;
+      LE.drawTickerBar(c.getContext('2d'), g, d);
+      const px = c.getContext('2d').getImageData(0, 0, g.w, g.h).data;
+      S.nativeSend({ cmd: 'overlay', id: 'tk:bar', sw: g.w, sh: g.h, x: g.x, y: g.y, w: g.w, h: g.h, z: 900, premult: false, fadeMs, visible: on }, new Uint8Array(px.buffer));
+      st.barKey = barKey; st.barAt = now; st.barOn = on;
+    }
+    const geo = [g.y, g.tx0, g.tx1].join(','), set = {};
+    if (geo !== st.geo) { Object.assign(set, { y: g.y, cx0: g.tx0, cx1: g.tx1 }); st.geo = geo; }
+    if (speed !== st.speed) { set.speed = speed; st.speed = speed; }
+    if (loops !== st.loops) { set.loops = loops; st.loops = loops; }
+    if (on !== st.on || restart) { Object.assign(set, { visible: on, fadeMs, restart }); st.on = on; st.restarts = T.restarts || 0; }
+    if (Object.keys(set).length) S.nativeSend(Object.assign({ cmd: 'ticker-set', id: 'tk:text' }, set));
+    if (on !== st.barOn) { S.nativeSend({ cmd: 'overlay-set', id: 'tk:bar', visible: on, fadeMs }); st.barOn = on; }
+    st.sent = true;
   }
 
   /* ================= files (intro / ending / clips / images) ================= */
@@ -3784,6 +3841,155 @@
     requestAnimationFrame(syncQuick);
     return strip;
   }
+  /* ================= ticker (бегущая строка, Dec 2026) =================
+     Paste the text, press ON AIR. Each line is a message of its own; a separator between them. Speed, where it runs
+     (ready-made places or dragged with the mouse on the Live monitor), size, style, colours, label, how many rounds.
+     Kept in the show. The moving is done by the engine (see natTicker / engine/scroll.go). */
+  const TK_FONTS = ['Segoe UI', 'Arial', 'Calibri', 'Verdana', 'Tahoma', 'Trebuchet MS', 'Bahnschrift', 'Georgia', 'Times New Roman', 'Impact'];
+  const tkLabelDef = () => (window.I18N && window.I18N.lang === 'ru') ? 'ОБЪЯВЛЕНИЯ' : 'ANNOUNCEMENTS';
+  function ensureTicker() {
+    const T = show.ticker || (show.ticker = {});
+    const def = { text: '', messages: [], style: 'A', size: 'M', speed: 4, pos: 'bottom', rect: null, label: tkLabelDef(), labelOn: true, colors: null, alpha: null,
+      sep: '●', repeat: 'loop', times: 3, minutes: 2, font: 'Segoe UI', weight: 600, fadeMs: 400 };
+    for (const [k, v] of Object.entries(def)) if (T[k] === undefined) T[k] = v;
+    if (!T.rect) T.rect = { x: 0, y: tkPresetY(T, T.pos || 'bottom'), w: 1 };
+    return T;
+  }
+  // the top of the bar for the ready-made places (a share of the picture's height)
+  function tkPresetY(T, pos) {
+    const h = (window.LiveEngine.TICKER_SIZES[T.size] || 56) / 1080;
+    return +(pos === 'top' ? 0.03 : pos === 'above' ? 0.62 : 1 - h - 0.035).toFixed(4);
+  }
+  // what the engine draws (the show's settings without the saved messages)
+  function tkData() { const T = ensureTicker(); const { messages, pos, ...d } = T; return JSON.parse(JSON.stringify(d)); }
+  // something changed: the engine gets it at once (on air too — the text keeps its place)
+  function tkUpdate() { engine.setTicker(tkData()); changed(); tkDragPlace(); }
+  function tickerAir(on) {
+    const T = ensureTicker();
+    if (on && !window.LiveEngine.tickerText(T)) { toast('Write the ticker text first.', 'error'); return; }
+    rt.tkOn = !!on;
+    engine.setTicker(tkData(), rt.tkOn, rt.tkOn);
+    clearTimeout(rt.tkTimer);
+    if (on && T.repeat === 'time') rt.tkTimer = setTimeout(() => { if (rt.tkOn) { logEvent('TICKER', `taken off after ${T.minutes} min`); tickerAir(false); } }, Math.max(0.1, +T.minutes || 2) * 60000);
+    const how = T.repeat === 'once' ? 'once' : T.repeat === 'times' ? `${T.times} times` : T.repeat === 'time' ? `for ${T.minutes} min` : 'until taken off';
+    logEvent('TICKER', on ? `on air · “${window.LiveEngine.tickerText(T).slice(0, 90)}” · style ${T.style} · size ${T.size} · speed ${T.speed} · ${how}` : 'off');
+    refresh('ticker');
+  }
+  // its last round has gone by (the engine says so): off
+  function tickerDone() {
+    if (!rt.tkOn) return;
+    rt.tkOn = false; clearTimeout(rt.tkTimer);
+    engine.setTicker(tkData(), false);
+    logEvent('TICKER', 'finished its rounds');
+    refresh('ticker');
+  }
+  engine.onTickerDone = tickerDone;
+  function tickerReset() { rt.tkOn = false; clearTimeout(rt.tkTimer); engine.setTicker(null, false); rt.tkMove = false; tkDragPlace(); }
+
+  /* the panel */
+  RENDER.ticker = body => {
+    const T = ensureTicker(), LE = window.LiveEngine;
+    body.innerHTML = ''; body.classList.add('tk-body');
+    const chip = (label, sel, fn, title) => el('button', { class: 'btn small tk-chip' + (sel ? ' sel' : ''), title: title || '', onclick: fn }, label);
+    const txt = el('textarea', { class: 'tk-text', rows: 3, placeholder: 'The ticker text. Each line is a message of its own.', spellcheck: false });
+    txt.value = T.text;
+    let tmr = 0;
+    txt.addEventListener('input', () => { T.text = txt.value; clearTimeout(tmr); tmr = setTimeout(tkUpdate, 250); });
+    const air = rt.tkOn
+      ? el('button', { class: 'btn tk-off', onclick: () => tickerAir(false) }, '■ Take off')
+      : el('button', { class: 'btn danger tk-on', onclick: () => tickerAir(true) }, '▶ On air');
+    const head = el('div', { class: 'row', style: 'gap:6px;align-items:center' },
+      el('span', { class: 'tk-state' + (rt.tkOn ? ' on' : '') }, rt.tkOn ? 'ON AIR' : 'off'), el('span', { class: 'grow' }),
+      el('button', { class: 'btn small' + (rt.tkMove ? ' sel' : ''), title: 'Show the ticker’s box on the Live monitor: drag it anywhere, pull its sides to make it shorter or longer', onclick: () => { rt.tkMove = !rt.tkMove; refresh('ticker'); tkDragPlace(); } }, rt.tkMove ? '✥ Done moving' : '✥ Move with the mouse'),
+      air);
+    // saved messages: click = put it in the text box (on air: it changes at once)
+    const msgs = el('div', { class: 'row wrap tk-msgs' }, el('span', { class: 'muted' }, 'Messages:'),
+      T.messages.map(m => el('span', { class: 'tk-msg' + (m.text === T.text ? ' sel' : '') },
+        el('button', { class: 'btn small', title: m.text, onclick: () => { T.text = m.text; tkUpdate(); refresh('ticker'); } }, m.name),
+        el('button', { class: 'btn small tk-x', title: 'Delete this message', onclick: () => { T.messages = T.messages.filter(x => x !== m); changed(); refresh('ticker'); } }, '✕'))),
+      el('button', { class: 'btn small', title: 'Keep the text above as a message, to put it back with one click', onclick: () => {
+        const t = T.text.trim(); if (!t) return toast('Write the ticker text first.', 'error');
+        if (T.messages.some(m => m.text === t)) return toast('This message is saved already.');
+        const name = t.split('\n')[0].slice(0, 22) + (t.length > 22 ? '…' : '');
+        T.messages.push({ id: uid('tkm'), name, text: t }); changed(); refresh('ticker');
+      } }, '+ Save'));
+    const spName = v => v <= 2 ? 'slow' : v <= 4 ? 'medium' : v <= 7 ? 'fast' : 'very fast';
+    const posNow = T.pos;
+    const rows = el('div', { class: 'tk-rows' },
+      slider({ label: 'Speed', min: 1, max: 10, step: 1, value: T.speed, reset: 4, fmt: spName, onInput: v => { T.speed = v; tkUpdate(); } }),
+      el('div', { class: 'row wrap tk-line' }, el('span', { class: 'tk-k' }, 'Where'),
+        [['bottom', 'Bottom'], ['top', 'Top'], ['above', 'Above the captions']].map(([k, l]) => chip(l, posNow === k, () => { T.pos = k; T.rect = { x: 0, y: tkPresetY(T, k), w: 1 }; tkUpdate(); refresh('ticker'); })),
+        posNow === 'free' ? el('span', { class: 'muted' }, 'moved with the mouse') : null),
+      el('div', { class: 'row wrap tk-line' }, el('span', { class: 'tk-k' }, 'Size'),
+        ['S', 'M', 'L'].map(k => chip(k, T.size === k, () => { T.size = k; if (T.pos !== 'free') T.rect.y = tkPresetY(T, T.pos); tkUpdate(); refresh('ticker'); })),
+        el('span', { class: 'tk-k', style: 'margin-left:12px' }, 'Style'),
+        [['A', 'A · bar with a label'], ['B', 'B · thin, see-through'], ['C', 'C · light']].map(([k, l]) => chip(k, T.style === k, () => { T.style = k; T.colors = null; T.alpha = null; T.labelOn = LE.TICKER_STYLES[k].label; tkUpdate(); refresh('ticker'); }, l))),
+      el('div', { class: 'row wrap tk-line' }, el('span', { class: 'tk-k' }, 'How long'),
+        select([['loop', 'Until I take it off'], ['once', 'Once'], ['times', 'A number of times'], ['time', 'For a number of minutes']], T.repeat, v => { T.repeat = v; tkUpdate(); refresh('ticker'); }),
+        T.repeat === 'times' ? el('input', { type: 'number', min: 1, max: 99, value: T.times, style: 'width:64px', oninput: e => { T.times = Math.max(1, +e.target.value || 1); tkUpdate(); } }) : null,
+        T.repeat === 'times' ? el('span', { class: 'muted' }, 'times') : null,
+        T.repeat === 'time' ? el('input', { type: 'number', min: 0.5, max: 600, step: 0.5, value: T.minutes, style: 'width:64px', oninput: e => { T.minutes = Math.max(0.5, +e.target.value || 2); changed(); } }) : null,
+        T.repeat === 'time' ? el('span', { class: 'muted' }, 'min') : null),
+      el('div', { class: 'row wrap tk-line' }, check(' Label', T.labelOn, v => { T.labelOn = v; tkUpdate(); }),
+        el('input', { type: 'text', value: T.label, style: 'width:160px', placeholder: 'ANNOUNCEMENTS', oninput: e => { T.label = e.target.value; tkUpdate(); } })));
+    // more: colours, see-through, font, separator
+    const look = LE.tickerGeom(1920, 1080, T).look;
+    const colorIn = (label, key, val) => el('label', { class: 'inline' }, el('input', { type: 'color', value: val, oninput: e => { T.colors = Object.assign({}, T.colors, { [key]: e.target.value }); tkUpdate(); } }), label);
+    const more = el('details', { class: 'tk-more', open: !!rt.tkMore, ontoggle: e => { rt.tkMore = e.target.open; } }, el('summary', null, 'More: colours, font, separator'),
+      el('div', { class: 'row wrap', style: 'gap:12px;margin:6px 0' }, colorIn('Background', 'bg', look.bg), colorIn('Text', 'fg', look.fg), colorIn('Label', 'lbg', look.lbg), colorIn('Label text', 'lfg', look.lfg),
+        el('button', { class: 'btn small', onclick: () => { T.colors = null; T.alpha = null; tkUpdate(); refresh('ticker'); } }, 'Style colours')),
+      slider({ label: 'Background see-through', min: 0, max: 1, step: 0.05, value: look.alpha, reset: LE.TICKER_STYLES[T.style].alpha, fmt: v => `${Math.round(v * 100)}%`, onInput: v => { T.alpha = v; tkUpdate(); } }),
+      el('div', { class: 'row wrap', style: 'gap:8px;margin-top:6px' },
+        select(TK_FONTS.map(f => [f, 'Font: ' + f]), T.font, v => { T.font = v; tkUpdate(); }),
+        select([[400, 'Regular'], [600, 'Semi-bold'], [700, 'Bold']], T.weight, v => { T.weight = +v; tkUpdate(); }),
+        select([['●', 'Between messages: ●'], ['✦', 'Between messages: ✦'], ['•', 'Between messages: •'], ['—', 'Between messages: —'], ['|', 'Between messages: |'], ['', 'Between messages: space']], T.sep, v => { T.sep = v; tkUpdate(); })));
+    put(body, head, txt, msgs, rows, more);
+  };
+
+  /* drag it on the Live monitor: a box over the picture where the ticker is (also when it is off air, to place it first) */
+  const tkBox = el('div', { class: 'tk-box', title: 'Drag to move · pull the left or right side · hold Alt for no snapping' },
+    el('canvas', { class: 'tk-prev' }), el('i', { class: 'tk-h l', dataset: { s: 'l' } }), el('i', { class: 'tk-h r', dataset: { s: 'r' } }));
+  const tkLayer = el('div', { class: 'tk-layer' }, tkBox);
+  function tkDragPlace() {
+    const scr = engine.canvas && engine.canvas.parentElement;
+    if (!rt.tkMove || !scr) { tkLayer.remove(); return; }
+    if (tkLayer.parentElement !== scr) scr.append(tkLayer);
+    const cr = engine.canvas.getBoundingClientRect(), sr = scr.getBoundingClientRect();
+    Object.assign(tkLayer.style, { left: `${cr.left - sr.left}px`, top: `${cr.top - sr.top}px`, width: `${cr.width}px`, height: `${cr.height}px` });
+    const T = ensureTicker(), g = window.LiveEngine.tickerGeom(1920, 1080, T);
+    Object.assign(tkBox.style, { left: `${g.x / 19.2}%`, top: `${g.y / 10.8}%`, width: `${g.w / 19.2}%`, height: `${g.h / 10.8}%` });
+    // a picture of the bar in the box (so it can be placed before it goes on air)
+    const c = tkBox.querySelector('canvas');
+    if (c.width !== g.w || c.height !== g.h) { c.width = g.w; c.height = g.h; }
+    const ctx = c.getContext('2d'); window.LiveEngine.drawTickerBar(ctx, g, T);
+    ctx.save(); ctx.beginPath(); ctx.rect(g.tx0 - g.x, 0, g.tx1 - g.tx0, g.h); ctx.clip();
+    ctx.font = g.font; ctx.fillStyle = g.look.fg; ctx.textBaseline = 'middle'; ctx.fillText(window.LiveEngine.tickerText(T) || '…', g.tx0 - g.x, g.h / 2 + 2); ctx.restore();
+  }
+  window.addEventListener('resize', () => { if (rt.tkMove) tkDragPlace(); });
+  setInterval(() => { if (rt.tkMove) tkDragPlace(); }, 1000); // (the panels can change size)
+  {
+    let drag = null;
+    tkBox.addEventListener('pointerdown', e => {
+      e.preventDefault(); e.stopPropagation(); tkBox.setPointerCapture(e.pointerId);
+      const T = ensureTicker(), r = tkLayer.getBoundingClientRect();
+      drag = { s: e.target.dataset && e.target.dataset.s, px: e.clientX, py: e.clientY, r0: Object.assign({}, T.rect), lw: r.width, lh: r.height };
+    });
+    tkBox.addEventListener('pointermove', e => {
+      if (!drag) return;
+      const T = ensureTicker(), dx = (e.clientX - drag.px) / drag.lw, dy = (e.clientY - drag.py) / drag.lh, r0 = drag.r0;
+      const hFr = (window.LiveEngine.TICKER_SIZES[T.size] || 56) / 1080, snap = (v, c) => { if (e.altKey) return v; for (const x of c) if (Math.abs(v - x) < 0.012) return x; return v; };
+      let { x, y, w } = r0;
+      if (!drag.s) { x = snap(clamp(r0.x + dx, 0, 1 - w), [0, 1 - w, (1 - w) / 2]); y = snap(clamp(r0.y + dy, 0, 1 - hFr), [0.03, 1 - hFr - 0.035, 0.62, 0, 1 - hFr]); }
+      else if (drag.s === 'l') { const x1 = r0.x + r0.w; x = snap(clamp(r0.x + dx, 0, x1 - 0.1), [0]); w = x1 - x; }
+      else { w = clamp(r0.w + dx, 0.1, 1 - r0.x); w = snap(r0.x + w, [1]) - r0.x; }
+      T.rect = { x: +x.toFixed(4), y: +y.toFixed(4), w: +w.toFixed(4) }; T.pos = 'free';
+      engine.setTicker(tkData()); tkDragPlace();
+    });
+    const end = () => { if (!drag) return; drag = null; changed(); refresh('ticker'); logEvent('TICKER', `moved to ${JSON.stringify(ensureTicker().rect)}`); };
+    tkBox.addEventListener('pointerup', end); tkBox.addEventListener('pointercancel', end);
+  }
+  engine.setTicker(tkData(), false);
+
   function openQuickSetup() {
     const q = ensureQuick(), body = el('div');
     const row = (b, kind, list, removable) => el('div', { class: 'q-setrow' },
@@ -6067,11 +6273,13 @@
     for (const w of show.webs) closeWeb(w.id);
     for (const p2 of show.pics) engine.removeWeb(p2.id);
     rt.webManual.clear(); rt.webSuppress.clear();
+    tickerReset();
     show = merge(defaultShow(), obj);
     show.firstRunDone = true;
     changed();
     showNameInput.value = show.showName;
     await bootShow();
+    engine.setTicker(tkData(), false); refresh('ticker');
   }
 
   /* ================= updates ================= */
@@ -6130,6 +6338,8 @@
     show.pics.forEach(p2 => A('pic:' + p2.id, 'Pictures — logo / decorations (show / hide)', p2.name || 'Picture', '', () => togglePic(p2.id)));
     show.webs.forEach(w => A('web:' + w.id, 'Web page overlays (show / hide)', w.name || 'Web page', '', () => toggleWeb(w.id)));
     A('hideAll', 'Labels & speakers', 'Hide all labels and name captions', 'KeyH', hideAllGraphics);
+    A('ticker', 'Ticker', 'Ticker on air / off', '', () => tickerAir(!rt.tkOn));
+    ensureTicker().messages.forEach(m => A('tkmsg:' + m.id, 'Ticker', `Ticker: “${m.name}” on air`, '', () => { ensureTicker().text = m.text; changed(); tickerAir(true); }));
     show.speakers.forEach((p, i) => A('spk:' + p.id, 'Speakers (show / hide name caption)', `${p.name}${p.title ? ' — ' + p.title : ''}`, i < 9 ? `Alt+Digit${i + 1}` : '', () => toggleSpeaker(p.id)));
     show.labels.forEach((L, i) => A('lbl:' + L.id, 'Labels (show / hide)', L.title || 'Label', i < 8 ? `F${i + 1}` : '', () => toggleLabel(L.id)));
     const visShots = show.shots.filter(x => !shotHidden(x)); // number keys follow the order you see
@@ -6439,6 +6649,7 @@
   requestAnimationFrame(tickMeters);
   await bootShow();
   booting = false; dirty.show = dirty.settings = false; updateSaveBtn();
+  if (tkNoteFirst) setTimeout(() => toast('New: the Ticker (running text). Show its panel with “+ Show hidden panel…” at the top (Arrangement).'), 4000);
   renderHeader();
   checkWake();
   if (S.pcStats) { const poll = () => S.pcStats().then(p2 => { rt.pc = p2; }).catch(() => {}); poll(); setInterval(poll, 3000); }
@@ -6568,5 +6779,5 @@
   function markGlitch() { logEvent('MARK', '>>> F9 pressed: glitch seen on screen / YouTube <<<'); logFlush(); toast('Marked in the log ✓ (F9)', 'ok'); }
   document.addEventListener('keydown', e => { if (e.key === 'F9') { e.preventDefault(); markGlitch(); } });
   startServiceLog();
-  window.__live = { Feed, engine, mixer, get show() { return show; }, settings, rt, take, takeShot, setPreview, addFiles, deckStep, refreshAll, startService, endService, showHold, toggleLabel, setBlack, toggleWeb, markGlitch, logFlush, switchEngine, NAT, goLive, togglePic, VSTR, vstSync, openDynamics, openSettings, openServiceEdit, openHoldDesigner, openMixer, openShortcuts, openYouTube, setLanguage, MIDI, midiMessage };
+  window.__live = { Feed, engine, mixer, get show() { return show; }, settings, rt, take, takeShot, setPreview, addFiles, deckStep, refreshAll, startService, endService, showHold, toggleLabel, setBlack, toggleWeb, markGlitch, logFlush, switchEngine, NAT, goLive, togglePic, VSTR, vstSync, openDynamics, openSettings, openServiceEdit, openHoldDesigner, openMixer, openShortcuts, openYouTube, setLanguage, MIDI, midiMessage, tickerAir };
 })();

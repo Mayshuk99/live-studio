@@ -565,3 +565,63 @@ Track {0} — {1}	Дорожка {0} — {1}
 {0} was moved from another fader.	{0} — перенесено с другого фейдера.
 MIDI could not start: 	MIDI не запустился: 
 Fader (pitch bend) · {0}	Фейдер (pitch bend) · {0}
+Ticker	Бегущая строка
+running text along the picture	текст бежит по экрану
+The ticker text. Each line is a message of its own.	Текст бегущей строки. Каждая строка — отдельное сообщение.
+■ Take off	■ Убрать
+▶ On air	▶ В эфир
+ON AIR	В ЭФИРЕ
+off	выкл
+Show the ticker’s box on the Live monitor: drag it anywhere, pull its sides to make it shorter or longer	Показать рамку строки на мониторе эфира: перетащите её куда угодно, тяните за бока, чтобы сделать короче или длиннее
+✥ Done moving	✥ Готово
+✥ Move with the mouse	✥ Двигать мышкой
+Messages:	Сообщения:
+Delete this message	Удалить это сообщение
+Keep the text above as a message, to put it back with one click	Сохранить текст как сообщение, чтобы вернуть его одним нажатием
++ Save	+ Сохранить
+Write the ticker text first.	Сначала напишите текст бегущей строки.
+This message is saved already.	Это сообщение уже сохранено.
+slow	медленно
+medium	средне
+fast	быстро
+very fast	очень быстро
+Speed	Скорость
+Where	Где
+Bottom	Снизу
+Top	Сверху
+Above the captions	Выше титров
+moved with the mouse	передвинута мышкой
+Size	Размер
+Style	Стиль
+A · bar with a label	A · полоса с меткой
+B · thin, see-through	B · тонкая, прозрачная
+C · light	C · светлая
+How long	Сколько
+Until I take it off	Пока не уберу
+Once	Один раз
+A number of times	Несколько раз
+For a number of minutes	Несколько минут
+times	раз
+min	мин
+ Label	 Метка
+ANNOUNCEMENTS	ОБЪЯВЛЕНИЯ
+More: colours, font, separator	Ещё: цвета, шрифт, разделитель
+Background	Фон
+Text	Текст
+Label	Метка
+Label text	Текст метки
+Style colours	Цвета стиля
+Background see-through	Прозрачность фона
+Regular	Обычный
+Semi-bold	Полужирный
+Bold	Жирный
+Between messages: ●	Между сообщениями: ●
+Between messages: ✦	Между сообщениями: ✦
+Between messages: •	Между сообщениями: •
+Between messages: —	Между сообщениями: —
+Between messages: |	Между сообщениями: |
+Between messages: space	Между сообщениями: пробел
+Drag to move · pull the left or right side · hold Alt for no snapping	Перетащите, чтобы передвинуть · тяните за левый или правый край · Alt — без примагничивания
+Ticker on air / off	Бегущая строка в эфир / убрать
+Ticker: “{0}” on air	Бегущая строка: «{0}» в эфир
+New: the Ticker (running text). Show its panel with “+ Show hidden panel…” at the top (Arrangement).	Новое: бегущая строка. Её панель — в «+ Показать скрытую панель…» вверху (Раскладка).
