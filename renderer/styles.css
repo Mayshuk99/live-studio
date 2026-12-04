@@ -881,3 +881,9 @@ body.look-cards .spk-tools { position: static; background: transparent; padding:
 .tk-box .tk-prev { width: 100%; height: 100%; display: block; opacity: .85; aspect-ratio: auto; max-width: none; max-height: none; }
 .tk-h { position: absolute; top: 0; bottom: 0; width: 10px; cursor: ew-resize; background: rgba(56,189,248,.55); }
 .tk-h.l { left: -5px; } .tk-h.r { right: -5px; }
+/* moving the translation and the logo on the Live monitor (1.58.1) */
+.qm-box { outline-color: #a78bfa; min-width: 8px; min-height: 8px; }
+.qm-box.on .tk-prev { opacity: 0; }
+.qm-box .qm-name { position: absolute; left: 0; top: -18px; font-size: 11px; line-height: 16px; padding: 0 6px; background: #7c3aed; color: #fff; border-radius: 3px; white-space: nowrap; pointer-events: none; }
+.qm-h { position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; background: #a78bfa; border: 1px solid #fff; border-radius: 2px; cursor: nwse-resize; }
+.q-gear.sel { background: #7c3aed; border-color: #a78bfa; color: #fff; }

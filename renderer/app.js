@@ -3829,18 +3829,94 @@
         el('span', { class: 'q-name' }, b.label || '—'), el('span', { class: 'q-state' }));
     };
     const gear = el('button', { class: 'btn small q-gear', title: 'Choose which web page / picture each button shows', onclick: openQuickSetup }, '⚙');
+    const mover = () => el('button', { class: 'btn small q-gear' + (rt.qMove ? ' sel' : ''), title: rt.qMove ? 'Done moving' : 'Move the translation and the logo with the mouse on the Live monitor', onclick: qmToggle }, rt.qMove ? '✓' : '✥');
     const strip = panel
       ? el('div', { class: 'quick quick-panel' },
-        el('div', { class: 'q-group' }, el('div', { class: 'q-head' }, el('span', { class: 'q-label' }, '🌐 Translation'), gear), el('div', { class: 'q-btns' }, ...q.tr.map(btn))),
+        el('div', { class: 'q-group' }, el('div', { class: 'q-head' }, el('span', { class: 'q-label' }, '🌐 Translation'), mover(), gear), el('div', { class: 'q-btns' }, ...q.tr.map(btn))),
         el('div', { class: 'q-group' }, el('div', { class: 'q-head' }, el('span', { class: 'q-label' }, '🖼 Logo')), el('div', { class: 'q-btns' }, ...q.logo.map(btn))))
       : el('div', { class: 'quick' },
         el('div', { class: 'q-group' }, el('span', { class: 'q-label' }, 'Translation'), el('div', { class: 'q-btns' }, ...q.tr.map(btn))),
         el('div', { class: 'q-group' }, el('span', { class: 'q-label' }, 'Logo'), el('div', { class: 'q-btns' }, ...q.logo.map(btn))),
         el('span', { class: 'grow' }),
-        gear);
+        mover(), gear);
     requestAnimationFrame(syncQuick);
     return strip;
   }
+  /* ================= move the Translation and Logo with the mouse on the Live monitor (Dec 2026) =================
+     “✥” in the Translation & Logo panel: a dashed box for each of its pages / pictures over the Live picture (on air
+     or not, so they can be placed first). Drag a box to move it, its corner to make it bigger or smaller (a picture
+     keeps its shape; a page: hold Shift to keep its shape). Edges and the middle pull it in; Alt for none. */
+  const qmLayer = el('div', { class: 'tk-layer qm-layer' });
+  function qmItems() {
+    const q = ensureQuick(), ids = [...q.tr, ...q.logo].filter(quickExists).map(b => b.id);
+    return [...new Set(ids)].map(id => show.webs.find(w => w.id === id) ? { kind: 'web', o: show.webs.find(w => w.id === id) } : show.pics.find(p2 => p2.id === id) ? { kind: 'pic', o: show.pics.find(p2 => p2.id === id) } : null).filter(Boolean);
+  }
+  const qmRect = it => it.kind === 'web' ? it.o.rect.slice() : picRect(it.o);
+  function qmPlace() {
+    const scr = engine.canvas && engine.canvas.parentElement;
+    if (!rt.qMove || !scr) { qmLayer.remove(); return; }
+    if (qmLayer.parentElement !== scr) scr.append(qmLayer);
+    const cr = engine.canvas.getBoundingClientRect(), sr = scr.getBoundingClientRect();
+    Object.assign(qmLayer.style, { left: `${cr.left - sr.left}px`, top: `${cr.top - sr.top}px`, width: `${cr.width}px`, height: `${cr.height}px` });
+    const items = qmItems();
+    if (qmLayer.childElementCount !== items.length || [...qmLayer.children].some((b, i) => b.dataset.id !== items[i].o.id)) {
+      qmLayer.innerHTML = '';
+      for (const it of items) qmLayer.append(qmBox(it));
+    }
+    items.forEach((it, i) => {
+      const box = qmLayer.children[i], r = qmRect(it);
+      Object.assign(box.style, { left: `${r[0] * 100}%`, top: `${r[1] * 100}%`, width: `${r[2] * 100}%`, height: `${r[3] * 100}%` });
+      box.classList.toggle('on', !!engine.webVisible(it.o.id));
+      // its picture in the box (so it can be placed while it is off air)
+      const c = box.querySelector('canvas'), bw = Math.max(2, Math.round(r[2] * cr.width)), bh = Math.max(2, Math.round(r[3] * cr.height));
+      if (c.width !== bw || c.height !== bh) { c.width = bw; c.height = bh; }
+      const g = c.getContext('2d'); g.clearRect(0, 0, bw, bh);
+      if (!engine.webVisible(it.o.id)) {
+        const src = it.kind === 'pic' ? (rt.files.get(it.o.fileId) || {}).el : rt.webCanvas.get(it.o.id);
+        try { if (src && (src.width || src.naturalWidth)) { g.globalAlpha = 0.75; g.drawImage(src, 0, 0, bw, bh); } } catch { /* not ready */ }
+      }
+    });
+  }
+  function qmBox(it) {
+    const box = el('div', { class: 'tk-box qm-box', dataset: { id: it.o.id }, title: it.kind === 'web' ? 'Drag to move · pull the corner to make it bigger or smaller · Alt: no snapping · Shift: keep its shape' : 'Drag to move · pull the corner to make it bigger or smaller · Alt: no snapping' },
+      el('canvas', { class: 'tk-prev' }), el('span', { class: 'qm-name' }, it.o.name || (it.kind === 'web' ? 'Translation' : 'Logo')), el('i', { class: 'qm-h', dataset: { s: 'c' } }));
+    let drag = null;
+    box.addEventListener('pointerdown', e => {
+      e.preventDefault(); e.stopPropagation(); box.setPointerCapture(e.pointerId);
+      const r = qmLayer.getBoundingClientRect();
+      drag = { s: e.target.dataset && e.target.dataset.s, px: e.clientX, py: e.clientY, r0: qmRect(it), lw: r.width, lh: r.height };
+    });
+    box.addEventListener('pointermove', e => {
+      if (!drag) return;
+      const dx = (e.clientX - drag.px) / drag.lw, dy = (e.clientY - drag.py) / drag.lh, r0 = drag.r0;
+      const snap = (v, c) => { if (e.altKey) return v; for (const x of c) if (Math.abs(v - x) < 0.012) return x; return v; };
+      let [x, y, w, h] = r0;
+      if (drag.s !== 'c') {
+        x = snap(clamp(r0[0] + dx, -w * 0.5, 1 - w * 0.5), [0, 0.03, 1 - w, 1 - w - 0.03, (1 - w) / 2]);
+        y = snap(clamp(r0[1] + dy, -h * 0.5, 1 - h * 0.5), [0, 0.03 * engine.W / engine.H, 1 - h, 1 - h - 0.03 * engine.W / engine.H, (1 - h) / 2]);
+      } else if (it.kind === 'pic') {
+        w = clamp(r0[2] + dx, 0.02, 1); h = r0[3] * w / r0[2];
+      } else {
+        w = clamp(r0[2] + dx, 0.05, 1); h = e.shiftKey ? r0[3] * w / r0[2] : clamp(r0[3] + dy, 0.03, 1);
+        w = snap(x + w, [1]) - x; h = snap(y + h, [1]) - y;
+      }
+      if (it.kind === 'web') { it.o.rect = [x, y, w, h].map(v => +v.toFixed(4)); it.o.pos = 'custom'; engine.setWeb(engineWeb(it.o)); }
+      else { Object.assign(it.o, { pos: 'free', x: +x.toFixed(4), y: +y.toFixed(4), size: +w.toFixed(4) }); applyPic(it.o); }
+      qmPlace();
+    });
+    const end = () => {
+      if (!drag) return;
+      const resized = drag.s === 'c'; drag = null; changed();
+      if (it.kind === 'web' && resized && it.o.autoSize) openWeb(it.o); // a page drawn at its new size
+      logEvent('GRAPHIC', `${it.o.name || it.kind} moved to ${qmRect(it).map(v => Math.round(v * 100) + '%').join(' ')}`);
+    };
+    box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
+    return box;
+  }
+  window.addEventListener('resize', () => { if (rt.qMove) qmPlace(); });
+  setInterval(() => { if (rt.qMove) qmPlace(); }, 500); // (pages redraw, panels change size, things go on and off air)
+  function qmToggle() { rt.qMove = !rt.qMove; qmPlace(); refresh('quick'); }
+
   /* ================= ticker (бегущая строка, Dec 2026) =================
      Paste the text, press ON AIR. Each line is a message of its own; a separator between them. Speed, where it runs
      (ready-made places or dragged with the mouse on the Live monitor), size, style, colours, label, how many rounds.
@@ -4065,13 +4141,14 @@
   }
 
   /* ================= picture graphics: logo, seasonal decor, frames (PNG with transparency works best) ================= */
-  const PIC_POS = { tl: 'Top left', tr: 'Top right', bl: 'Bottom left', br: 'Bottom right', tc: 'Top centre', bc: 'Bottom centre', center: 'Centre', full: 'Full screen (frame / border)' };
+  const PIC_POS = { tl: 'Top left', tr: 'Top right', bl: 'Bottom left', br: 'Bottom right', tc: 'Top centre', bc: 'Bottom centre', center: 'Centre', full: 'Full screen (frame / border)', free: 'Moved with the mouse' };
   const newPic = () => ({ id: uid('pic'), name: 'Logo', fileId: '', pos: 'tr', size: 0.12, margin: 0.03, opacity: 1, fadeMs: 500 });
   function picRect(p2) {
     const f = rt.files.get(p2.fileId), img = f && f.el;
     if (p2.pos === 'full') return [0, 0, 1, 1];
     const iw = (img && (img.naturalWidth || img.videoWidth)) || 1, ih = (img && (img.naturalHeight || img.videoHeight)) || 1;
     const w = p2.size, h = w * (engine.W / engine.H) * (ih / iw);
+    if (p2.pos === 'free') return [p2.x ?? 0.85, p2.y ?? 0.05, w, h]; // moved with the mouse
     const mx = p2.margin, my = p2.margin * engine.W / engine.H;
     const x = p2.pos.endsWith('l') ? mx : p2.pos.endsWith('r') ? 1 - w - mx : (1 - w) / 2;
     const y = p2.pos.startsWith('t') ? my : p2.pos.startsWith('b') ? 1 - h - my : (1 - h) / 2;
@@ -4108,7 +4185,7 @@
           el('div', null,
             el('div', { class: 'field' }, el('span', null, 'Position'), select(Object.entries(PIC_POS), p2.pos, v => { p2.pos = v; upd(); draw(); })),
             p2.pos !== 'full' ? slider({ label: 'Size', min: 0.04, max: 0.6, step: 0.005, value: p2.size, reset: 0.12, fmt: v => `${Math.round(v * 100)}%`, onInput: v => { p2.size = v; upd(); } }) : null,
-            p2.pos !== 'full' ? slider({ label: 'From edge', min: 0, max: 0.12, step: 0.002, value: p2.margin, reset: 0.03, fmt: v => `${Math.round(v * 100)}%`, onInput: v => { p2.margin = v; upd(); } }) : null),
+            p2.pos !== 'full' && p2.pos !== 'free' ? slider({ label: 'From edge', min: 0, max: 0.12, step: 0.002, value: p2.margin, reset: 0.03, fmt: v => `${Math.round(v * 100)}%`, onInput: v => { p2.margin = v; upd(); } }) : null),
           el('div', null,
             slider({ label: 'Opacity', min: 0.1, max: 1, step: 0.01, value: p2.opacity, reset: 1, fmt: v => `${Math.round(v * 100)}%`, onInput: v => { p2.opacity = v; upd(); } }),
             el('div', { class: 'field' }, el('span', null, 'Fade in / out'), select([[0, 'Instant'], [300, 'Fast'], [500, 'Normal'], [1000, 'Smooth'], [2000, 'Slow']], p2.fadeMs, v => { p2.fadeMs = +v; upd(); })),
