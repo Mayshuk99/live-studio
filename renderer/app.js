@@ -39,11 +39,13 @@
   const fmt = s => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}`; };
   const fmtShort = s => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
   const clone = o => JSON.parse(JSON.stringify(o));
+  let toastBox = null, popHost = () => document.body; // (panels in their own windows: see popOpen)
   function toast(msg, type = '', action) {
     logEvent(type === 'error' ? 'ERROR' : 'MESSAGE', String(msg));
     const t = el('div', { class: `toast ${type}` }, msg);
     if (action) t.append(' ', el('button', { class: 'btn small', onclick: () => { action.fn(); t.remove(); } }, action.label));
-    $('#toasts').append(t);
+    const tc = toastBox || (toastBox = $('#toasts')), tb = popHost(); if (tc.parentNode !== tb) tb.append(tc); // (in the window being worked in)
+    tc.append(t);
     setTimeout(() => t.remove(), type === 'error' ? 9000 : 5000);
   }
   function select(options, value, onchange, attrs = {}) {
@@ -2883,19 +2885,190 @@
   $('#viewSetup').addEventListener('click', () => setView('setup'));
   $('#addPanel').addEventListener('change', e => { const p = curLayout().find(x => x.id === e.target.value); if (p) { if (curLayout().some(q => !q.hidden && q.x !== undefined)) layPlace(p); p.hidden = false; saveSettings(); renderGrid(); } });
 
+  /* ================= panels in their own windows (Dec 2026) =================
+     “⧉” in a panel's title bar opens it as a window of its own, to be dragged to another monitor, made any size or
+     full screen (F11). It stays part of the app: the same buttons, the same pictures, live. Closing that window (or
+     “⇱”) puts the panel back. Which panels are out, and where each window was, are kept in the settings, so they
+     open there again next time; one whose monitor is gone comes back into the main window. */
+  const POP = new Map(); // panel id → its Window
+  const popSet = () => (settings.ui.popped && typeof settings.ui.popped === 'object') ? settings.ui.popped : (settings.ui.popped = {});
+  const popBounds = () => (settings.ui.popBounds && typeof settings.ui.popBounds === 'object') ? settings.ui.popBounds : (settings.ui.popBounds = {});
+  const popWins = () => { const a = []; for (const w of POP.values()) if (w && !w.closed) a.push(w); return a; };
+  // look-ups by the rest of the app find the panels in those windows too
+  const qs0 = document.querySelector.bind(document), qsa0 = document.querySelectorAll.bind(document);
+  document.querySelector = sel => { const r = qs0(sel); if (r || !POP.size) return r; for (const w of popWins()) { const x = w.document.querySelector(sel); if (x) return x; } return null; };
+  document.querySelectorAll = sel => { const r = qsa0(sel); if (!POP.size) return r; const a = [...r]; for (const w of popWins()) a.push(...w.document.querySelectorAll(sel)); return a; };
+  const aeGet = Object.getOwnPropertyDescriptor(Document.prototype, 'activeElement').get;
+  Object.defineProperty(document, 'activeElement', { configurable: true, get() { for (const w of popWins()) { try { if (w.document.hasFocus()) return w.document.activeElement; } catch (e) { /* */ } } return aeGet.call(document); } });
+  // the window the person is working in (a dialog opens there, not on the other monitor)
+  // (the last window clicked or typed in; a window that has the focus right now counts first)
+  let workDoc = document;
+  document.addEventListener('pointerdown', e => { if (e.isTrusted) workDoc = document; }, true);
+  document.addEventListener('keydown', e => { if (e.isTrusted) workDoc = document; }, true);
+  const popFocusBody = () => {
+    for (const w of popWins()) { try { if (w.document.hasFocus() && !document.hasFocus()) return w.document.body; } catch (e) { /* */ } }
+    if (workDoc !== document && popWins().some(w => w.document === workDoc)) return workDoc.body;
+    return document.body;
+  };
+  const modalEl = qs0('#modal'), toastsEl = toastBox || (toastBox = qs0('#toasts'));
+  popHost = popFocusBody;
+  function popHome(el2) { if (el2 && el2.ownerDocument !== document) document.body.append(el2); }
+  function popSyncLook(w) {
+    const d = w.document;
+    d.documentElement.style.cssText = document.documentElement.style.cssText;
+    d.documentElement.lang = document.documentElement.lang;
+    d.body.className = document.body.className + ' pop-body';
+    d.body.style.cssText = document.body.style.cssText;
+  }
+  new MutationObserver(() => { for (const w of popWins()) popSyncLook(w); }).observe(document.documentElement, { attributes: true, subtree: false });
+  new MutationObserver(() => { for (const w of popWins()) popSyncLook(w); }).observe(document.body, { attributes: true, attributeFilter: ['class', 'style'] });
+  const popTitle = id => `${T(PANEL_DEFS[id].title)} — Live Studio`;
+  function popOpen(id, quiet) {
+    if (!PANEL_DEFS[id]) return false;
+    let w = POP.get(id);
+    if (w && !w.closed) { try { w.focus(); } catch (e) { /* */ } return true; }
+    const b = popBounds()[id];
+    const src = qs0(`.panel[data-id="${id}"]`), r = src && src.getBoundingClientRect();
+    const W = b ? b.w : Math.max(480, Math.round(r ? r.width : 900)), H = b ? b.h : Math.max(320, Math.round(r ? r.height + 40 : 600));
+    const X = b ? b.x : Math.round(window.screenX + (r ? r.left : 80) + 40), Y = b ? b.y : Math.round(window.screenY + (r ? r.top : 80) + 40);
+    try { w = window.open('', 'lspop-' + id, `left=${X},top=${Y},width=${W},height=${H}`); } catch (e) { w = null; }
+    if (!w) {
+      delete popSet()[id]; saveSettings();
+      if (!quiet) toast('Could not open a window for this panel', 'error');
+      return false;
+    }
+    const d = w.document;
+    d.title = popTitle(id);
+    if (!d.head.querySelector('style[data-ls], link[data-ls]')) {
+      d.head.append(el('meta', { charset: 'utf-8' }));
+      // the app's own look: its rules copied in (or, if they cannot be read, the same file linked)
+      for (const sh of document.styleSheets) {
+        let css = null;
+        try { css = [...sh.cssRules].map(r => r.cssText).join('\n'); } catch (e) { css = null; }
+        if (css) { const st = d.createElement('style'); st.dataset.ls = '1'; st.textContent = css; d.head.append(st); }
+        else if (sh.href) { const l = d.createElement('link'); l.rel = 'stylesheet'; l.href = sh.href; l.dataset.ls = '1'; d.head.append(l); }
+      }
+    }
+    popSyncLook(w);
+    if (window.I18N && window.I18N.watch) window.I18N.watch(d.documentElement);
+    // the keyboard shortcuts work from that window too (except while typing in a box there)
+    d.addEventListener('keydown', e => {
+      const t = e.target, typing = t && (t.tagName === 'INPUT' && !['range', 'checkbox', 'radio', 'button'].includes(t.type) || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT');
+      if (typing && !rt.capture) { if (e.key === 'Escape') t.blur(); return; }
+      const ev = new KeyboardEvent('keydown', { key: e.key, code: e.code, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey, metaKey: e.metaKey, repeat: e.repeat, bubbles: true, cancelable: true });
+      if (!document.dispatchEvent(ev)) e.preventDefault();
+    });
+    d.addEventListener('pointerdown', () => { workDoc = d; }, true);
+    d.addEventListener('keydown', () => { workDoc = d; }, true);
+    d.addEventListener('mouseup', e => { const bt = e.target.closest && e.target.closest('button'); if (bt) setTimeout(() => bt.blur(), 0); });
+    d.addEventListener('pointerdown', () => document.dispatchEvent(new PointerEvent('pointerdown')), true);
+    w.addEventListener('pointerup', () => window.dispatchEvent(new PointerEvent('pointerup')));
+    w.addEventListener('resize', () => { window.dispatchEvent(new Event('resize')); popRemember(id); });
+    w.addEventListener('pagehide', () => popClosed(id));
+    POP.set(id, w);
+    popSet()[id] = 1; popRemember(id); saveSettings();
+    logEvent('LAYOUT', `“${PANEL_DEFS[id].title}” opened in its own window`);
+    return true;
+  }
+  // where the window is now (kept for next time; moving a window gives no event, so also looked at every 2 s)
+  function popRemember(id) {
+    const w = POP.get(id);
+    if (!w || w.closed) return;
+    const b = { x: w.screenX, y: w.screenY, w: w.innerWidth, h: w.innerHeight }, o = popBounds()[id];
+    if (!b.w || !b.h) return;
+    if (!o || o.x !== b.x || o.y !== b.y || o.w !== b.w || o.h !== b.h) { popBounds()[id] = b; clearTimeout(rt.popSave); rt.popSave = setTimeout(saveSettings, 800); }
+  }
+  setInterval(() => { for (const id of POP.keys()) popRemember(id); }, 2000);
+  // that window was closed: the panel goes back (unless the whole app is closing)
+  function popClosed(id) {
+    if (rt.appClosing || !POP.has(id)) return;
+    const w = POP.get(id);
+    POP.delete(id);
+    try { if (modalEl.ownerDocument === w.document) { popHome(modalEl); } if (toastsEl.ownerDocument === w.document) popHome(toastsEl); } catch (e) { /* */ }
+    delete popSet()[id]; saveSettings();
+    logEvent('LAYOUT', `“${PANEL_DEFS[id] ? PANEL_DEFS[id].title : id}” back in the main window`);
+    renderGrid();
+  }
+  function popIn(id) { const w = POP.get(id); if (w && !w.closed) w.close(); else { POP.delete(id); delete popSet()[id]; saveSettings(); renderGrid(); } }
+  function popOut(id) { if (popOpen(id)) renderGrid(); }
+  window.addEventListener('pagehide', () => { rt.appClosing = true; });
+  // the panel itself, drawn into its window (instead of the grid)
+  function popRender(id) {
+    const w = POP.get(id);
+    if (!w || w.closed) return;
+    const d = w.document;
+    const tools = el('div', { class: 'panel-tools pop-tools' },
+      el('button', { class: 'btn small', title: 'Full screen (F11)', onclick: () => { try { if (d.fullscreenElement) d.exitFullscreen(); else d.documentElement.requestFullscreen(); } catch (e) { /* */ } } }, '⛶'),
+      el('button', { class: 'btn small', title: 'Back into the main window', onclick: () => popIn(id) }, '⇱'));
+    const head = el('div', { class: 'panel-head' }, el('h3', null, PANEL_DEFS[id].title), el('span', { class: 'head-hint' }, PANEL_DEFS[id].hint || ''), id === 'speakers' ? null : headSize(id), id === 'speakers' ? null : headAdd(id), id === 'labels' ? headMove() : null, id === 'labels' ? headGfxView() : null, id === 'speakers' ? null : tools); // (People: ⇱ among its own tools)
+    const body = el('div', { class: 'panel-body' });
+    const panel = el('section', { class: 'panel pop-panel', dataset: { id } }, head, body);
+    rt.bodies[id] = body;
+    d.body.replaceChildren(panel);
+    d.title = popTitle(id);
+    refresh(id);
+  }
+  // the panels left in the main window spread into the room the ones taken out leave (only on screen: the saved
+  // arrangement stays as it was, so a panel put back gets its old place)
+  function popFill(grid) {
+    if (rt.editing || !Object.keys(popSet()).length) return;
+    const L = curLayout().filter(p => !p.hidden && PANEL_DEFS[p.id] && !popSet()[p.id]);
+    if (!L.length) return;
+    let B;
+    if (L.some(p => p.x === undefined)) { // panels flowing in order: where the grid put each of them
+      const M = layMetrics();
+      B = [];
+      for (const p of L) {
+        const e = grid.querySelector(`.panel[data-id="${p.id}"]`);
+        if (!e) continue;
+        const r = e.getBoundingClientRect(), x = M.col(r.left + 4), y = M.row(r.top + 4);
+        B.push({ p, x, y, w: clamp(M.col(r.right - 4) - x + 1, 1, 12), h: Math.max(1, M.row(r.bottom - 4) - y + 1), x0: -1 });
+      }
+    } else B = L.map(p => ({ p, x: p.x, y: p.y, w: p.w, h: p.h }));
+    for (const b of B) if (b.x0 === undefined) b.x0 = b.x; else { b.x0 = -1; }
+    const rows = Math.max(...B.map(b => b.y + b.h));
+    const free = (b, x, y, w, h) => x >= 0 && x + w <= 12 && y + h <= rows && !B.some(o => o !== b && x < o.x + o.w && o.x < x + w && y < o.y + o.h && o.y < y + h);
+    for (let pass = 0; pass < 2; pass++) for (const b of B) {
+      while (free(b, b.x, b.y, b.w + 1, b.h)) b.w++;
+      while (free(b, b.x - 1, b.y, b.w + 1, b.h)) { b.x--; b.w++; }
+      while (free(b, b.x, b.y, b.w, b.h + 1)) b.h++;
+      while (b.y > 0 && free(b, b.x, b.y - 1, b.w, b.h + 1)) { b.y--; b.h++; }
+    }
+    for (const b of B) {
+      if (b.x0 !== -1 && b.x === b.p.x && b.y === b.p.y && b.w === b.p.w && b.h === b.p.h) continue;
+      const e = grid.querySelector(`.panel[data-id="${b.p.id}"]`);
+      if (e) { e.style.gridColumn = `${b.x + 1} / span ${b.w}`; e.style.gridRow = `${b.y + 1} / span ${b.h}`; }
+    }
+  }
+  // the windows that were open last time, back where they were — unless that monitor is not there any more
+  async function popRestore() {
+    const ids = Object.keys(popSet()).filter(id => PANEL_DEFS[id]);
+    if (!ids.length) return;
+    let screens = null;
+    try { screens = window.studio && window.studio.screens ? await window.studio.screens() : null; } catch (e) { screens = null; }
+    const seen = b => !screens || !b || screens.some(s => Math.min(b.x + b.w, s.x + s.width) - Math.max(b.x, s.x) >= 120 && Math.min(b.y + b.h, s.y + s.height) - Math.max(b.y, s.y) >= 60);
+    let back = 0;
+    for (const id of ids) {
+      if (!seen(popBounds()[id])) { delete popSet()[id]; back++; continue; }
+      if (!popOpen(id, true)) back++;
+    }
+    if (back) { saveSettings(); toast(back === 1 ? 'A panel’s window was on a monitor that is not connected now — it is back in the main window' : 'Some panels’ windows were on a monitor that is not connected now — they are back in the main window'); }
+    renderGrid();
+  }
+
   function renderGrid() {
     const grid = $('#grid');
     grid.innerHTML = '';
     rt.bodies = {};
     for (const p of curLayout()) {
-      if (p.hidden || !PANEL_DEFS[p.id]) continue;
+      if (p.hidden || !PANEL_DEFS[p.id] || (popSet()[p.id] && POP.has(p.id))) continue;
       const tools = el('div', { class: 'panel-tools' },
         el('button', { class: 'btn small', title: 'Narrower', onclick: () => resize(p, -1, 0) }, '◂'),
         el('button', { class: 'btn small', title: 'Wider', onclick: () => resize(p, 1, 0) }, '▸'),
         el('button', { class: 'btn small', title: 'Shorter', onclick: () => resize(p, 0, -1) }, '▴'),
         el('button', { class: 'btn small', title: 'Taller', onclick: () => resize(p, 0, 1) }, '▾'),
         el('button', { class: 'btn small danger', title: 'Hide panel', onclick: () => { p.hidden = true; saveSettings(); renderGrid(); } }, '✕'));
-      const head = el('div', { class: 'panel-head' }, el('h3', null, PANEL_DEFS[p.id].title), el('span', { class: 'head-hint' }, PANEL_DEFS[p.id].hint || ''), p.id === 'speakers' ? null : headSize(p.id), p.id === 'speakers' ? null : headAdd(p.id), p.id === 'labels' ? headMove() : null, p.id === 'labels' ? headGfxView() : null, tools); // (People: among its own tools in the header row)
+      const head = el('div', { class: 'panel-head' }, el('h3', null, PANEL_DEFS[p.id].title), el('span', { class: 'head-hint' }, PANEL_DEFS[p.id].hint || ''), p.id === 'speakers' ? null : headSize(p.id), p.id === 'speakers' ? null : headAdd(p.id), p.id === 'labels' ? headMove() : null, p.id === 'labels' ? headGfxView() : null, p.id === 'speakers' ? null : el('button', { class: 'btn small head-pop', title: 'Open in its own window — drag it to another monitor', onclick: () => popOut(p.id) }, '⧉'), tools); // (People: among its own tools in the header row)
       const body = el('div', { class: 'panel-body' });
       const placed = p.x !== undefined && p.y !== undefined;
       const panel = el('section', { class: 'panel', style: placed ? `grid-column: ${p.x + 1} / span ${p.w}; grid-row: ${p.y + 1} / span ${p.h};` : `grid-column: span ${p.w}; grid-row: span ${p.h};`, dataset: { id: p.id } }, head, body);
@@ -2912,6 +3085,8 @@
       grid.append(panel);
       refresh(p.id);
     }
+    for (const id of [...POP.keys()]) popRender(id);
+    popFill(grid);
     const add = $('#addPanel');
     add.innerHTML = '';
     add.append(el('option', { value: '' }, '+ Show hidden panel…'));
@@ -4851,6 +5026,7 @@
     });
     put(body,
       el('div', { class: 'spk-tools' }, headSize('speakers'), headAdd('speakers'),
+        POP.has('speakers') ? el('button', { class: 'btn small', title: 'Back into the main window', onclick: () => popIn('speakers') }, '⇱') : el('button', { class: 'btn small head-pop', title: 'Open in its own window — drag it to another monitor', onclick: () => popOut('speakers') }, '⧉'),
         el('button', { class: 'btn small', onclick: () => { const p = show.speakers[0] || { name: 'John Smith', title: 'Senior Pastor' }; openDesigner(st, { title: p.name, subtitle: p.title }, restyleSpeaker); } }, '🎨 Look'),
         select([[0, 'Stay on'], [5, 'Hide after 5 s'], [8, 'Hide after 8 s'], [10, 'Hide after 10 s'], [15, 'Hide after 15 s']], st.autoHide, v => { st.autoHide = +v; changed(); }),
         el('button', { class: 'btn small danger', id: 'spkHide', onclick: hideSpeaker }, el('span', null, 'Hide'), keyChip('hideAll'))),
@@ -6062,7 +6238,7 @@
   }
 
   /* ================= settings ================= */
-  function openModal(title, body) { $('#modalTitle').textContent = title; const b = $('#modalBody'); b.innerHTML = ''; b.append(body); $('#modal').classList.remove('hidden'); }
+  function openModal(title, body) { const host = popFocusBody(); if (modalEl.parentNode !== host) host.append(modalEl); $('#modalTitle').textContent = title; const b = $('#modalBody'); b.innerHTML = ''; b.append(body); $('#modal').classList.remove('hidden'); }
   let closeModal = () => { $('#modal').classList.add('hidden'); };
   $('#modalClose').addEventListener('click', () => closeModal());
   $('#modal').addEventListener('pointerdown', e => { if (e.target.id === 'modal') closeModal(); });
@@ -6745,6 +6921,7 @@
   if (tkNoteFirst) setTimeout(() => toast('New: the Ticker (running text). Show its panel with “+ Show hidden panel…” at the top (Arrangement).'), 4000);
   renderHeader();
   checkWake();
+  popRestore().catch(e => console.warn('windows', e));
   if (S.pcStats) { const poll = () => S.pcStats().then(p2 => { rt.pc = p2; }).catch(() => {}); poll(); setInterval(poll, 3000); }
   setTimeout(resetFrameStats, 4000); // don't count the start-up hiccups
   ytInit().catch(e => console.warn('youtube', e));

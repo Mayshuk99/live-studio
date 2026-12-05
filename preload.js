@@ -80,6 +80,7 @@ contextBridge.exposeInMainWorld('studio', {
   onWebFrame: cb => ipcRenderer.on('web:frame', (e, f) => cb(f)),
   onWebStatus: cb => ipcRenderer.on('web:status', (e, st) => cb(st)),
   pcStats: () => ipcRenderer.invoke('pc:stats'),
+  screens: () => ipcRenderer.invoke('app:screens'),
   yt: {
     status: () => ipcRenderer.invoke('yt:status'),
     signIn: () => ipcRenderer.invoke('yt:signIn'),

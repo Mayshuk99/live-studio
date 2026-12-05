@@ -350,7 +350,23 @@ function createWindow() {
   win.maximize();
 
   win.webContents.on('will-navigate', e => e.preventDefault());
-  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  win.webContents.setWindowOpenHandler(({ url, frameName }) => {
+    // a panel opened in its own window (renderer/app.js popOpen): an empty page the main window fills itself
+    if (/^lspop-/.test(frameName || '') && (!url || url === 'about:blank')) {
+      return { action: 'allow', overrideBrowserWindowOptions: { backgroundColor: '#0b0e14', autoHideMenuBar: true, minWidth: 320, minHeight: 200, icon: path.join(__dirname, 'build', 'icon.png'), show: true } };
+    }
+    if (/^https:/.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  win.webContents.on('did-create-window', child => {
+    child.setMenu(null);
+    child.webContents.on('before-input-event', (e, input) => {
+      if (input.type === 'keyDown' && input.key === 'F11') { e.preventDefault(); child.setFullScreen(!child.isFullScreen()); }
+      if (input.type === 'keyDown' && input.key === 'F12') child.webContents.toggleDevTools();
+    });
+    child.webContents.on('will-navigate', e => e.preventDefault());
+    child.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  });
   win.webContents.on('before-input-event', (e, input) => {
     if (input.type === 'keyDown' && input.key === 'F12') win.webContents.toggleDevTools();
     if (input.type === 'keyDown' && input.key === 'F11') win.setFullScreen(!win.isFullScreen());
@@ -401,6 +417,8 @@ app.on('window-all-closed', () => app.quit());
 
 /* ---------- IPC ---------- */
 ipcMain.handle('app:version', () => app.getVersion());
+// the monitors' working areas (a panel window is not reopened on a monitor that is gone)
+ipcMain.handle('app:screens', () => require('electron').screen.getAllDisplays().map(d => d.workArea));
 
 /* ---------- service log: one plain text file per session (Documents\Live Studio\Logs) to send for troubleshooting ---------- */
 const logDir = () => path.join(app.getPath('documents'), 'Live Studio', 'Logs');

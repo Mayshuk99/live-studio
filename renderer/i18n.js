@@ -116,8 +116,18 @@
           else for (const a of m.addedNodes) walk(a);
         }
       });
-      mo.observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS });
+      for (const r of roots) if (r.isConnected) mo.observe(r, OBS);
     } else if (!on && mo) { mo.disconnect(); mo = null; }
+  }
+  // other windows of the app (panels opened in their own window): translated the same way
+  const OBS = { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS };
+  const roots = new Set([document.documentElement]);
+  function watch(root) {
+    if (!root || roots.has(root)) return;
+    for (const r of [...roots]) if (!r.isConnected) roots.delete(r);
+    roots.add(root);
+    if (mo) mo.observe(root, OBS);
+    if (dict) walk(root);
   }
 
   function setLang(l) {
@@ -128,11 +138,12 @@
     if (dict) compile(dict);
     document.documentElement.lang = l;
     if (document.body) walk(document.body); // what is already on screen (back to English too)
+    for (const r of roots) if (r !== document.documentElement && r.isConnected) walk(r);
     observe(!!dict);
   }
 
   window.I18N = {
-    tr, setLang,
+    tr, setLang, watch,
     get lang() { return lang; },
     languages: [['en', 'English'], ['ru', 'Русский']],
     misses

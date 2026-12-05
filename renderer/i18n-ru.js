@@ -1471,7 +1471,13 @@ window.I18N_RU = {
     "Drag to move · pull the corner to make it bigger or smaller · Alt: no snapping · Shift: keep its shape": "Перетащите, чтобы передвинуть · тяните за угол — больше или меньше · Alt — без примагничивания · Shift — сохранить пропорции",
     "Move pictures and web pages with the mouse on the Live monitor": "Двигать картинки и веб-страницы мышкой на мониторе эфира",
     "Put a picture or web page on air (or in Preview) to move it with the mouse": "Выведите картинку или веб-страницу в эфир (или в предпросмотр), чтобы двигать её мышкой",
-    "Drag it on the Live monitor; pull its corner to change the size": "Перетащите её на мониторе эфира; потяните за уголок, чтобы изменить размер"
+    "Drag it on the Live monitor; pull its corner to change the size": "Перетащите её на мониторе эфира; потяните за уголок, чтобы изменить размер",
+    "Open in its own window — drag it to another monitor": "Открыть отдельным окном — его можно перетащить на другой монитор",
+    "Back into the main window": "Вернуть в основное окно",
+    "Full screen (F11)": "Во весь экран (F11)",
+    "Could not open a window for this panel": "Не удалось открыть окно для этой панели",
+    "A panel’s window was on a monitor that is not connected now — it is back in the main window": "Окно панели было на мониторе, который сейчас не подключён, — панель вернулась в основное окно",
+    "Some panels’ windows were on a monitor that is not connected now — they are back in the main window": "Окна некоторых панелей были на мониторе, который сейчас не подключён, — панели вернулись в основное окно"
   },
   tpl: [
     ["“{0}” not found — using the Windows default for now", "«{0}» не найдено — пока используется устройство Windows по умолчанию"],
