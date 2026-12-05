@@ -1,6 +1,6 @@
 /* Live Studio — desktop app (Electron main process) */
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, session, shell, safeStorage, powerSaveBlocker, Menu, utilityProcess } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, session, shell, safeStorage, powerSaveBlocker, Menu, utilityProcess, globalShortcut } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { spawn } = require('child_process');
@@ -604,6 +604,70 @@ function procSample() {
 }
 app.whenReady().then(() => { setTimeout(procSample, 3000); setInterval(procSample, 2000); });
 app.whenReady().then(() => startRelay()); // (ready before the window opens its sound line)
+
+/* ---------- Stream Deck (Dec 2026) ----------
+   The Live Studio plug-in for Stream Deck asks here, on this computer only, what each action is and whether it is on
+   air (to light its key), and runs an action when a key is pressed. Only requests that carry the plug-in's header are
+   answered — a web page cannot add it without the browser asking first, and that is never allowed — so no web site can
+   press buttons here. The window keeps the state up to date (renderer/app.js deckPublish). */
+const DECK_PORT = 51327;
+const deck = { state: '{"actions":[],"on":{}}', seen: 0, server: null, on: false };
+ipcMain.on('deck:state', (e, json) => { if (typeof json === 'string' && json.length < 2e6) deck.state = json; });
+ipcMain.handle('deck:info', () => ({ on: deck.on, port: DECK_PORT, seen: deck.seen ? Date.now() - deck.seen : null, listening: !!(deck.server && deck.server.listening), err: deck.err || '' }));
+function deckServe(on) {
+  deck.on = !!on;
+  if (!on) { if (deck.server) { try { deck.server.close(); } catch (e) { /* */ } deck.server = null; } return; }
+  if (deck.server) return;
+  const srv = http.createServer((req, res) => {
+    if (req.headers['x-live-studio-deck'] !== '1' || req.headers.origin) { res.writeHead(403); res.end(); return; }
+    deck.seen = Date.now();
+    if (req.method === 'GET' && req.url === '/state') { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(deck.state); return; }
+    if (req.method === 'POST' && req.url === '/run') {
+      let body = '';
+      req.on('data', c => { body += c; if (body.length > 4096) req.destroy(); });
+      req.on('end', () => {
+        let id = '';
+        try { id = String(JSON.parse(body).id || ''); } catch (e) { id = ''; }
+        if (!id || !win || win.isDestroyed()) { res.writeHead(400); res.end(); return; }
+        win.webContents.send('deck:run', id);
+        res.writeHead(200); res.end('ok');
+      });
+      return;
+    }
+    res.writeHead(404); res.end();
+  });
+  srv.on('error', err => { deck.err = err.code === 'EADDRINUSE' ? `port ${DECK_PORT} is taken by another program` : err.message; deck.server = null; });
+  deck.err = '';
+  srv.listen(DECK_PORT, '127.0.0.1');
+  deck.server = srv;
+}
+ipcMain.on('deck:enable', (e, on) => deckServe(on));
+// the plug-in file: copied to Downloads and opened — the Stream Deck app then installs it
+ipcMain.handle('deck:plugin', async () => {
+  const name = 'Live Studio.streamDeckPlugin';
+  const src = [path.join(process.resourcesPath || '', 'streamdeck', name), path.join(__dirname, 'resources', 'streamdeck', name)].find(p => fs.existsSync(p));
+  if (!src) return { error: 'The plug-in file is missing from this installation.' };
+  const dst = path.join(app.getPath('downloads'), name);
+  try { fs.copyFileSync(src, dst); } catch (e) { return { error: e.message }; }
+  const err = await shell.openPath(dst);
+  return err ? { path: dst, error: err } : { path: dst };
+});
+
+/* ---------- global shortcuts (Dec 2026): chosen actions' keys work even when Live Studio is not in front ---------- */
+const gkeys = new Map(); // accelerator → action id
+ipcMain.handle('keys:global', (e, list) => {
+  for (const acc of gkeys.keys()) { try { globalShortcut.unregister(acc); } catch (err) { /* */ } }
+  gkeys.clear();
+  const failed = [];
+  for (const k of Array.isArray(list) ? list : []) {
+    if (!k || typeof k.acc !== 'string' || typeof k.id !== 'string' || gkeys.has(k.acc)) continue;
+    let ok = false;
+    try { ok = globalShortcut.register(k.acc, () => { if (win && !win.isDestroyed()) win.webContents.send('key:global', k.id); }); } catch (err) { ok = false; }
+    if (ok) gkeys.set(k.acc, k.id); else failed.push(k.id);
+  }
+  return { failed };
+});
+app.on('will-quit', () => { try { globalShortcut.unregisterAll(); } catch (e) { /* */ } });
 // which way of decoding on the graphics card works here (the encoders use it from then on)
 let decodeInfo = { mode: 'checking' };
 app.whenReady().then(() => setTimeout(() => {

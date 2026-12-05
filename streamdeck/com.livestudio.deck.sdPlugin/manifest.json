@@ -1,0 +1,31 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "UUID": "com.livestudio.deck",
+  "Name": "Live Studio",
+  "Version": "1.0.0.0",
+  "Author": "Live Studio",
+  "Description": "Buttons for Live Studio: shots, TAKE, captions, titles, ticker, going live and recording — each key lights up red when it is on air and green when it is in Preview.",
+  "Category": "Live Studio",
+  "CategoryIcon": "imgs/category",
+  "Icon": "imgs/plugin",
+  "CodePath": "plugin.js",
+  "Nodejs": { "Version": "20", "Debug": "disabled" },
+  "SDKVersion": 2,
+  "Software": { "MinimumVersion": "6.4" },
+  "OS": [
+    { "Platform": "windows", "MinimumVersion": "10" },
+    { "Platform": "mac", "MinimumVersion": "12" }
+  ],
+  "Actions": [
+    {
+      "UUID": "com.livestudio.deck.action",
+      "Name": "Live Studio button",
+      "Tooltip": "Any Live Studio action. Red = on air, green = in Preview.",
+      "Icon": "imgs/action",
+      "PropertyInspectorPath": "pi.html",
+      "UserTitleEnabled": false,
+      "Controllers": ["Keypad"],
+      "States": [{ "Image": "imgs/key" }]
+    }
+  ]
+}

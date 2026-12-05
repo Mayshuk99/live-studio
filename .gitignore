@@ -10,3 +10,4 @@ resources/ndi/
 ndihost/build/
 resources/poppler/
 engine/lsengine
+resources/streamdeck/

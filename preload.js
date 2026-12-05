@@ -81,6 +81,14 @@ contextBridge.exposeInMainWorld('studio', {
   onWebStatus: cb => ipcRenderer.on('web:status', (e, st) => cb(st)),
   pcStats: () => ipcRenderer.invoke('pc:stats'),
   screens: () => ipcRenderer.invoke('app:screens'),
+  // Stream Deck plug-in (state for its keys, its presses) and global shortcuts
+  deckState: json => ipcRenderer.send('deck:state', json),
+  deckEnable: on => ipcRenderer.send('deck:enable', !!on),
+  deckInfo: () => ipcRenderer.invoke('deck:info'),
+  deckPlugin: () => ipcRenderer.invoke('deck:plugin'),
+  onDeckRun: cb => ipcRenderer.on('deck:run', (e, id) => cb(id)),
+  globalKeys: list => ipcRenderer.invoke('keys:global', list),
+  onGlobalKey: cb => ipcRenderer.on('key:global', (e, id) => cb(id)),
   yt: {
     status: () => ipcRenderer.invoke('yt:status'),
     signIn: () => ipcRenderer.invoke('yt:signIn'),

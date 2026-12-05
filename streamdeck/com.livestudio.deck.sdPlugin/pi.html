@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; padding: 10px 12px; background: #2d2d2d; color: #d8d8d8; font: 12px "Segoe UI", Arial, sans-serif; }
+  label { display: block; margin: 10px 0 4px; color: #9a9a9a; }
+  select, input { width: 100%; box-sizing: border-box; background: #3d3d3d; color: #e6e6e6; border: 1px solid #555; border-radius: 3px; padding: 5px 6px; font: inherit; }
+  .note { margin-top: 12px; color: #9a9a9a; line-height: 1.45; }
+  .bad { color: #f87171; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+</style>
+</head>
+<body>
+  <div id="status"></div>
+  <label id="lAct">Action</label>
+  <select id="act"></select>
+  <label id="lTitle">Text on the key (empty = the action's name)</label>
+  <input id="title" type="text" maxlength="40">
+  <div class="note" id="note"></div>
+<script>
+  let ws = null, uuid = '', actionUUID = '', settings = {}, list = [], ru = true;
+  const $ = id => document.getElementById(id);
+  const tr = (r, e) => ru ? r : e;
+  function texts() {
+    $('lAct').textContent = tr('Действие', 'Action');
+    $('lTitle').textContent = tr('Текст на кнопке (пусто — название действия)', 'Text on the key (empty = the action’s name)');
+    $('note').innerHTML = tr('<span class="dot" style="background:#dc2626"></span>красная — в эфире<br><span class="dot" style="background:#16a34a"></span>зелёная — в предпросмотре<br><span class="dot" style="background:#555"></span>серая — выключено',
+      '<span class="dot" style="background:#dc2626"></span>red — on air<br><span class="dot" style="background:#16a34a"></span>green — in Preview<br><span class="dot" style="background:#555"></span>grey — off');
+  }
+  function save() { ws && ws.send(JSON.stringify({ event: 'setSettings', context: uuid, payload: settings })); }
+  function fill(connected) {
+    $('status').innerHTML = connected ? '' : '<div class="bad">' + tr('Live Studio не запущен — откройте программу, и список действий появится здесь.', 'Live Studio is not running — open it and the actions appear here.') + '</div>';
+    const sel = $('act'); sel.innerHTML = '';
+    const none = document.createElement('option'); none.value = ''; none.textContent = tr('— выберите —', '— pick one —'); sel.append(none);
+    let og = null, g = null, found = false;
+    for (const a of list) {
+      if (a.group !== g) { g = a.group; og = document.createElement('optgroup'); og.label = g; sel.append(og); }
+      const o = document.createElement('option'); o.value = a.id; o.textContent = a.label; og.append(o);
+      if (a.id === settings.id) found = true;
+    }
+    if (settings.id && !found) { const o = document.createElement('option'); o.value = settings.id; o.textContent = (settings.label || settings.id) + tr(' (нет в программе)', ' (not in the show)'); sel.append(o); }
+    sel.value = settings.id || '';
+  }
+  $('act').addEventListener('change', e => {
+    const a = list.find(x => x.id === e.target.value);
+    settings.id = e.target.value; settings.label = a ? a.label : ''; save();
+  });
+  $('title').addEventListener('input', e => { settings.title = e.target.value; save(); });
+  // the Stream Deck app calls this
+  function connectElgatoStreamDeckSocket(port, inUUID, registerEvent, info, actionInfo) {
+    uuid = inUUID;
+    try { const ai = JSON.parse(actionInfo); actionUUID = ai.action; settings = (ai.payload && ai.payload.settings) || {}; } catch (e) { settings = {}; }
+    try { const inf = JSON.parse(info); ru = /^ru/.test((inf.application && inf.application.language) || 'ru'); } catch (e) { /* */ }
+    texts(); $('title').value = settings.title || ''; fill(true);
+    ws = new WebSocket('ws://127.0.0.1:' + port);
+    ws.onopen = () => {
+      ws.send(JSON.stringify({ event: registerEvent, uuid }));
+      const ask = () => ws.send(JSON.stringify({ event: 'sendToPlugin', action: actionUUID, context: uuid, payload: { get: 'actions' } }));
+      ask(); setInterval(() => { if (!list.length) ask(); }, 2000); // (Live Studio opened later: the list comes then)
+    };
+    ws.onmessage = ev => {
+      const m = JSON.parse(ev.data);
+      if (m.event === 'sendToPropertyInspector') {
+        list = m.payload.actions || [];
+        if (m.payload.lang) ru = m.payload.lang === 'ru';
+        texts(); fill(m.payload.connected);
+      }
+    };
+  }
+</script>
+</body>
+</html>

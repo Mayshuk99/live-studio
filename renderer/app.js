@@ -6733,6 +6733,114 @@
     saveSettings();
   }
 
+  /* ================= Stream Deck plug-in and global shortcuts (Dec 2026) =================
+     The Live Studio plug-in for Stream Deck: each key runs one action and lights up — red on air, green in Preview.
+     The window publishes every action and its state a few times a second (to this computer only: main.js deckServe),
+     and runs what a key asks for. Global shortcuts: an action's key can be made to work even when Live Studio is not in
+     front — only keys with Ctrl / Alt / Win, or F13–F24 (what Stream Deck can send and no keyboard has), and not the
+     ones Windows and every program use (Ctrl+C, Alt+Tab …). */
+  const GK_BLOCK = new Set(['Ctrl+KeyC', 'Ctrl+KeyV', 'Ctrl+KeyX', 'Ctrl+KeyZ', 'Ctrl+KeyY', 'Ctrl+KeyA', 'Ctrl+KeyS', 'Ctrl+KeyF', 'Ctrl+KeyP', 'Ctrl+KeyN', 'Ctrl+KeyO', 'Ctrl+KeyW', 'Ctrl+KeyT', 'Ctrl+KeyR', 'Ctrl+Tab', 'Alt+Tab', 'Alt+F4', 'Ctrl+Alt+Delete', 'Ctrl+Shift+Escape', 'Alt+Space']);
+  const gkFkey = c => /^F(1[3-9]|2[0-4])$/.test(c.split('+').pop());
+  function gkWhy(combo) { // '' = may be global; otherwise why not
+    if (!combo) return 'Give it a key first';
+    if (GK_BLOCK.has(combo) || /^Win\+/.test(combo)) return 'Windows and other programs use this key — pick another one (e.g. Ctrl+Alt+1)';
+    if (!/(^|\+)(Ctrl|Alt|Win)\+/.test(combo) && !gkFkey(combo)) return 'Only keys with Ctrl or Alt (or F13–F24) can work outside Live Studio — a plain key would stop working in other programs';
+    return '';
+  }
+  const ACC = { ArrowLeft: 'Left', ArrowRight: 'Right', ArrowUp: 'Up', ArrowDown: 'Down', Space: 'Space', Enter: 'Enter', NumpadEnter: 'Enter', Backspace: 'Backspace', Delete: 'Delete', Insert: 'Insert', Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backquote: '`', NumpadAdd: 'numadd', NumpadSubtract: 'numsub', NumpadMultiply: 'nummult', NumpadDivide: 'numdiv', NumpadDecimal: 'numdec' };
+  function comboAcc(combo) { // 'Ctrl+Alt+KeyG' → 'Control+Alt+G' (Electron's way of writing it)
+    const p = combo.split('+'), k = p.pop();
+    const key = ACC[k] || (/^Key[A-Z]$/.test(k) ? k.slice(3) : /^Digit\d$/.test(k) ? k.slice(5) : /^Numpad\d$/.test(k) ? 'num' + k.slice(6) : /^F\d{1,2}$/.test(k) ? k : null);
+    if (!key) return null;
+    return [...p.map(m => m === 'Ctrl' ? 'Control' : m === 'Win' ? 'Super' : m), key].join('+');
+  }
+  const gkOn = () => settings.globalKeys && typeof settings.globalKeys === 'object' ? settings.globalKeys : (settings.globalKeys = {});
+  const deckOn = () => settings.deck !== false;
+  // what a key says: the shot's / person's / title's own name, or a short name for the action
+  const DECK_SHORT = { take: 'TAKE', cut: 'CUT', ftb: 'Fade to black', nextShot: 'Next shot', prevShot: 'Previous shot', startService: 'START SERVICE', endService: 'END SERVICE', hold: 'Holding screen', hideAll: 'Hide all', ticker: 'Ticker', deckNext: 'Next slide', deckPrev: 'Previous slide', goLive: 'Go live', endLive: 'End stream', rec: 'Recording' };
+  function deckPublish() {
+    if (!S || !S.deckState) return;
+    let list;
+    try { list = actions(); } catch (e) { return; }
+    // global shortcuts: (re)registered whenever the list of them changes
+    const km = keymap(), gk = gkOn(), want = [];
+    for (const a of km.list) { const c = km.byId.get(a.id); if (gk[a.id] && c && !gkWhy(c)) { const acc = comboAcc(c); if (acc) want.push({ acc, id: a.id }); } }
+    const wj = JSON.stringify(want);
+    if (wj !== rt.gkJson && S.globalKeys) {
+      rt.gkJson = wj;
+      S.globalKeys(want).then(r => { rt.gkFailed = new Set((r && r.failed) || []); if (r && r.failed && r.failed.length) logEvent('KEYS', `${r.failed.length} global shortcut(s) taken by another program`); if (rt.redrawShortcuts && document.querySelector('.key-row')) rt.redrawShortcuts(); }).catch(() => {});
+      if (want.length) logEvent('KEYS', `global shortcuts: ${want.map(w => w.acc).join(', ')}`);
+    }
+    if (rt.deckWas !== deckOn()) { rt.deckWas = deckOn(); S.deckEnable(rt.deckWas); }
+    if (!rt.deckWas) return;
+    const on = {}, gfx = new Map(gfxItems().map(it => [it.id, it])), Tk = ensureTicker();
+    const pg = engine.programId, pv = rt.previewId, cued = !!(rt.armedSpk || rt.armedGfx || rt.armedTk);
+    const out = list.map(a => {
+      const i = a.id.indexOf(':'), k = i < 0 ? a.id : a.id.slice(0, i), id = i < 0 ? '' : a.id.slice(i + 1);
+      let st = '', short = '';
+      switch (k) {
+        case 'shot': { st = id === pg ? 'on' : id === pv ? 'cue' : ''; short = (getShot(id) || {}).name; break; }
+        case 'air': { st = id === pg ? 'on' : ''; short = '▶ ' + ((getShot(id) || {}).name || ''); break; }
+        case 'spk': { const p = show.speakers.find(x => x.id === id); st = speakerOnAir(id) ? 'on' : rt.armedSpk === id ? 'cue' : ''; short = p ? p.name : ''; break; }
+        case 'lbl': case 'pic': case 'web': { const it = gfx.get(id); st = it && it.on() ? 'on' : rt.armedGfx === id ? 'cue' : ''; short = it ? it.name : ''; break; }
+        case 'tkmsg': { const m = Tk.messages.find(x => x.id === id); const same = m && Tk.text === m.text; st = rt.tkOn && same ? 'on' : rt.armedTk && same ? 'cue' : ''; short = m ? m.name : ''; break; }
+        case 'ticker': st = rt.tkOn ? 'on' : rt.armedTk ? 'cue' : ''; break;
+        case 'ftb': st = engine.isBlack ? 'on' : ''; break;
+        case 'goLive': case 'endLive': st = rt.live ? 'on' : ''; break;
+        case 'rec': st = rt.rec ? 'on' : ''; break;
+        case 'take': case 'cut': st = cued ? 'cue' : ''; break;
+        default: break;
+      }
+      if (st) on[a.id] = st;
+      return { id: a.id, group: T(a.group), label: T(a.label), short: short || T(DECK_SHORT[a.id] || a.label) };
+    });
+    const json = JSON.stringify({ app: 'Live Studio', lang: settings.lang || 'en', live: !!rt.live, rec: !!rt.rec, actions: out, on });
+    if (json !== rt.deckJson) { rt.deckJson = json; S.deckState(json); }
+  }
+  function deckRun(id, via) {
+    const a = actions().find(x => x.id === id);
+    if (!a) { logEvent('KEYS', `${via}: “${id}” is not in this show`); return; }
+    logEvent('KEYS', `${via}: ${a.label}`);
+    try { a.run(); } catch (e) { console.warn(via, e); }
+    setTimeout(deckPublish, 30);
+  }
+  if (S && S.onDeckRun) S.onDeckRun(id => deckRun(id, 'Stream Deck'));
+  if (S && S.onGlobalKey) S.onGlobalKey(id => deckRun(id, 'global key'));
+  setInterval(deckPublish, 250);
+  // the Stream Deck part of the shortcuts window
+  function deckBlock(draw) {
+    const box = el('div', { class: 'midi-status row wrap deck-status' }, el('b', null, '🎛 Stream Deck'), el('span', { class: 'muted deck-st' }, '…'), el('span', { class: 'grow' }),
+      el('label', { class: 'row', style: 'gap:6px' }, el('input', { type: 'checkbox', checked: deckOn(), onchange: e => { settings.deck = e.target.checked; saveSettings(); deckPublish(); logEvent('KEYS', `Stream Deck plug-in ${settings.deck ? 'allowed' : 'off'}`); setTimeout(draw, 300); } }), 'Allow the Stream Deck plug-in'),
+      el('button', { class: 'btn small primary', disabled: !S || !S.deckPlugin, title: 'Saves the plug-in to Downloads and opens it — the Stream Deck app installs it', onclick: async () => {
+        const r = await S.deckPlugin();
+        if (r && r.error && !r.path) toast(r.error, 'error');
+        else { toast('The Stream Deck app is installing the plug-in — then drag “Live Studio button” onto a key and pick the action.'); logEvent('KEYS', `Stream Deck plug-in opened: ${r.path}`); }
+      } }, 'Install the plug-in'));
+    const st = box.querySelector('.deck-st');
+    const upd = async () => {
+      if (!document.body.contains(st)) return;
+      const i = S && S.deckInfo ? await S.deckInfo().catch(() => null) : null;
+      if (!i) st.textContent = 'Only in the installed app';
+      else if (!i.on) st.textContent = 'Off';
+      else if (i.err) { st.textContent = `Cannot start: ${i.err}`; st.className = 'status-bad deck-st'; }
+      else if (i.seen !== null && i.seen < 3000) { st.textContent = '● Plug-in connected — keys light up red on air, green in Preview'; st.className = 'status-ok deck-st'; }
+      else { st.textContent = 'Plug-in not connected — install it, then put “Live Studio button” on a key'; st.className = 'muted deck-st'; }
+      setTimeout(upd, 1500);
+    };
+    setTimeout(upd, 0); // (once it is in the window)
+    return box;
+  }
+  // the 🌐 button of one action: its key works outside Live Studio too
+  function gkCell(a, combo, draw) {
+    const on = !!gkOn()[a.id], why = gkWhy(combo), bad = on && rt.gkFailed && rt.gkFailed.has(a.id);
+    return el('button', {
+      class: 'btn small gk' + (on && !why ? ' sel' : '') + (bad ? ' bad' : ''),
+      title: bad ? 'Another program already uses this key — pick another one' : why && !on ? why : on ? (why || 'Works even when Live Studio is not in front — click to switch off') : 'Make this key work even when Live Studio is not in front (Stream Deck, another program in front)',
+      disabled: !on && !!why,
+      onclick: () => { if (on) delete gkOn()[a.id]; else gkOn()[a.id] = true; saveSettings(); deckPublish(); draw(); }
+    }, bad ? '⚠' : '🌐');
+  }
+
   function openShortcuts() {
     const body = el('div');
     const draw = () => {
@@ -6740,7 +6848,8 @@
       const km = keymap(), ov = settings.hotkeys;
       put(body,
         el('div', { class: 'muted', style: 'margin-bottom:12px' }, 'Click “Change”, then press the key you want (you can hold Ctrl, Alt or Shift too). Works with USB keypads and Stream Deck buttons set to send a key.'),
-        midiStatus(),
+        midiStatus(), deckBlock(draw),
+        el('div', { class: 'muted', style: 'margin:2px 0 8px' }, '🌐 = the key works even when Live Studio is not in front (for Stream Deck “Hotkey” buttons or a keypad). Only keys with Ctrl / Alt or F13–F24.'),
         el('div', { class: 'row', style: 'margin-bottom:6px' }, el('span', { class: 'grow' }), el('button', { class: 'btn small danger', onclick: () => { settings.hotkeys = {}; saveSettings(); draw(); refreshAll(); } }, 'Reset all to defaults')));
       let group = '';
       for (const a of km.list) {
@@ -6754,6 +6863,7 @@
           el('button', { class: 'btn small', onclick: () => { rt.capture = a.id; draw(); } }, 'Change'),
           el('button', { class: 'btn small', title: 'No key', disabled: !combo, onclick: () => { settings.hotkeys[a.id] = ''; saveSettings(); draw(); refreshAll(); } }, '✕'),
           el('button', { class: 'btn small', title: 'Back to default', disabled: !custom, onclick: () => { delete settings.hotkeys[a.id]; saveSettings(); draw(); refreshAll(); } }, '↺'),
+          gkCell(a, combo, draw),
           midiCell('action', a.id)));
       }
       // faders and knobs → volumes

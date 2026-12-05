@@ -904,3 +904,8 @@ body.pop-body .modal { position: fixed; }
 .hd-list .hd-item { flex: 0 0 auto; }
 .hd-list { max-height: 300px; }
 .tk-state.pv { background: #16a34a; color: #fff; }
+/* Stream Deck / global shortcuts (Dec 2026) */
+.key-row .gk { opacity: .45; }
+.key-row .gk.sel { opacity: 1; background: var(--accent); color: #fff; }
+.key-row .gk.bad { opacity: 1; background: #b45309; color: #fff; }
+.deck-status { margin-top: 6px; }

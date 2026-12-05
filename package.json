@@ -1,7 +1,7 @@
 {
   "name": "live-studio",
   "productName": "Live Studio",
-  "version": "1.60.1",
+  "version": "1.61.0",
   "description": "Live video production and streaming for Blackmagic capture cards and YouTube",
   "main": "main.js",
   "author": "Konstantin",
@@ -68,6 +68,13 @@
       {
         "from": "resources/ndi",
         "to": "ndi",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "resources/streamdeck",
+        "to": "streamdeck",
         "filter": [
           "**/*"
         ]

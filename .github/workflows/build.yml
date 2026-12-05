@@ -165,6 +165,11 @@ jobs:
           node scripts/ndi-selftest.js resources/ndi/ls-ndi.exe resources/engine/ls-engine.exe resources/ffmpeg/ffmpeg.exe
           if ($LASTEXITCODE -ne 0) { throw 'NDI end-to-end test failed (report only)' }
 
+      - name: "Stream Deck plug-in: pack it and test it (stand-in Stream Deck and Live Studio)"
+        run: |
+          node scripts/pack-streamdeck.js
+          node scripts/streamdeck-selftest.js
+
       - name: Prepare the release
         shell: pwsh
         env:

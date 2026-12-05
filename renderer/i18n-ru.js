@@ -706,7 +706,7 @@ window.I18N_RU = {
     "Click ⚙ on an input to pick which sound card and which channels it uses (capture card, SSL, etc.).": "Нажмите ⚙ у входа, чтобы выбрать звуковую карту и каналы (карта захвата, SSL и т. п.).",
     "Program playback (e.g. SSL 2 → TC Electronic meter)": "Воспроизведение программы (например, SSL 2 → измеритель TC Electronic)",
     "Play the program on": "Воспроизводить программу на",
-    "Off": "Выкл.",
+    "Off": "Выключено",
     "Playback level": "Уровень воспроизведения",
     "Like Wirecast’s “Audio Playback”: the finished program sound (after the limiter) plays here all the time, whatever you do with 🎧 or Listen. Keep it at 0 dB so the meter reads the same as YouTube. The stream and the recording are not affected.": "Как «Audio Playback» в Wirecast: готовый звук программы (после лимитера) всё время играет здесь, что бы вы ни делали с 🎧 или «Слушать». Держите 0 дБ, чтобы измеритель показывал то же, что YouTube. Трансляция и запись не меняются.",
     "Headphones / monitor output": "Наушники / выход мониторинга",
@@ -1505,7 +1505,27 @@ window.I18N_RU = {
     "Forest green": "Лесной зелёный",
     "Wine red": "Бордовый",
     "Warm brown": "Тёплый коричневый",
-    "Lighter grey": "Светлее серый"
+    "Lighter grey": "Светлее серый",
+    "TAKE": "ПЕРЕХОД",
+    "Next shot": "Следующий кадр",
+    "Previous shot": "Предыдущий кадр",
+    "Hide all": "Скрыть всё",
+    "Next slide": "Следующий слайд",
+    "End stream": "Завершить эфир",
+    "Give it a key first": "Сначала назначьте клавишу",
+    "Windows and other programs use this key — pick another one (e.g. Ctrl+Alt+1)": "Эту клавишу используют Windows и другие программы — выберите другую (например, Ctrl+Alt+1)",
+    "Only keys with Ctrl or Alt (or F13–F24) can work outside Live Studio — a plain key would stop working in other programs": "Вне Live Studio могут работать только клавиши с Ctrl или Alt (или F13–F24) — обычная клавиша перестала бы работать в других программах",
+    "Allow the Stream Deck plug-in": "Разрешить плагин Stream Deck",
+    "Saves the plug-in to Downloads and opens it — the Stream Deck app installs it": "Сохраняет плагин в «Загрузки» и открывает его — программа Stream Deck его установит",
+    "The Stream Deck app is installing the plug-in — then drag “Live Studio button” onto a key and pick the action.": "Программа Stream Deck устанавливает плагин — затем перетащите «Live Studio button» на кнопку и выберите действие.",
+    "Install the plug-in": "Установить плагин",
+    "Only in the installed app": "Только в установленной программе",
+    "● Plug-in connected — keys light up red on air, green in Preview": "● Плагин подключён — кнопки горят красным в эфире, зелёным в предпросмотре",
+    "Plug-in not connected — install it, then put “Live Studio button” on a key": "Плагин не подключён — установите его и поставьте «Live Studio button» на кнопку",
+    "Another program already uses this key — pick another one": "Эту клавишу уже заняла другая программа — выберите другую",
+    "Works even when Live Studio is not in front — click to switch off": "Работает, даже когда Live Studio не на переднем плане — щёлкните, чтобы выключить",
+    "Make this key work even when Live Studio is not in front (Stream Deck, another program in front)": "Чтобы клавиша работала, даже когда Live Studio не на переднем плане (Stream Deck, другая программа впереди)",
+    "🌐 = the key works even when Live Studio is not in front (for Stream Deck “Hotkey” buttons or a keypad). Only keys with Ctrl / Alt or F13–F24.": "🌐 — клавиша работает, даже когда Live Studio не на переднем плане (для кнопок Stream Deck «Hotkey» или клавиатурного пульта). Только клавиши с Ctrl / Alt или F13–F24."
   },
   tpl: [
     ["“{0}” not found — using the Windows default for now", "«{0}» не найдено — пока используется устройство Windows по умолчанию"],
@@ -1730,6 +1750,7 @@ window.I18N_RU = {
     ["Fader (pitch bend) · {0}", "Фейдер (pitch bend) · {0}"],
     ["Ticker: “{0}” on air", "Бегущая строка: «{0}» в эфир"],
     ["Line {0}", "Линия {0}"],
-    ["Program colour: {0}", "Цвет программы: {0}"]
+    ["Program colour: {0}", "Цвет программы: {0}"],
+    ["Cannot start: {0}", "Не удалось запустить: {0}"]
   ]
 };
