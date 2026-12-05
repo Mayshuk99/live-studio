@@ -475,7 +475,10 @@
     }
     tickerOn() { return !!(this.ticker && this.ticker.target > 0); }
     // a graphic cued in Preview: Preview shows the live shot with it (webId = a picture / web page), or without it (program only)
-    setPreviewCue(cue) { this.previewCue = cue || null; }
+    setPreviewCue(cue) {
+      this.previewCue = cue || null;
+      if (cue && cue.ticker && this.tickerPv) { if (this.tickerPv.tex) this.gl.deleteTexture(this.tickerPv.tex); this.tickerPv = null; } // (a ticker cued again starts from the right edge)
+    }
 
     /* ---------- web page overlays (e.g. live translation captions) ---------- */
     setWeb(cfg, visible) {
@@ -648,6 +651,17 @@
       const fade = T.data.fadeMs ?? 400;
       T.alpha = fade > 0 ? clamp(T.alpha + (T.target > T.alpha ? 1 : -1) * dt / fade, Math.min(T.alpha, T.target), Math.max(T.alpha, T.target)) : T.target;
       // (with the native engine this is only the Live monitor's picture: the engine moves its own, and says when it is done)
+      this._tickerPaint(T, dt, ease(clamp(T.alpha, 0, 1)), false);
+    }
+    // the ticker cued in Preview: the same bar, running round and round over the live shot, apart from the one on air
+    _drawTickerCue(dt) {
+      const T = this.ticker;
+      if (!T || !T.data) return;
+      const P = this.tickerPv || (this.tickerPv = { pos: 0, done: false });
+      if (P.key !== T.key) { P.key = T.key; P.data = T.data; P.strip = null; }
+      this._tickerPaint(P, dt, 1, true);
+    }
+    _tickerPaint(T, dt, opacity, pv) {
       const W = this.W, H = this.H, d = T.data;
       const g = tickerGeom(W, H, d), gk = [W, H, T.key].join('|');
       if (!T.strip || T.gk !== gk) { T.gk = gk; T.geom = g; T.strip = tickerStrip(d, g) || { canvas: null, w: 2 }; T.bar = null; }
@@ -656,8 +670,8 @@
       if (!T.bar) { T.barCv.width = G.w; T.barCv.height = G.h; drawTickerBar(T.barCv.getContext('2d'), G, d); T.bar = true; }
       if (T.cv.width !== G.w || T.cv.height !== G.h) { T.cv.width = G.w; T.cv.height = G.h; }
       // move it on
-      const cw = G.tx1 - G.tx0, loops = tickerLoops(d);
-      if (!T.done && T.alpha > 0) {
+      const cw = G.tx1 - G.tx0, loops = pv ? 0 : tickerLoops(d);
+      if (!T.done && opacity > 0) {
         T.pos += tickerSpeed(d, H) * dt / 1000;
         if (!loops) { while (T.pos > cw + S.w) T.pos -= S.w; }
         else if (T.pos >= cw + loops * S.w) { T.done = true; if (!this.onFrame) { T.target = 0; if (this.onTickerDone) this.onTickerDone(); } }
@@ -677,7 +691,7 @@
       const gl = this.gl;
       gl.bindTexture(gl.TEXTURE_2D, T.tex);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, T.cv);
-      gl.uniform1i(this.u.u_mode, 1); gl.uniform1i(this.u.u_keyOn, 0); gl.uniform1f(this.u.u_opacity, ease(clamp(T.alpha, 0, 1)));
+      gl.uniform1i(this.u.u_mode, 1); gl.uniform1i(this.u.u_keyOn, 0); gl.uniform1f(this.u.u_opacity, opacity);
       gl.uniform4fv(this.u.u_dst, [G.x / W, G.y / H, G.w / W, G.h / H]);
       gl.uniform4fv(this.u.u_src, [0, 0, 1, 1]);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -796,7 +810,8 @@
         const PL = this.previewLabel;
         const cw0 = this.previewCue && this.previewCue.webId && this.webs.get(this.previewCue.webId);
         // a still picture (holding slide, logo, colour bars…) is not redrawn 60 times a second: only when it changes
-        const pvKey = !ps || cw0 || (PL && PL.data && PL.dirty) || !this._still(ps) ? null
+        const tkCue = !!(this.previewCue && this.previewCue.ticker);
+        const pvKey = !ps || cw0 || tkCue || (PL && PL.data && PL.dirty) || !this._still(ps) ? null
           : [psId, cued ? 1 : 0, pw, this.zebra ? 1 : 0, PL && PL.data ? JSON.stringify(PL.data) : '', ...this._layers(ps, false).map(L => { const so = this.sources.get(L.source); return so ? so.ver || 0 : -1; }), JSON.stringify(ps.main), JSON.stringify(ps.pip || null), JSON.stringify(ps.green || null), this.matteId === psId ? 1 : 0].join('|');
         if (pvKey && pvKey === this._pvKey && now - this._pvAt < 2000) { /* unchanged */ } else {
         this._pvKey = pvKey; this._pvAt = now; this.stats.pvDraws = (this.stats.pvDraws || 0) + 1;
@@ -811,6 +826,7 @@
         }
         const cw = this.previewCue && this.previewCue.webId && this.webs.get(this.previewCue.webId);
         if (cw) this._drawWebLayer(cw, this.previewCue.webId, 1);
+        if (tkCue) this._drawTickerCue(dt);
         this._copyTo(this.previewCtx, pw, ph);
         }
       }

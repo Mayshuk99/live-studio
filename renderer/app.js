@@ -1372,6 +1372,7 @@
   function setPreview(id) {
     if (rt.armedGfx) armGfx(null); // (a title or person cued in Preview gives way to the shot just picked: TAKE takes the shot)
     if (rt.armedSpk) armSpeaker(null);
+    if (rt.armedTk) armTicker(false);
     rt.previewId = id; engine.previewId = id;
     const onAir = mediaOf(getShot(engine.programId));
     for (const m of mediaOf(getShot(id))) {
@@ -1408,6 +1409,8 @@
     if (rt.armedSpk && msOverride === undefined) { const id = rt.armedSpk; armSpeaker(null); showSpeaker(id); return; }
     // a title / graphic cued in Preview: TAKE shows it (or hides it, if it was already on)
     if (rt.armedGfx && msOverride === undefined) { const it = gfxItems().find(x => x.id === rt.armedGfx); armGfx(null); if (it) { it.toggle(); refresh('labels'); } return; }
+    // the ticker cued in Preview: TAKE puts it on air (the shot stays)
+    if (rt.armedTk && msOverride === undefined) { armTicker(false); tickerAir(true); return; }
     if (engine.inTransition) return;
     const to = rt.previewId, from = engine.programId;
     if (!to || to === from) return;
@@ -3480,7 +3483,7 @@
       c.querySelector('.badge').textContent = pg ? 'LIVE' : pv ? 'NEXT' : '';
     });
     const pv = $('#pvName'), pg = $('#pgName');
-    if (pv) pv.textContent = rt.armedSpk ? `Caption preview on the live shot — press TAKE to show` : ((getShot(rt.previewId) || {}).name || '');
+    if (pv) pv.textContent = T(rt.armedSpk ? 'Caption preview on the live shot — press TAKE to show' : rt.armedTk ? 'Ticker on the live shot — press TAKE to put it on air' : ((getShot(rt.previewId) || {}).name || ''));
     if (pg) pg.textContent = (getShot(engine.trans ? engine.trans.to : engine.programId) || {}).name || '';
     const f = $('#ftbBtn'); if (f) f.classList.toggle('on', engine.isBlack);
   }
@@ -4147,6 +4150,7 @@
   function tickerAir(on) {
     const T = ensureTicker();
     if (on && !window.LiveEngine.tickerText(T)) { toast('Write the ticker text first.', 'error'); return; }
+    if (on && rt.armedTk) armTicker(false);
     rt.tkOn = !!on;
     engine.setTicker(tkData(), rt.tkOn, rt.tkOn);
     clearTimeout(rt.tkTimer);
@@ -4154,6 +4158,28 @@
     const how = T.repeat === 'once' ? 'once' : T.repeat === 'times' ? `${T.times} times` : T.repeat === 'time' ? `for ${T.minutes} min` : 'until taken off';
     logEvent('TICKER', on ? `on air · “${window.LiveEngine.tickerText(T).slice(0, 90)}” · style ${T.style} · size ${T.size} · speed ${T.speed} · ${how}` : 'off');
     refresh('ticker');
+  }
+  /* through Preview (the usual way, Dec 2026): the ticker is cued on the Preview monitor — running over the live shot,
+     just as viewers will get it — and TAKE / Ctrl+G puts it on air. The option is the operator's (settings). */
+  const tkViaPv = () => settings.tickerViaPreview !== false;
+  function armTicker(on) {
+    const T = ensureTicker();
+    if (on && !window.LiveEngine.tickerText(T)) { toast('Write the ticker text first.', 'error'); return; }
+    if (on && rt.tkOn) return;
+    if (on) { if (rt.armedGfx) armGfx(null); if (rt.armedSpk) armSpeaker(null); }
+    const was = !!rt.armedTk;
+    rt.armedTk = !!on;
+    if (on) { engine.setTicker(tkData()); engine.setPreviewCue({ ticker: true }); }
+    else if (was && !rt.armedGfx) engine.setPreviewCue(null);
+    if (on !== was) logEvent('TICKER', on ? 'cued in Preview (TAKE puts it on air)' : 'out of Preview');
+    const tb = document.querySelector('.take-btn'); if (tb) tb.classList.toggle('armed', !!(rt.armedSpk || rt.armedGfx || rt.armedTk));
+    renderTally(); refresh('ticker');
+  }
+  // the ticker button / shortcut: through Preview (pressed again while cued = TAKE) or straight on air
+  function tickerGo() {
+    if (rt.tkOn) return tickerAir(false);
+    if (!tkViaPv()) return tickerAir(true);
+    if (rt.armedTk) take('auto'); else armTicker(true);
   }
   // its last round has gone by (the engine says so): off
   function tickerDone() {
@@ -4164,7 +4190,7 @@
     refresh('ticker');
   }
   engine.onTickerDone = tickerDone;
-  function tickerReset() { rt.tkOn = false; clearTimeout(rt.tkTimer); engine.setTicker(null, false); rt.tkMove = false; tkDragPlace(); }
+  function tickerReset() { if (rt.armedTk) armTicker(false); rt.tkOn = false; clearTimeout(rt.tkTimer); engine.setTicker(null, false); rt.tkMove = false; tkDragPlace(); }
 
   /* the panel */
   RENDER.ticker = body => {
@@ -4175,11 +4201,16 @@
     txt.value = T.text;
     let tmr = 0;
     txt.addEventListener('input', () => { T.text = txt.value; clearTimeout(tmr); tmr = setTimeout(tkUpdate, 250); });
-    const air = rt.tkOn
-      ? el('button', { class: 'btn tk-off', onclick: () => tickerAir(false) }, '■ Take off')
+    const air = rt.tkOn ? el('button', { class: 'btn tk-off', onclick: () => tickerAir(false) }, '■ Take off')
+      : rt.armedTk ? [
+        el('button', { class: 'btn small', title: 'Take it out of Preview', onclick: () => armTicker(false) }, '✕'),
+        el('button', { class: 'btn danger tk-on', title: 'Put the ticker that is in Preview on air (or press TAKE / Ctrl+G)', onclick: () => take('auto') }, el('span', null, '▶ TAKE'), keyChip('take'))]
+      : tkViaPv() ? [
+        el('button', { class: 'btn small', title: 'Straight on air, without Preview', onclick: () => tickerAir(true) }, '▶ On air now'),
+        el('button', { class: 'btn primary tk-on', title: 'Show it on the Preview monitor first; TAKE (Ctrl+G) then puts it on air', onclick: () => armTicker(true) }, '⏵ To Preview')]
       : el('button', { class: 'btn danger tk-on', onclick: () => tickerAir(true) }, '▶ On air');
     const head = el('div', { class: 'row', style: 'gap:6px;align-items:center' },
-      el('span', { class: 'tk-state' + (rt.tkOn ? ' on' : '') }, rt.tkOn ? 'ON AIR' : 'off'), el('span', { class: 'grow' }),
+      el('span', { class: 'tk-state' + (rt.tkOn ? ' on' : rt.armedTk ? ' pv' : '') }, rt.tkOn ? 'ON AIR' : rt.armedTk ? 'IN PREVIEW' : 'off'), el('span', { class: 'grow' }),
       el('button', { class: 'btn small' + (rt.tkMove ? ' sel' : ''), title: 'Show the ticker’s box on the Live monitor: drag it anywhere, pull its sides to make it shorter or longer', onclick: () => { rt.tkMove = !rt.tkMove; refresh('ticker'); tkDragPlace(); } }, rt.tkMove ? '✥ Done moving' : '✥ Move with the mouse'),
       air);
     // saved messages: click = put it in the text box (on air: it changes at once)
@@ -4211,7 +4242,8 @@
         T.repeat === 'time' ? el('input', { type: 'number', min: 0.5, max: 600, step: 0.5, value: T.minutes, style: 'width:64px', oninput: e => { T.minutes = Math.max(0.5, +e.target.value || 2); changed(); } }) : null,
         T.repeat === 'time' ? el('span', { class: 'muted' }, 'min') : null),
       el('div', { class: 'row wrap tk-line' }, check(' Label', T.labelOn, v => { T.labelOn = v; tkUpdate(); }),
-        el('input', { type: 'text', value: T.label, style: 'width:160px', placeholder: 'ANNOUNCEMENTS', oninput: e => { T.label = e.target.value; tkUpdate(); } })));
+        el('input', { type: 'text', value: T.label, style: 'width:160px', placeholder: 'ANNOUNCEMENTS', oninput: e => { T.label = e.target.value; tkUpdate(); } })),
+      el('div', { class: 'row wrap tk-line' }, check(' Through Preview: first on the Preview monitor, TAKE puts it on air', tkViaPv(), v => { settings.tickerViaPreview = v; saveSettings(); if (!v && rt.armedTk) armTicker(false); refresh('ticker'); })));
     // more: colours, see-through, font, separator
     const look = LE.tickerGeom(1920, 1080, T).look;
     const colorIn = (label, key, val) => el('label', { class: 'inline' }, el('input', { type: 'color', value: val, oninput: e => { T.colors = Object.assign({}, T.colors, { [key]: e.target.value }); tkUpdate(); } }), label);
@@ -5051,18 +5083,20 @@
   function armSpeaker(id) {
     const p = id && show.speakers.find(x => x.id === id);
     if (p && rt.armedGfx) armGfx(null);
+    if (p && rt.armedTk) armTicker(false);
     rt.armedSpk = p ? id : null;
     engine.setPreviewLabel(p ? speakerLabel(p) : null);
     document.querySelectorAll('.spk[data-spk]').forEach(t => t.classList.toggle('armed', t.dataset.spk === rt.armedSpk));
-    const tb = document.querySelector('.take-btn'); if (tb) tb.classList.toggle('armed', !!(rt.armedSpk || rt.armedGfx));
+    const tb = document.querySelector('.take-btn'); if (tb) tb.classList.toggle('armed', !!(rt.armedSpk || rt.armedGfx || rt.armedTk));
     renderTally();
   }
   /* titles & graphics: click = into Preview (shown over the live shot), TAKE / Ctrl+G = on air, double-click = now */
   function armGfx(id) {
     const it = id && gfxItems().find(x => x.id === id);
     if (it && rt.armedSpk) armSpeaker(null);
+    if (it && rt.armedTk) armTicker(false);
     rt.armedGfx = it ? id : null;
-    if (!it) { engine.setPreviewCue(null); if (!rt.armedSpk) engine.setPreviewLabel(null); }
+    if (!it) { if (!rt.armedTk) engine.setPreviewCue(null); if (!rt.armedSpk) engine.setPreviewLabel(null); }
     else {
       const on = it.on();
       // already on air → Preview shows the live shot without it (TAKE hides it)
@@ -5071,7 +5105,7 @@
     }
     document.querySelectorAll('.gtile[data-gid]').forEach(t => t.classList.toggle('armed', t.dataset.gid === rt.armedGfx));
     syncQuick();
-    const tb = document.querySelector('.take-btn'); if (tb) tb.classList.toggle('armed', !!(rt.armedSpk || rt.armedGfx));
+    const tb = document.querySelector('.take-btn'); if (tb) tb.classList.toggle('armed', !!(rt.armedSpk || rt.armedGfx || rt.armedTk));
     renderTally();
   }
   function spkHint(t) {
@@ -6622,8 +6656,8 @@
     show.pics.forEach(p2 => A('pic:' + p2.id, 'Pictures — logo / decorations (show / hide)', p2.name || 'Picture', '', () => togglePic(p2.id)));
     show.webs.forEach(w => A('web:' + w.id, 'Web page overlays (show / hide)', w.name || 'Web page', '', () => toggleWeb(w.id)));
     A('hideAll', 'Labels & speakers', 'Hide all labels and name captions', 'KeyH', hideAllGraphics);
-    A('ticker', 'Ticker', 'Ticker on air / off', '', () => tickerAir(!rt.tkOn));
-    ensureTicker().messages.forEach(m => A('tkmsg:' + m.id, 'Ticker', `Ticker: “${m.name}” on air`, '', () => { ensureTicker().text = m.text; changed(); tickerAir(true); }));
+    A('ticker', 'Ticker', 'Ticker on air / off', '', () => tickerGo());
+    ensureTicker().messages.forEach(m => A('tkmsg:' + m.id, 'Ticker', `Ticker: “${m.name}” on air`, '', () => { ensureTicker().text = m.text; changed(); if (rt.tkOn) tkUpdate(); else if (tkViaPv()) armTicker(true); else tickerAir(true); }));
     show.speakers.forEach((p, i) => A('spk:' + p.id, 'Speakers (show / hide name caption)', `${p.name}${p.title ? ' — ' + p.title : ''}`, i < 9 ? `Alt+Digit${i + 1}` : '', () => toggleSpeaker(p.id)));
     show.labels.forEach((L, i) => A('lbl:' + L.id, 'Labels (show / hide)', L.title || 'Label', i < 8 ? `F${i + 1}` : '', () => toggleLabel(L.id)));
     const visShots = show.shots.filter(x => !shotHidden(x)); // number keys follow the order you see

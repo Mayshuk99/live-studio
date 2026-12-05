@@ -900,3 +900,4 @@ body.pop-body .modal { position: fixed; }
 .hd-item .hd-swatch.v { width: 4px; height: 16px; margin: 0 7px; }
 .hd-list .hd-item { flex: 0 0 auto; }
 .hd-list { max-height: 300px; }
+.tk-state.pv { background: #16a34a; color: #fff; }
