@@ -1477,7 +1477,13 @@ window.I18N_RU = {
     "Full screen (F11)": "Во весь экран (F11)",
     "Could not open a window for this panel": "Не удалось открыть окно для этой панели",
     "A panel’s window was on a monitor that is not connected now — it is back in the main window": "Окно панели было на мониторе, который сейчас не подключён, — панель вернулась в основное окно",
-    "Some panels’ windows were on a monitor that is not connected now — they are back in the main window": "Окна некоторых панелей были на мониторе, который сейчас не подключён, — панели вернулись в основное окно"
+    "Some panels’ windows were on a monitor that is not connected now — they are back in the main window": "Окна некоторых панелей были на мониторе, который сейчас не подключён, — панели вернулись в основное окно",
+    "+ Add line": "+ Добавить линию",
+    "A line in the accent colour (or any colour) — add as many as you need": "Линия акцентного (или любого) цвета — добавляйте сколько нужно",
+    "Upright (vertical)": "Вертикальная",
+    "Rounded ends": "Скруглённые концы",
+    "Use the accent colour": "Взять акцентный цвет",
+    "Remove this accent line": "Удалить эту линию"
   },
   tpl: [
     ["“{0}” not found — using the Windows default for now", "«{0}» не найдено — пока используется устройство Windows по умолчанию"],
@@ -1700,6 +1706,7 @@ window.I18N_RU = {
     ["{0} was moved from another action.", "{0} — перенесено с другого действия."],
     ["{0} was moved from another fader.", "{0} — перенесено с другого фейдера."],
     ["Fader (pitch bend) · {0}", "Фейдер (pitch bend) · {0}"],
-    ["Ticker: “{0}” on air", "Бегущая строка: «{0}» в эфир"]
+    ["Ticker: “{0}” on air", "Бегущая строка: «{0}» в эфир"],
+    ["Line {0}", "Линия {0}"]
   ]
 };

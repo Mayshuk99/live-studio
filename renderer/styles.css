@@ -896,3 +896,7 @@ body.pop-body .modal { position: fixed; }
 .panel-head .head-pop:hover { opacity: 1; }
 .panel-head .pop-tools, body.editing .panel-head .pop-tools { display: flex; gap: 4px; margin-left: auto; }
 .spk-tools .head-pop { opacity: .6; margin-left: 0; }
+.hd-item .hd-swatch { flex: 0 0 auto; width: 18px; height: 4px; border-radius: 2px; }
+.hd-item .hd-swatch.v { width: 4px; height: 16px; margin: 0 7px; }
+.hd-list .hd-item { flex: 0 0 auto; }
+.hd-list { max-height: 300px; }

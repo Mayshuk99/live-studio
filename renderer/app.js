@@ -1639,9 +1639,12 @@
       if (!e.on) continue;
       const al = e.align || 'left';
       const left = w => al === 'left' ? e.x : al === 'center' ? e.x - w / 2 : e.x - w;
-      if (e.type === 'bar') {
-        g.fillStyle = e.color || h.accent; g.fillRect(left(e.w), e.y, e.w, e.h);
-        boxes.push({ id: e.id, x: left(e.w), y: e.y - 8, w: e.w, h: e.h + 16 });
+      if (e.type === 'bar') { // accent lines: as many as wanted, across or upright
+        const bw = e.vert ? e.h : e.w, bh = e.vert ? e.w : e.h, x0 = left(bw);
+        g.save(); g.globalAlpha = e.opacity ?? 1; g.fillStyle = e.color || h.accent;
+        if (e.round) { roundRectPath(g, x0, e.y, bw, bh, Math.min(bw, bh) / 2); g.fill(); } else g.fillRect(x0, e.y, bw, bh);
+        g.restore();
+        boxes.push({ id: e.id, x: x0 - (e.vert ? 8 : 0), y: e.y - (e.vert ? 0 : 8), w: bw + (e.vert ? 16 : 0), h: bh + (e.vert ? 0 : 16) });
       } else if (e.type === 'pic') {
         const pf = rt.files.get(e.file), im = pf && pf.ok && pf.el && pf.el.tagName === 'IMG' ? pf.el : null;
         const w = e.size, hh = im && im.naturalWidth ? w * im.naturalHeight / im.naturalWidth : w * 0.6, x0 = left(w);
@@ -1718,8 +1721,15 @@
         put(side,
           el('div', { class: 'hd-list' }, h.elements.map(x => el('div', { class: 'hd-item' + (x.id === sel ? ' sel' : ''), onclick: () => { sel = x.id; draw(); } },
             el('input', { type: 'checkbox', checked: x.on, title: 'Show / hide', onclick: ev => ev.stopPropagation(), onchange: ev => { x.on = ev.target.checked; done(); } }),
+            x.type === 'bar' ? el('i', { class: 'hd-swatch' + (x.vert ? ' v' : ''), style: `background:${x.color || h.accent}` }) : null,
             el('span', { class: 'grow' }, x.type === 'text' ? (x.text || x.name) : x.name)))),
           el('button', { class: 'btn small', style: 'margin:6px 0 12px', onclick: () => { const n = { id: uid('txt'), type: 'text', name: 'Text line', text: 'New text', x: 150, y: 900, size: 46, weight: 400, color: '#ffffff', align: 'left', on: true, custom: true }; h.elements.push(n); sel = n.id; done(); draw(); } }, '+ Add text line'),
+          el('button', { class: 'btn small', style: 'margin:6px 0 12px 8px', title: 'A line in the accent colour (or any colour) — add as many as you need', onclick: () => {
+            const n2 = h.elements.filter(x => x.type === 'bar').length + 1, from = E() && E().type === 'bar' ? E() : null;
+            const n = from ? Object.assign(clone(from), { id: uid('bar'), name: `Line ${n2}`, y: from.y + (from.vert ? 0 : 40), x: from.x + (from.vert ? 40 : 0), custom: true, on: true })
+              : { id: uid('bar'), type: 'bar', name: `Line ${n2}`, x: 150, y: 600, w: 300, h: 6, align: 'left', on: true, custom: true };
+            h.elements.push(n); sel = n.id; done(); draw();
+          } }, '+ Add line'),
           el('button', { class: 'btn small', style: 'margin:6px 0 12px 8px', onclick: async () => {
             const a2 = await addFiles(); const i = a2.find(f => f.kind === 'image');
             if (!i) { if (a2.length) toast('That file is not a picture. Use PNG or JPG (PNG keeps a see-through background).', 'error'); return; }
@@ -1736,7 +1746,10 @@
             el('div', { style: 'margin:6px 0' }, check(' Shadow', !!e.shadow, v => { e.shadow = v; done(); }))] : null,
           e.type !== 'bar' && e.type !== 'pic' ? slider({ label: 'Size', min: 16, max: 320, step: 1, value: e.size, fmt: v => `${v}`, onInput: v => { e.size = v; done(); } }) : null,
           e.type === 'bar' ? slider({ label: 'Length', min: 20, max: 1200, step: 2, value: e.w, fmt: v => `${v}`, onInput: v => { e.w = v; done(); } }) : null,
-          e.type === 'bar' ? slider({ label: 'Thickness', min: 2, max: 40, step: 1, value: e.h, fmt: v => `${v}`, onInput: v => { e.h = v; done(); } }) : null,
+          e.type === 'bar' ? slider({ label: 'Thickness', min: 1, max: 120, step: 1, value: e.h, fmt: v => `${v}`, onInput: v => { e.h = v; done(); } }) : null,
+          e.type === 'bar' ? slider({ label: 'See-through', min: 0.05, max: 1, step: 0.01, value: e.opacity ?? 1, reset: 1, fmt: v => `${Math.round(v * 100)}%`, onInput: v => { e.opacity = v; done(); } }) : null,
+          e.type === 'bar' ? el('div', { class: 'row wrap', style: 'gap:14px;margin:6px 0' },
+            check(' Upright (vertical)', !!e.vert, v => { e.vert = v; done(); draw(); }), check(' Rounded ends', !!e.round, v => { e.round = v; done(); })) : null,
           slider({ label: 'Left ↔ right', min: -400, max: 1920, step: 1, value: e.x, fmt: v => `${v}`, onInput: v => { e.x = v; done(); } }),
           slider({ label: 'Up ↕ down', min: -200, max: 1080, step: 1, value: e.y, fmt: v => `${v}`, onInput: v => { e.y = v; done(); } }),
           el('div', { class: 'row wrap', style: 'gap:10px;margin:8px 0' },
@@ -1746,7 +1759,8 @@
           e.type === 'text' ? el('div', { class: 'row wrap', style: 'gap:14px' }, check(' ALL CAPS', e.upper, v => { e.upper = v; done(); }), check(' Shadow', e.shadow !== false, v => { e.shadow = v; done(); }),
             el('label', { class: 'inline' }, 'Letter spacing', el('input', { type: 'number', value: e.spacing || 0, min: 0, max: 30, style: 'width:64px', oninput: ev => { e.spacing = +ev.target.value || 0; done(); } }))) : null,
           e.type === 'clock' ? el('div', { class: 'row wrap', style: 'gap:14px' }, check(' Box behind the clock', e.card !== false, v => { e.card = v; done(); }), check(' Date / “starts in” line', e.label !== false, v => { e.label = v; done(); })) : null,
-          e.custom ? el('button', { class: 'btn small danger', style: 'margin-top:10px', onclick: () => { h.elements = h.elements.filter(x => x !== e); sel = 'title'; done(); draw(); } }, e.type === 'pic' ? 'Remove this picture' : 'Delete this line') : null,
+          e.type === 'bar' && e.color ? el('button', { class: 'btn small', style: 'margin:0 0 8px', onclick: () => { delete e.color; done(); draw(); } }, 'Use the accent colour') : null,
+          e.custom ? el('button', { class: 'btn small danger', style: 'margin-top:10px', onclick: () => { h.elements = h.elements.filter(x => x !== e); sel = 'title'; done(); draw(); } }, e.type === 'pic' ? 'Remove this picture' : e.type === 'bar' ? 'Remove this accent line' : 'Delete this line') : null,
           el('h3', null, 'Whole slide'),
           el('div', { class: 'row wrap', style: 'gap:8px' },
             el('button', { class: 'btn small', onclick: () => { applyHoldLayout(h, 'side'); h.bgStyle = 'side'; done(); draw(); } }, 'Arrange: text on left'),
@@ -1781,6 +1795,7 @@
           el('div', { class: 'muted', style: 'font-size:.85em' }, 'To move or resize the clock, click it on the slide (Text & items tab).'));
       }
       put(side, el('div', { class: 'row', style: 'margin-top:16px' }, el('span', { class: 'grow' }), el('button', { class: 'btn primary', onclick: () => { closeModal(); refresh('media'); refresh('shots'); } }, 'Done')));
+      { const si = side.querySelector('.hd-item.sel'); if (si) si.scrollIntoView({ block: 'nearest' }); } // (the one picked, in sight in a long list)
     };
     draw();
     openModal('Design the holding slide', el('div', { class: 'hold-designer' }, el('div', { class: 'hd-stage' }, pv, el('div', { class: 'muted', style: 'font-size:.85em;margin-top:6px' }, 'Click an item on the slide to select it, then drag it to move it.')), side));

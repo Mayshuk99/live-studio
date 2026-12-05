@@ -641,3 +641,10 @@ Full screen (F11)	Во весь экран (F11)
 Could not open a window for this panel	Не удалось открыть окно для этой панели
 A panel’s window was on a monitor that is not connected now — it is back in the main window	Окно панели было на мониторе, который сейчас не подключён, — панель вернулась в основное окно
 Some panels’ windows were on a monitor that is not connected now — they are back in the main window	Окна некоторых панелей были на мониторе, который сейчас не подключён, — панели вернулись в основное окно
+Line {0}	Линия {0}
++ Add line	+ Добавить линию
+A line in the accent colour (or any colour) — add as many as you need	Линия акцентного (или любого) цвета — добавляйте сколько нужно
+Upright (vertical)	Вертикальная
+Rounded ends	Скруглённые концы
+Use the accent colour	Взять акцентный цвет
+Remove this accent line	Удалить эту линию
