@@ -658,3 +658,19 @@ Put the ticker that is in Preview on air (or press TAKE / Ctrl+G)	Выпусти
 Straight on air, without Preview	Сразу в эфир, без предпросмотра
 Show it on the Preview monitor first; TAKE (Ctrl+G) then puts it on air	Сначала показать на мониторе предпросмотра; TAKE (Ctrl+G) выпустит в эфир
 Through Preview: first on the Preview monitor, TAKE puts it on air	Через предпросмотр: сначала на мониторе предпросмотра, в эфир — кнопкой TAKE
+Program colour…	Цвет программы…
+The colour of the program itself (its background and panels)	Цвет самой программы (фон и панели)
+Your own program colour	Свой цвет программы
+How strongly the colour shows	Насколько сильно виден цвет
+Strength	Сила
+Program colour: {0}	Цвет программы: {0}
+Program colour: my own	Цвет программы: свой
+Graphite (standard)	Графит (стандартный)
+Black	Чёрный
+Navy blue	Тёмно-синий
+Ocean blue	Морской синий
+Purple	Фиолетовый
+Forest green	Лесной зелёный
+Wine red	Бордовый
+Warm brown	Тёплый коричневый
+Lighter grey	Светлее серый

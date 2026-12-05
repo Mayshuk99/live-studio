@@ -2667,6 +2667,8 @@
     const r = document.documentElement.style;
     r.setProperty('--scale', settings.ui.scale);
     r.setProperty('--accent', settings.ui.accent);
+    r.setProperty('--tint', settings.ui.tint || '#000000');
+    r.setProperty('--tint-k', `${Math.round(clamp(+settings.ui.tintK || 0, 0, 0.6) * 100)}%`);
     document.body.style.setProperty('--card', settings.ui.card || 1);
     document.body.classList.toggle('no-stats', !!settings.ui.hideStats);
     document.body.style.setProperty('--spk', settings.ui.spk || 1);
@@ -2806,6 +2808,7 @@
     $('#layoutBar').classList.toggle('hidden', !on);
     $('#uiScale').value = settings.ui.scale;
     $('#uiAccent').value = settings.ui.accent;
+    themeFill();
     $('#uiStats').checked = !settings.ui.hideStats;
     renderGrid();
     if (on) requestAnimationFrame(() => { layFreeze(); renderGrid(); });
@@ -2813,6 +2816,25 @@
   $('#layoutDone').addEventListener('click', () => setEditing(false));
   $('#uiScale').addEventListener('input', e => { settings.ui.scale = +e.target.value; applyUI(); saveSettings(); });
   $('#uiAccent').addEventListener('input', e => { settings.ui.accent = e.target.value; applyUI(); saveSettings(); });
+  /* the program's own colour (Dec 2026): a colour mixed into its dark greys — ready-made ones, or any colour and how strong */
+  const THEMES = [
+    ['graphite', 'Graphite (standard)', '#000000', 0], ['black', 'Black', '#000000', 0.45], ['navy', 'Navy blue', '#1e3a8a', 0.28],
+    ['ocean', 'Ocean blue', '#0369a1', 0.25], ['purple', 'Purple', '#6d28d9', 0.22], ['green', 'Forest green', '#166534', 0.26],
+    ['wine', 'Wine red', '#7f1d1d', 0.25], ['brown', 'Warm brown', '#78350f', 0.28], ['grey', 'Lighter grey', '#6b7280', 0.22]];
+  function themeFill() {
+    const sel = $('#uiTheme'), t = settings.ui.tint || '#000000', k = +settings.ui.tintK || 0;
+    const cur = THEMES.find(x => x[2] === t && Math.abs(x[3] - k) < 0.005);
+    sel.innerHTML = '';
+    sel.append(el('option', { value: '' }, cur ? `Program colour: ${T(cur[1])}` : 'Program colour: my own'), ...THEMES.map(x => el('option', { value: x[0] }, x[1])));
+    sel.value = '';
+    $('#uiTint').value = t; $('#uiTintK').value = k;
+  }
+  const themeSet = (t, k) => { settings.ui.tint = t; settings.ui.tintK = k; applyUI(); clearTimeout(rt.themeSave); rt.themeSave = setTimeout(saveSettings, 400); };
+  $('#uiTheme').addEventListener('change', e => { const x = THEMES.find(q => q[0] === e.target.value); if (x) { themeSet(x[2], x[3]); logEvent('UI', `program colour: ${x[1]}`); } themeFill(); });
+  $('#uiTint').addEventListener('input', e => { themeSet(e.target.value, (+settings.ui.tintK || 0) > 0.01 ? +settings.ui.tintK : 0.25); $('#uiTintK').value = settings.ui.tintK; });
+  $('#uiTint').addEventListener('change', themeFill);
+  $('#uiTintK').addEventListener('input', e => themeSet(settings.ui.tint || '#000000', +e.target.value));
+  $('#uiTintK').addEventListener('change', themeFill);
   $('#uiStats').addEventListener('change', e => { settings.ui.hideStats = !e.target.checked; applyUI(); saveSettings(); });
   $('#layoutReset').addEventListener('click', () => { settings.ui.layouts = defaultLayouts(); saveSettings(); renderGrid(); });
   /* arrangements: the ready-made ones (Run Show page), and your own — saved with their page, the panels' places and

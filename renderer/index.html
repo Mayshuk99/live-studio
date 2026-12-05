@@ -36,6 +36,9 @@
     <select id="addPanel"><option value="">+ Show hidden panel…</option></select>
     <label class="inline">Text size <input id="uiScale" type="range" min="0.85" max="1.5" step="0.05"></label>
     <label class="inline">Accent <input id="uiAccent" type="color"></label>
+    <select id="uiTheme" class="btn small" title="The colour of the program itself (its background and panels)"><option value="">Program colour…</option></select>
+    <label class="inline" title="Your own program colour">Colour <input id="uiTint" type="color"></label>
+    <label class="inline" title="How strongly the colour shows">Strength <input id="uiTintK" type="range" min="0" max="0.6" step="0.02"></label>
     <label class="inline" title="The engine / CPU / GPU / frame counter line at the top. Hidden, it still shows a problem (dropped frames, hitches, overheating)."><input id="uiStats" type="checkbox"> Stats at the top</label>
     <select id="layoutPreset" class="btn small" title="Ready-made arrangements, and the ones you saved"><option value="">Arrangement…</option></select>
     <button id="layoutSave" class="btn small" title="Save this arrangement under a name, to come back to it later">💾 Save arrangement…</button>

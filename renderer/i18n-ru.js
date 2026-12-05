@@ -1492,7 +1492,20 @@ window.I18N_RU = {
     "Put the ticker that is in Preview on air (or press TAKE / Ctrl+G)": "Выпустить в эфир бегущую строку из предпросмотра (или нажмите TAKE / Ctrl+G)",
     "Straight on air, without Preview": "Сразу в эфир, без предпросмотра",
     "Show it on the Preview monitor first; TAKE (Ctrl+G) then puts it on air": "Сначала показать на мониторе предпросмотра; TAKE (Ctrl+G) выпустит в эфир",
-    "Through Preview: first on the Preview monitor, TAKE puts it on air": "Через предпросмотр: сначала на мониторе предпросмотра, в эфир — кнопкой TAKE"
+    "Through Preview: first on the Preview monitor, TAKE puts it on air": "Через предпросмотр: сначала на мониторе предпросмотра, в эфир — кнопкой TAKE",
+    "Program colour…": "Цвет программы…",
+    "The colour of the program itself (its background and panels)": "Цвет самой программы (фон и панели)",
+    "Your own program colour": "Свой цвет программы",
+    "How strongly the colour shows": "Насколько сильно виден цвет",
+    "Program colour: my own": "Цвет программы: свой",
+    "Graphite (standard)": "Графит (стандартный)",
+    "Navy blue": "Тёмно-синий",
+    "Ocean blue": "Морской синий",
+    "Purple": "Фиолетовый",
+    "Forest green": "Лесной зелёный",
+    "Wine red": "Бордовый",
+    "Warm brown": "Тёплый коричневый",
+    "Lighter grey": "Светлее серый"
   },
   tpl: [
     ["“{0}” not found — using the Windows default for now", "«{0}» не найдено — пока используется устройство Windows по умолчанию"],
@@ -1716,6 +1729,7 @@ window.I18N_RU = {
     ["{0} was moved from another fader.", "{0} — перенесено с другого фейдера."],
     ["Fader (pitch bend) · {0}", "Фейдер (pitch bend) · {0}"],
     ["Ticker: “{0}” on air", "Бегущая строка: «{0}» в эфир"],
-    ["Line {0}", "Линия {0}"]
+    ["Line {0}", "Линия {0}"],
+    ["Program colour: {0}", "Цвет программы: {0}"]
   ]
 };
