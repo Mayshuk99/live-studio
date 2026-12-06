@@ -4044,7 +4044,7 @@
         el('span', { class: 'q-name' }, b.label || '—'), el('span', { class: 'q-state' }));
     };
     const gear = el('button', { class: 'btn small q-gear', title: 'Choose which web page / picture each button shows', onclick: openQuickSetup }, '⚙');
-    const mover = () => el('button', { class: 'btn small q-gear' + (rt.qMove ? ' sel' : ''), title: rt.qMove ? 'Done moving' : 'Move the translation and the logo with the mouse on the Live monitor', onclick: () => qmToggle() }, rt.qMove ? '✓' : '✥');
+    const mover = () => el('button', { class: 'btn small q-gear' + (rt.qMove ? ' sel' : ''), title: rt.qMove ? 'Done moving' : 'Move the translation and the logo with the mouse on the Preview monitor', onclick: () => qmToggle() }, rt.qMove ? '✓' : '✥');
     const strip = panel
       ? el('div', { class: 'quick quick-panel' },
         el('div', { class: 'q-group' }, el('div', { class: 'q-head' }, el('span', { class: 'q-label' }, '🌐 Translation'), mover(), gear), el('div', { class: 'q-btns' }, ...q.tr.map(btn))),
@@ -4057,7 +4057,7 @@
     requestAnimationFrame(syncQuick);
     return strip;
   }
-  /* ================= move the Translation and Logo with the mouse on the Live monitor (Dec 2026) =================
+  /* ================= move the Translation and Logo with the mouse on the Preview monitor (Dec 2026) =================
      “✥” in the Translation & Logo panel: a dashed box for each of its pages / pictures over the Live picture (on air
      or not, so they can be placed first). Drag a box to move it, its corner to make it bigger or smaller (a picture
      keeps its shape; a page: hold Shift to keep its shape). Edges and the middle pull it in; Alt for none. */
@@ -4070,11 +4070,13 @@
     return [...new Set(ids)].map(id => show.webs.find(w => w.id === id) ? { kind: 'web', o: show.webs.find(w => w.id === id) } : show.pics.find(p2 => p2.id === id) ? { kind: 'pic', o: show.pics.find(p2 => p2.id === id) } : null).filter(Boolean);
   }
   const qmRect = it => it.kind === 'web' ? it.o.rect.slice() : picRect(it.o);
+  // the boxes go on the Preview monitor: things are placed there before they go on air (it shows them in their boxes)
+  const moveCv = () => engine.previewCanvas || engine.canvas;
   function qmPlace() {
-    const scr = engine.canvas && engine.canvas.parentElement;
+    const cv = moveCv(), scr = cv && cv.parentElement;
     if (!rt.qMove || !scr) { qmLayer.remove(); return; }
     if (qmLayer.parentElement !== scr) scr.append(qmLayer);
-    const cr = engine.canvas.getBoundingClientRect(), sr = scr.getBoundingClientRect();
+    const cr = cv.getBoundingClientRect(), sr = scr.getBoundingClientRect();
     Object.assign(qmLayer.style, { left: `${cr.left - sr.left}px`, top: `${cr.top - sr.top}px`, width: `${cr.width}px`, height: `${cr.height}px` });
     const items = qmItems();
     if (qmLayer.childElementCount !== items.length || [...qmLayer.children].some((b, i) => b.dataset.id !== items[i].o.id)) {
@@ -4089,9 +4091,9 @@
       const c = box.querySelector('canvas'), bw = Math.max(2, Math.round(r[2] * cr.width)), bh = Math.max(2, Math.round(r[3] * cr.height));
       if (c.width !== bw || c.height !== bh) { c.width = bw; c.height = bh; }
       const g = c.getContext('2d'); g.clearRect(0, 0, bw, bh);
-      if (!engine.webVisible(it.o.id)) {
+      { // (the Preview monitor does not show what is on air: its picture is always drawn in its box)
         const src = it.kind === 'pic' ? (rt.files.get(it.o.fileId) || {}).el : rt.webCanvas.get(it.o.id);
-        try { if (src && (src.width || src.naturalWidth)) { g.globalAlpha = 0.75; g.drawImage(src, 0, 0, bw, bh); } } catch { /* not ready */ }
+        try { if (src && (src.width || src.naturalWidth)) { g.globalAlpha = 0.9; g.drawImage(src, 0, 0, bw, bh); } } catch { /* not ready */ }
       }
     });
   }
@@ -4137,13 +4139,13 @@
     rt.qMove = typeof on === 'boolean' ? on : !rt.qMove;
     if (!rt.qMove) rt.qmExtra = null;
     qmPlace(); refresh('quick'); refresh('labels');
-    document.querySelectorAll('.head-move').forEach(b => { b.classList.toggle('sel', !!rt.qMove); b.textContent = rt.qMove ? '✓' : '✥'; b.title = rt.qMove ? 'Done moving' : 'Move pictures and web pages with the mouse on the Live monitor'; });
+    document.querySelectorAll('.head-move').forEach(b => { b.classList.toggle('sel', !!rt.qMove); b.textContent = rt.qMove ? '✓' : '✥'; b.title = rt.qMove ? 'Done moving' : 'Move pictures and web pages with the mouse on the Preview monitor'; });
     if (rt.qMove && !qmItems().length) toast('Put a picture or web page on air (or in Preview) to move it with the mouse');
   }
   // from a picture's / page's own window: close it and put a box round just that one on the Live monitor
   function qmFocus(id) { (rt.qmExtra || (rt.qmExtra = new Set())).add(id); closeModal(); qmToggle(true); }
   function headMove() {
-    return el('button', { class: 'btn small q-gear head-move' + (rt.qMove ? ' sel' : ''), title: rt.qMove ? 'Done moving' : 'Move pictures and web pages with the mouse on the Live monitor', onclick: () => qmToggle() }, rt.qMove ? '✓' : '✥');
+    return el('button', { class: 'btn small q-gear head-move' + (rt.qMove ? ' sel' : ''), title: rt.qMove ? 'Done moving' : 'Move pictures and web pages with the mouse on the Preview monitor', onclick: () => qmToggle() }, rt.qMove ? '✓' : '✥');
   }
 
   /* ================= ticker (бегущая строка, Dec 2026) =================
@@ -4233,7 +4235,7 @@
       : el('button', { class: 'btn danger tk-on', onclick: () => tickerAir(true) }, '▶ On air');
     const head = el('div', { class: 'row', style: 'gap:6px;align-items:center' },
       el('span', { class: 'tk-state' + (rt.tkOn ? ' on' : rt.armedTk ? ' pv' : '') }, rt.tkOn ? 'ON AIR' : rt.armedTk ? 'IN PREVIEW' : 'off'), el('span', { class: 'grow' }),
-      el('button', { class: 'btn small' + (rt.tkMove ? ' sel' : ''), title: 'Show the ticker’s box on the Live monitor: drag it anywhere, pull its sides to make it shorter or longer', onclick: () => { rt.tkMove = !rt.tkMove; refresh('ticker'); tkDragPlace(); } }, rt.tkMove ? '✥ Done moving' : '✥ Move with the mouse'),
+      el('button', { class: 'btn small' + (rt.tkMove ? ' sel' : ''), title: 'Show the ticker’s box on the Preview monitor: drag it anywhere, pull its sides to make it shorter or longer', onclick: () => { rt.tkMove = !rt.tkMove; refresh('ticker'); tkDragPlace(); } }, rt.tkMove ? '✥ Done moving' : '✥ Move with the mouse'),
       air);
     // saved messages: click = put it in the text box (on air: it changes at once)
     const msgs = el('div', { class: 'row wrap tk-msgs' }, el('span', { class: 'muted' }, 'Messages:'),
@@ -4280,15 +4282,16 @@
     put(body, head, txt, msgs, rows, more);
   };
 
-  /* drag it on the Live monitor: a box over the picture where the ticker is (also when it is off air, to place it first) */
+  /* drag it on the Preview monitor (Dec 2026: was the Live one — placed before it goes on air): a box over the picture
+     where the ticker is, with the bar drawn in it */
   const tkBox = el('div', { class: 'tk-box', title: 'Drag to move · pull the left or right side · hold Alt for no snapping' },
     el('canvas', { class: 'tk-prev' }), el('i', { class: 'tk-h l', dataset: { s: 'l' } }), el('i', { class: 'tk-h r', dataset: { s: 'r' } }));
   const tkLayer = el('div', { class: 'tk-layer' }, tkBox);
   function tkDragPlace() {
-    const scr = engine.canvas && engine.canvas.parentElement;
+    const cv = moveCv(), scr = cv && cv.parentElement;
     if (!rt.tkMove || !scr) { tkLayer.remove(); return; }
     if (tkLayer.parentElement !== scr) scr.append(tkLayer);
-    const cr = engine.canvas.getBoundingClientRect(), sr = scr.getBoundingClientRect();
+    const cr = cv.getBoundingClientRect(), sr = scr.getBoundingClientRect();
     Object.assign(tkLayer.style, { left: `${cr.left - sr.left}px`, top: `${cr.top - sr.top}px`, width: `${cr.width}px`, height: `${cr.height}px` });
     const T = ensureTicker(), g = window.LiveEngine.tickerGeom(1920, 1080, T);
     Object.assign(tkBox.style, { left: `${g.x / 19.2}%`, top: `${g.y / 10.8}%`, width: `${g.w / 19.2}%`, height: `${g.h / 10.8}%` });
@@ -4388,7 +4391,7 @@
         el('div', { class: 'row', style: 'margin-top:14px' },
           isNew ? null : el('button', { class: 'btn danger', onclick: () => { closeWeb(w.id); show.webs = show.webs.filter(x => x !== w); show.shots.forEach(sh => { if (sh.webIds) sh.webIds = sh.webIds.filter(i => i !== w.id); }); delete settings.hotkeys['web:' + w.id]; saveSettings(); changed(); closeModal(); refresh('labels'); refresh('editor'); } }, 'Delete'),
           el('span', { class: 'grow' }),
-          el('button', { class: 'btn', title: 'Drag it on the Live monitor; pull its corner to change the size', onclick: () => qmFocus(w.id) }, '✥ Move with the mouse'),
+          el('button', { class: 'btn', title: 'Drag it on the Preview monitor; pull its corner to change the size', onclick: () => qmFocus(w.id) }, '✥ Move with the mouse'),
           el('button', { class: 'btn', onclick: () => toggleWeb(w.id) }, 'Show / hide on air'),
           el('button', { class: 'btn primary', onclick: () => { closeModal(); refresh('labels'); refresh('editor'); } }, 'Done')));
       cancelAnimationFrame(raf); paint();
@@ -4452,7 +4455,7 @@
         el('div', { class: 'row', style: 'margin-top:14px' },
           isNew ? null : el('button', { class: 'btn danger', onclick: () => { engine.removeWeb(p2.id); show.pics = show.pics.filter(x => x !== p2); show.shots.forEach(sh => { if (sh.webIds) sh.webIds = sh.webIds.filter(i => i !== p2.id); }); delete settings.hotkeys['pic:' + p2.id]; saveSettings(); changed(); closeModal(); refresh('labels'); refresh('editor'); } }, 'Delete'),
           el('span', { class: 'grow' }),
-          p2.fileId ? el('button', { class: 'btn', title: 'Drag it on the Live monitor; pull its corner to change the size', onclick: () => qmFocus(p2.id) }, '✥ Move with the mouse') : null,
+          p2.fileId ? el('button', { class: 'btn', title: 'Drag it on the Preview monitor; pull its corner to change the size', onclick: () => qmFocus(p2.id) }, '✥ Move with the mouse') : null,
           el('button', { class: 'btn', onclick: () => togglePic(p2.id) }, 'Show / hide on air'),
           el('button', { class: 'btn primary', onclick: () => { closeModal(); refresh('labels'); refresh('editor'); } }, 'Done')));
       cancelAnimationFrame(raf); raf = requestAnimationFrame(paint);

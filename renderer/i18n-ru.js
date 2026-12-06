@@ -1529,7 +1529,11 @@ window.I18N_RU = {
     "Puts the plug-in into the Stream Deck program and restarts it": "Устанавливает плагин в программу Stream Deck и перезапускает её",
     "The Stream Deck program is not installed on this computer — install it from elgato.com (Stream Deck software), then press this button again.": "На этом компьютере не установлена программа Stream Deck — установите её с elgato.com (Stream Deck software), затем нажмите эту кнопку ещё раз.",
     "Plug-in installed — the Stream Deck program is starting again. Then drag “Live Studio button” (in the Live Studio group on the right) onto a key and pick the action.": "Плагин установлен — программа Stream Deck перезапускается. Затем перетащите «Live Studio button» (группа Live Studio справа) на кнопку и выберите действие.",
-    "Plug-in installed — start the Stream Deck program (or restart it). Then drag “Live Studio button” onto a key and pick the action.": "Плагин установлен — запустите (или перезапустите) программу Stream Deck. Затем перетащите «Live Studio button» на кнопку и выберите действие."
+    "Plug-in installed — start the Stream Deck program (or restart it). Then drag “Live Studio button” onto a key and pick the action.": "Плагин установлен — запустите (или перезапустите) программу Stream Deck. Затем перетащите «Live Studio button» на кнопку и выберите действие.",
+    "Show the ticker’s box on the Preview monitor: drag it anywhere, pull its sides to make it shorter or longer": "Показать рамку строки на мониторе предпросмотра: перетащите её куда угодно, тяните за бока, чтобы сделать короче или длиннее",
+    "Move the translation and the logo with the mouse on the Preview monitor": "Двигать перевод и логотип мышкой на мониторе предпросмотра",
+    "Move pictures and web pages with the mouse on the Preview monitor": "Двигать картинки и веб-страницы мышкой на мониторе предпросмотра",
+    "Drag it on the Preview monitor; pull its corner to change the size": "Перетащите её на мониторе предпросмотра; потяните за уголок, чтобы изменить размер"
   },
   tpl: [
     ["“{0}” not found — using the Windows default for now", "«{0}» не найдено — пока используется устройство Windows по умолчанию"],
