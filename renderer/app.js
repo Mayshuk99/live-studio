@@ -4065,7 +4065,12 @@
   // what gets a box: the Translation & Logo buttons, every picture / web page on air or cued in Preview, and any
   // picture / page whose own window asked to be moved (“✥ Move with the mouse”)
   function qmItems() {
-    const q = ensureQuick(), ids = [...q.tr, ...q.logo].filter(quickExists).map(b => b.id);
+    // Translation / Logo buttons: of each group the one on air (or cued); none of them = all of the group, to place first
+    const q = ensureQuick(), ids = [];
+    for (const grp of [q.tr, q.logo]) {
+      const g = grp.filter(quickExists).map(b => b.id), live = g.filter(id => engine.webVisible(id) || rt.armedGfx === id);
+      ids.push(...(live.length ? live : g));
+    }
     for (const o of [...show.pics, ...show.webs]) if (engine.webVisible(o.id) || rt.armedGfx === o.id || (rt.qmExtra && rt.qmExtra.has(o.id))) ids.push(o.id);
     return [...new Set(ids)].map(id => show.webs.find(w => w.id === id) ? { kind: 'web', o: show.webs.find(w => w.id === id) } : show.pics.find(p2 => p2.id === id) ? { kind: 'pic', o: show.pics.find(p2 => p2.id === id) } : null).filter(Boolean);
   }
@@ -4137,6 +4142,7 @@
   setInterval(() => { if (rt.qMove) qmPlace(); }, 500); // (pages redraw, panels change size, things go on and off air)
   function qmToggle(on) {
     rt.qMove = typeof on === 'boolean' ? on : !rt.qMove;
+    if (rt.qMove && rt.tkMove) { rt.tkMove = false; tkDragPlace(); refresh('ticker'); } // (one at a time: graphics or the ticker)
     if (!rt.qMove) rt.qmExtra = null;
     qmPlace(); refresh('quick'); refresh('labels');
     document.querySelectorAll('.head-move').forEach(b => { b.classList.toggle('sel', !!rt.qMove); b.textContent = rt.qMove ? '✓' : '✥'; b.title = rt.qMove ? 'Done moving' : 'Move pictures and web pages with the mouse on the Preview monitor'; });
@@ -4235,7 +4241,7 @@
       : el('button', { class: 'btn danger tk-on', onclick: () => tickerAir(true) }, '▶ On air');
     const head = el('div', { class: 'row', style: 'gap:6px;align-items:center' },
       el('span', { class: 'tk-state' + (rt.tkOn ? ' on' : rt.armedTk ? ' pv' : '') }, rt.tkOn ? 'ON AIR' : rt.armedTk ? 'IN PREVIEW' : 'off'), el('span', { class: 'grow' }),
-      el('button', { class: 'btn small' + (rt.tkMove ? ' sel' : ''), title: 'Show the ticker’s box on the Preview monitor: drag it anywhere, pull its sides to make it shorter or longer', onclick: () => { rt.tkMove = !rt.tkMove; refresh('ticker'); tkDragPlace(); } }, rt.tkMove ? '✥ Done moving' : '✥ Move with the mouse'),
+      el('button', { class: 'btn small' + (rt.tkMove ? ' sel' : ''), title: 'Show the ticker’s box on the Preview monitor: drag it anywhere, pull its sides to make it shorter or longer', onclick: () => { rt.tkMove = !rt.tkMove; if (rt.tkMove && rt.qMove) qmToggle(false); refresh('ticker'); tkDragPlace(); } }, rt.tkMove ? '✥ Done moving' : '✥ Move with the mouse'),
       air);
     // saved messages: click = put it in the text box (on air: it changes at once)
     const msgs = el('div', { class: 'row wrap tk-msgs' }, el('span', { class: 'muted' }, 'Messages:'),
