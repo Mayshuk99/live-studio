@@ -1533,7 +1533,8 @@ window.I18N_RU = {
     "Show the ticker’s box on the Preview monitor: drag it anywhere, pull its sides to make it shorter or longer": "Показать рамку строки на мониторе предпросмотра: перетащите её куда угодно, тяните за бока, чтобы сделать короче или длиннее",
     "Move the translation and the logo with the mouse on the Preview monitor": "Двигать перевод и логотип мышкой на мониторе предпросмотра",
     "Move pictures and web pages with the mouse on the Preview monitor": "Двигать картинки и веб-страницы мышкой на мониторе предпросмотра",
-    "Drag it on the Preview monitor; pull its corner to change the size": "Перетащите её на мониторе предпросмотра; потяните за уголок, чтобы изменить размер"
+    "Drag it on the Preview monitor; pull its corner to change the size": "Перетащите её на мониторе предпросмотра; потяните за уголок, чтобы изменить размер",
+    "Set up a Translation or Logo button first": "Сначала настройте кнопку перевода или логотипа"
   },
   tpl: [
     ["“{0}” not found — using the Windows default for now", "«{0}» не найдено — пока используется устройство Windows по умолчанию"],

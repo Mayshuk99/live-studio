@@ -4044,7 +4044,7 @@
         el('span', { class: 'q-name' }, b.label || '—'), el('span', { class: 'q-state' }));
     };
     const gear = el('button', { class: 'btn small q-gear', title: 'Choose which web page / picture each button shows', onclick: openQuickSetup }, '⚙');
-    const mover = () => el('button', { class: 'btn small q-gear' + (rt.qMove ? ' sel' : ''), title: rt.qMove ? 'Done moving' : 'Move the translation and the logo with the mouse on the Preview monitor', onclick: () => qmToggle() }, rt.qMove ? '✓' : '✥');
+    const mover = () => el('button', { class: 'btn small q-gear' + (rt.qMove === 'quick' ? ' sel' : ''), title: rt.qMove === 'quick' ? 'Done moving' : 'Move the translation and the logo with the mouse on the Preview monitor', onclick: () => qmToggle('quick') }, rt.qMove === 'quick' ? '✓' : '✥');
     const strip = panel
       ? el('div', { class: 'quick quick-panel' },
         el('div', { class: 'q-group' }, el('div', { class: 'q-head' }, el('span', { class: 'q-label' }, '🌐 Translation'), mover(), gear), el('div', { class: 'q-btns' }, ...q.tr.map(btn))),
@@ -4064,14 +4064,20 @@
   const qmLayer = el('div', { class: 'tk-layer qm-layer' });
   // what gets a box: the Translation & Logo buttons, every picture / web page on air or cued in Preview, and any
   // picture / page whose own window asked to be moved (“✥ Move with the mouse”)
+  /* two separate modes (Dec 2026): 'quick' — the Translation & Logo buttons' ✥: only those (of each group the one on air
+     or cued, else the first); 'gfx' — the Titles & Graphics header's ✥: the other pictures and pages on air or cued */
   function qmItems() {
-    // Translation / Logo buttons: of each group the one on air (or cued); none of them = all of the group, to place first
-    const q = ensureQuick(), ids = [];
-    for (const grp of [q.tr, q.logo]) {
-      const g = grp.filter(quickExists).map(b => b.id), live = g.filter(id => engine.webVisible(id) || rt.armedGfx === id);
-      ids.push(...(live.length ? live : g));
+    const ids = [], extra = rt.qmExtra || new Set();
+    if (rt.qMove === 'quick') {
+      const q = ensureQuick();
+      for (const grp of [q.tr, q.logo]) {
+        const g = grp.filter(quickExists).map(b => b.id), live = g.filter(id => engine.webVisible(id) || rt.armedGfx === id || extra.has(id));
+        ids.push(...(live.length ? live : g.slice(0, 1)));
+      }
+    } else if (rt.qMove) {
+      const qi = quickIds();
+      for (const o of [...show.pics, ...show.webs]) if (extra.has(o.id) || (!qi.has(o.id) && (engine.webVisible(o.id) || rt.armedGfx === o.id))) ids.push(o.id);
     }
-    for (const o of [...show.pics, ...show.webs]) if (engine.webVisible(o.id) || rt.armedGfx === o.id || (rt.qmExtra && rt.qmExtra.has(o.id))) ids.push(o.id);
     return [...new Set(ids)].map(id => show.webs.find(w => w.id === id) ? { kind: 'web', o: show.webs.find(w => w.id === id) } : show.pics.find(p2 => p2.id === id) ? { kind: 'pic', o: show.pics.find(p2 => p2.id === id) } : null).filter(Boolean);
   }
   const qmRect = it => it.kind === 'web' ? it.o.rect.slice() : picRect(it.o);
@@ -4140,18 +4146,20 @@
   }
   window.addEventListener('resize', () => { if (rt.qMove) qmPlace(); });
   setInterval(() => { if (rt.qMove) qmPlace(); }, 500); // (pages redraw, panels change size, things go on and off air)
-  function qmToggle(on) {
-    rt.qMove = typeof on === 'boolean' ? on : !rt.qMove;
+  // mode: 'quick' | 'gfx'; pressing the lit one again (or false) = done
+  function qmToggle(mode) {
+    rt.qMove = mode === false ? false : rt.qMove === mode ? false : mode;
     if (rt.qMove && rt.tkMove) { rt.tkMove = false; tkDragPlace(); refresh('ticker'); } // (one at a time: graphics or the ticker)
     if (!rt.qMove) rt.qmExtra = null;
     qmPlace(); refresh('quick'); refresh('labels');
-    document.querySelectorAll('.head-move').forEach(b => { b.classList.toggle('sel', !!rt.qMove); b.textContent = rt.qMove ? '✓' : '✥'; b.title = rt.qMove ? 'Done moving' : 'Move pictures and web pages with the mouse on the Preview monitor'; });
-    if (rt.qMove && !qmItems().length) toast('Put a picture or web page on air (or in Preview) to move it with the mouse');
+    document.querySelectorAll('.head-move').forEach(b => { const on = rt.qMove === 'gfx'; b.classList.toggle('sel', on); b.textContent = on ? '✓' : '✥'; b.title = on ? 'Done moving' : 'Move pictures and web pages with the mouse on the Preview monitor'; });
+    if (rt.qMove && !qmItems().length) toast(rt.qMove === 'quick' ? 'Set up a Translation or Logo button first' : 'Put a picture or web page on air (or in Preview) to move it with the mouse');
   }
-  // from a picture's / page's own window: close it and put a box round just that one on the Live monitor
-  function qmFocus(id) { (rt.qmExtra || (rt.qmExtra = new Set())).add(id); closeModal(); qmToggle(true); }
+  // from a picture's / page's own window: close it and put a box round just that one on the Preview monitor
+  function qmFocus(id) { const m = quickIds().has(id) ? 'quick' : 'gfx'; rt.qmExtra = new Set([id]); closeModal(); rt.qMove = false; qmToggle(m); }
   function headMove() {
-    return el('button', { class: 'btn small q-gear head-move' + (rt.qMove ? ' sel' : ''), title: rt.qMove ? 'Done moving' : 'Move pictures and web pages with the mouse on the Preview monitor', onclick: () => qmToggle() }, rt.qMove ? '✓' : '✥');
+    const on = rt.qMove === 'gfx';
+    return el('button', { class: 'btn small q-gear head-move' + (on ? ' sel' : ''), title: on ? 'Done moving' : 'Move pictures and web pages with the mouse on the Preview monitor', onclick: () => qmToggle('gfx') }, on ? '✓' : '✥');
   }
 
   /* ================= ticker (бегущая строка, Dec 2026) =================
