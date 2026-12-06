@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 // a strip: white text-ish block on transparent, 40 × 8
 func testStrip(sw, sh int) []byte {
@@ -112,5 +115,37 @@ func TestTickerCommands(t *testing.T) {
 	e.setTicker(Msg{"id": "odd", "sw": 41.0, "sh": 8.0}, make([]byte, 41*8*4))
 	if e.overlays["odd"] != nil {
 		t.Fatal("odd strip accepted")
+	}
+}
+
+// every speed of the window's table moves the text by exactly the same amount each frame (or alternating evenly by
+// half pixels) at 59.94 — no frame that jumps further than the others
+func TestScrollEvenSteps(t *testing.T) {
+	dt := 1000 * 1001.0 / 60000
+	for _, sp := range []float64{30, 60, 90, 120, 150, 180, 240, 300, 360, 420, 130, 77} {
+		s := &Scroll{speed: sp, cx0: 0, cx1: 1920, sw: 100000}
+		prev, steps := 0, map[int]int{}
+		for i := 0; i < 600; i++ {
+			s.step(dt)
+			x := int(math.Floor(s.pos))
+			steps[x-prev]++
+			prev = x
+		}
+		if len(steps) > 2 {
+			t.Fatalf("speed %v: uneven steps %v", sp, steps)
+		}
+		if len(steps) == 2 { // halves: the two sizes take turns
+			var a, b int
+			for _, n := range steps {
+				if a == 0 {
+					a = n
+				} else {
+					b = n
+				}
+			}
+			if a-b > 1 || b-a > 1 {
+				t.Fatalf("speed %v: steps do not take turns %v", sp, steps)
+			}
+		}
 	}
 }

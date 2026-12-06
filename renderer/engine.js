@@ -672,7 +672,7 @@
       // move it on
       const cw = G.tx1 - G.tx0, loops = pv ? 0 : tickerLoops(d);
       if (!T.done && opacity > 0) {
-        T.pos += tickerSpeed(d, H) * dt / 1000;
+        T.pos += tickerStep(d, H) * Math.max(1, Math.min(4, Math.round(dt * 0.06))); // (whole frames: even steps)
         if (!loops) { while (T.pos > cw + S.w) T.pos -= S.w; }
         else if (T.pos >= cw + loops * S.w) { T.done = true; if (!this.onFrame) { T.target = 0; if (this.onTickerDone) this.onTickerDone(); } }
       }
@@ -1327,7 +1327,10 @@
     C: { bg: '#ffffff', fg: '#1f2a5a', lbg: '#1f2a5a', lfg: '#ffffff', alpha: 1, label: true }     // light
   };
   const TICKER_SIZES = { S: 40, M: 56, L: 76 };                  // bar height at 1080p
-  const TICKER_SPEEDS = [40, 70, 100, 130, 160, 200, 240, 290, 350, 420]; // pixels a second at 1080p, 1 … 10
+  // pixels a second at 1080p, 1 … 10: at 60 frames a second these are ½, 1, 1½, 2, 2½, 3, 4, 5, 6, 7 pixels a frame —
+  // even steps, so the text moves without jerks (the engine also rounds to the nearest half pixel a frame)
+  const TICKER_SPEEDS = [30, 60, 90, 120, 150, 180, 240, 300, 360, 420];
+  const tickerStep = (d, H) => Math.max(0.5, Math.round(tickerSpeed(d, H) / 60 * 2) / 2); // pixels a frame
   const tickerSpeed = (d, H) => TICKER_SPEEDS[clamp(Math.round(d.speed || 4), 1, 10) - 1] * H / 1080;
   function tickerLook(d) {
     const st = TICKER_STYLES[d.style] || TICKER_STYLES.A, c = d.colors || {};
@@ -1467,5 +1470,5 @@
     return c;
   }
 
-  window.LiveEngine = { tickerGeom, drawTickerBar, tickerStrip, tickerText, tickerSpeed, tickerLoops, TICKER_STYLES, TICKER_SIZES, Engine, makeBars, keyCbCr, greenOf, GREEN_DEF, pipRect, NEUTRAL, LABEL_PRESETS, LABEL_STYLES, LABEL_ANIMS, labelDesign, labelAnimMs, drawLabel, labelLayout, setLabelImages };
+  window.LiveEngine = { tickerGeom, drawTickerBar, tickerStrip, tickerText, tickerSpeed, tickerStep, tickerLoops, TICKER_STYLES, TICKER_SIZES, Engine, makeBars, keyCbCr, greenOf, GREEN_DEF, pipRect, NEUTRAL, LABEL_PRESETS, LABEL_STYLES, LABEL_ANIMS, labelDesign, labelAnimMs, drawLabel, labelLayout, setLabelImages };
 })();

@@ -29,12 +29,22 @@ func buildScroll(px []byte, sw, sh int, premult bool) (*Layer, *Layer) {
 	return L0, L1
 }
 
+/*
+how far it moves in one output frame: a whole number of pixels, or a half (Dec 2026). Any other amount makes the
+
+	steps uneven — 2.17 px a frame is 2, 2, 2, 2, 2, 3 … and every sixth frame the text jumps — so the speed is rounded
+	to the nearest half pixel a frame: whole ones move exactly the same every frame, halves alternate evenly.
+*/
+func scrollStep(speed, dt float64) float64 {
+	return math.Max(0.5, math.Round(speed*dt/1000*2)/2)
+}
+
 // moves it on by one output frame; true when its last round has just gone by
 func (s *Scroll) step(dt float64) bool {
 	if s.done {
 		return false
 	}
-	s.pos += s.speed * dt / 1000
+	s.pos += scrollStep(s.speed, dt)
 	cw := float64(s.cx1 - s.cx0)
 	if s.loops <= 0 {
 		for s.sw > 0 && s.pos > cw+float64(s.sw) {
