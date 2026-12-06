@@ -6811,10 +6811,11 @@
   function deckBlock(draw) {
     const box = el('div', { class: 'midi-status row wrap deck-status' }, el('b', null, '🎛 Stream Deck'), el('span', { class: 'muted deck-st' }, '…'), el('span', { class: 'grow' }),
       el('label', { class: 'row', style: 'gap:6px' }, el('input', { type: 'checkbox', checked: deckOn(), onchange: e => { settings.deck = e.target.checked; saveSettings(); deckPublish(); logEvent('KEYS', `Stream Deck plug-in ${settings.deck ? 'allowed' : 'off'}`); setTimeout(draw, 300); } }), 'Allow the Stream Deck plug-in'),
-      el('button', { class: 'btn small primary', disabled: !S || !S.deckPlugin, title: 'Saves the plug-in to Downloads and opens it — the Stream Deck app installs it', onclick: async () => {
-        const r = await S.deckPlugin();
-        if (r && r.error && !r.path) toast(r.error, 'error');
-        else { toast('The Stream Deck app is installing the plug-in — then drag “Live Studio button” onto a key and pick the action.'); logEvent('KEYS', `Stream Deck plug-in opened: ${r.path}`); }
+      el('button', { class: 'btn small primary', disabled: !S || !S.deckPlugin, title: 'Puts the plug-in into the Stream Deck program and restarts it', onclick: async () => {
+        const r = await S.deckPlugin().catch(e => ({ error: e.message }));
+        if (r && r.error === 'nodeck') { toast('The Stream Deck program is not installed on this computer — install it from elgato.com (Stream Deck software), then press this button again.', 'error'); logEvent('KEYS', 'Stream Deck plug-in: the Stream Deck program is not installed'); }
+        else if (r && r.error) { toast(r.error, 'error'); logEvent('KEYS', `Stream Deck plug-in: ${r.error}`); }
+        else { toast(r.restarted ? 'Plug-in installed — the Stream Deck program is starting again. Then drag “Live Studio button” (in the Live Studio group on the right) onto a key and pick the action.' : 'Plug-in installed — start the Stream Deck program (or restart it). Then drag “Live Studio button” onto a key and pick the action.'); logEvent('KEYS', `Stream Deck plug-in installed: ${r.path}${r.restarted ? ' (Stream Deck restarted)' : ''}`); }
       } }, 'Install the plug-in'));
     const st = box.querySelector('.deck-st');
     const upd = async () => {

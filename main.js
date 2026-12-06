@@ -642,15 +642,56 @@ function deckServe(on) {
   deck.server = srv;
 }
 ipcMain.on('deck:enable', (e, on) => deckServe(on));
-// the plug-in file: copied to Downloads and opened — the Stream Deck app then installs it
+/* Installing the plug-in: straight into the Stream Deck app's plug-in folder (no file to open — on some computers Windows
+   does not know which program opens a .streamDeckPlugin file), then the Stream Deck app is restarted so it loads it.
+   The Microsoft Store copy of the Stream Deck app keeps its folder elsewhere: both are looked for. */
+function deckDirs() {
+  const out = [], roam = app.getPath('appData'), local = process.env.LOCALAPPDATA || path.join(roam, '..', 'Local');
+  out.push(path.join(roam, 'Elgato', 'StreamDeck'));
+  try { for (const d of fs.readdirSync(path.join(local, 'Packages'))) if (/elgato/i.test(d) && /streamdeck/i.test(d)) out.push(path.join(local, 'Packages', d, 'LocalCache', 'Roaming', 'Elgato', 'StreamDeck')); } catch (e) { /* */ }
+  if (process.platform === 'darwin') out.push(path.join(app.getPath('home'), 'Library', 'Application Support', 'com.elgato.StreamDeck'));
+  return out.filter(d => fs.existsSync(d));
+}
+function deckExe() {
+  const c = [path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Elgato', 'StreamDeck', 'StreamDeck.exe'), path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Elgato', 'StreamDeck', 'StreamDeck.exe')];
+  return c.find(p => fs.existsSync(p)) || null;
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 ipcMain.handle('deck:plugin', async () => {
-  const name = 'Live Studio.streamDeckPlugin';
-  const src = [path.join(process.resourcesPath || '', 'streamdeck', name), path.join(__dirname, 'resources', 'streamdeck', name)].find(p => fs.existsSync(p));
-  if (!src) return { error: 'The plug-in file is missing from this installation.' };
-  const dst = path.join(app.getPath('downloads'), name);
-  try { fs.copyFileSync(src, dst); } catch (e) { return { error: e.message }; }
-  const err = await shell.openPath(dst);
-  return err ? { path: dst, error: err } : { path: dst };
+  const folder = 'com.livestudio.deck.sdPlugin', file = 'Live Studio.streamDeckPlugin';
+  const src = [path.join(process.resourcesPath || '', 'streamdeck', folder), path.join(__dirname, 'streamdeck', folder)].find(p => fs.existsSync(path.join(p, 'manifest.json')));
+  const dirs = deckDirs();
+  if (!dirs.length) {
+    // no Stream Deck app here: the file goes to Downloads, for when it is installed
+    const zip = [path.join(process.resourcesPath || '', 'streamdeck', file), path.join(__dirname, 'resources', 'streamdeck', file)].find(p => fs.existsSync(p));
+    let saved = '';
+    if (zip) { try { saved = path.join(app.getPath('downloads'), file); fs.copyFileSync(zip, saved); } catch (e) { saved = ''; } }
+    return { error: 'nodeck', path: saved };
+  }
+  if (!src) return { error: 'The plug-in is missing from this installation.' };
+  const exe = process.platform === 'win32' ? deckExe() : null;
+  // the Stream Deck app closed first (it holds the plug-in's files), then the files copied in, then it is started again
+  let wasRunning = false;
+  if (process.platform === 'win32') {
+    wasRunning = await new Promise(res => require('child_process').execFile('tasklist', ['/FI', 'IMAGENAME eq StreamDeck.exe', '/NH'], { windowsHide: true, timeout: 8000 }, (err, out) => res(!err && /StreamDeck\.exe/i.test(out || ''))));
+    if (wasRunning) {
+      await new Promise(res => require('child_process').execFile('taskkill', ['/IM', 'StreamDeck.exe', '/F'], { windowsHide: true, timeout: 8000 }, () => res()));
+      await sleep(1500);
+    }
+  }
+  const done = [];
+  for (const d of dirs) {
+    const dst = path.join(d, 'Plugins', folder);
+    try {
+      fs.mkdirSync(path.join(d, 'Plugins'), { recursive: true });
+      fs.rmSync(dst, { recursive: true, force: true });
+      fs.cpSync(src, dst, { recursive: true });
+      done.push(dst);
+    } catch (e) { return { error: `Could not copy the plug-in into ${dst}: ${e.message}` }; }
+  }
+  let started = false;
+  if (exe) { try { spawn(exe, [], { detached: true, stdio: 'ignore', windowsHide: false }).unref(); started = true; } catch (e) { started = false; } }
+  return { path: done.join(' · '), restarted: started, wasRunning, exe: exe || '' };
 });
 
 /* ---------- global shortcuts (Dec 2026): chosen actions' keys work even when Live Studio is not in front ---------- */
