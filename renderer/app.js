@@ -2274,7 +2274,7 @@
     if (ev.kind === 'iso') { isoEvent(ev); return; }
     if (ev.type !== 'log' && extraEvent(ev)) return;
     // FFmpeg's own messages go to the log (the first 25 of each output — enough to see what went wrong)
-    if (ev.type === 'log') { rt.ffLines = rt.ffLines || {}; const n = rt.ffLines[ev.id] = (rt.ffLines[ev.id] || 0) + 1; if (n <= 25) logEvent('ENCODER', `${ev.kind}: ${String(ev.line).slice(0, 300)}`); }
+    if (ev.type === 'log') { rt.ffLines = rt.ffLines || {}; const n = rt.ffLines[ev.id] = (rt.ffLines[ev.id] || 0) + 1; const fin = /^(saving the recording|final MP4|could not make the final MP4)/.test(String(ev.line)); if (n <= 25 || fin) logEvent('ENCODER', `${ev.kind}: ${String(ev.line).slice(0, 300)}`); if (/^saving the recording/.test(String(ev.line))) toast('Saving the recording — do not close the program until it says “Recording saved”.'); }
     // (which outputs the engine encodes itself: engine/encoder.go)
     if (ev.type === 'engine-encoder') { logEvent('ENCODER', `${ev.kind}: encoded inside the native engine by ${ev.card} — FFmpeg only adds the sound and ${ev.kind === 'stream' ? 'sends' : 'saves'}`); rt.engEnc = rt.engEnc || {}; rt.engEnc[ev.kind] = ev.card; return; }
     if (ev.type === 'stats') {

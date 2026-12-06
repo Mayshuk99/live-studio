@@ -1535,7 +1535,8 @@ window.I18N_RU = {
     "Move pictures and web pages with the mouse on the Preview monitor": "Двигать картинки и веб-страницы мышкой на мониторе предпросмотра",
     "Drag it on the Preview monitor; pull its corner to change the size": "Перетащите её на мониторе предпросмотра; потяните за уголок, чтобы изменить размер",
     "Set up a Translation or Logo button first": "Сначала настройте кнопку перевода или логотипа",
-    "smoothest": "самая ровная"
+    "smoothest": "самая ровная",
+    "Saving the recording — do not close the program until it says “Recording saved”.": "Запись сохраняется — не закрывайте программу, пока не появится «Запись сохранена»."
   },
   tpl: [
     ["“{0}” not found — using the Windows default for now", "«{0}» не найдено — пока используется устройство Windows по умолчанию"],
@@ -1761,6 +1762,7 @@ window.I18N_RU = {
     ["Ticker: “{0}” on air", "Бегущая строка: «{0}» в эфир"],
     ["Line {0}", "Линия {0}"],
     ["Program colour: {0}", "Цвет программы: {0}"],
-    ["Cannot start: {0}", "Не удалось запустить: {0}"]
+    ["Cannot start: {0}", "Не удалось запустить: {0}"],
+    ["saving the recording: making the final MP4 ({0} GB) — do not close the program until it says “Recording saved”", "сохранение записи: собирается итоговый MP4 ({0} ГБ) — не закрывайте программу, пока не появится «Запись сохранена»"]
   ]
 };

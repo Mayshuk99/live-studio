@@ -337,6 +337,7 @@ class OutputManager extends EventEmitter {
     super();
     this.ffmpegPath = ffmpegPath;
     this.outs = new Map();
+    this.finishing = 0; // recordings being turned into their final MP4 right now
     this.n = 0;
   }
 
@@ -421,7 +422,15 @@ class OutputManager extends EventEmitter {
       }
       let file = null;
       if ((out.kind === 'record' || out.kind === 'native' || out.kind === 'iso') && partFile && fs.existsSync(partFile)) {
+        // (a long recording takes a while: the window is told, and quitting waits — see main.js, outputs.finishing)
+        let gb = 0;
+        try { gb = fs.statSync(partFile).size / 1e9; } catch (e) { gb = 0; }
+        const t0 = Date.now();
+        this.finishing++;
+        this.emit('event', { id, kind: o.kind, type: 'log', line: `saving the recording: making the final MP4 (${gb.toFixed(1)} GB) — do not close the program until it says “Recording saved”` });
         file = await this._finalize(partFile, finalFile).catch(() => partFile);
+        this.finishing--;
+        this.emit('event', { id, kind: o.kind, type: 'log', line: file === finalFile ? `final MP4 ready in ${((Date.now() - t0) / 1000).toFixed(1)} s` : `could not make the final MP4 — the recording is kept as it was recorded: ${partFile}` });
       } else if (out.kind === 'iso' && finalFile && fs.existsSync(finalFile)) file = finalFile;
       this.emit('event', {
         id, kind: o.kind, type: 'exit', code, expected: out.stopping, file,
@@ -437,10 +446,12 @@ class OutputManager extends EventEmitter {
     return id;
   }
 
-  /* turn the crash-safe fragmented recording into a normal MP4 (fast, no re-encode) */
+  /* turn the crash-safe fragmented recording into a normal MP4 (fast, no re-encode). Dec 2026: without “faststart”, which
+     wrote the whole file a second time to put its index first — minutes for a 2-hour service, and nothing needs it
+     (players and YouTube uploads read the index at the end just as well) */
   _finalize(part, final) {
     return new Promise((resolve, reject) => {
-      const p = spawn(this.ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-i', part, '-map', '0', '-c', 'copy', '-movflags', '+faststart', '-y', final], { windowsHide: true });
+      const p = spawn(this.ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-i', part, '-map', '0', '-c', 'copy', '-y', final], { windowsHide: true });
       p.on('exit', code => {
         if (code === 0 && fs.existsSync(final)) { try { fs.unlinkSync(part); } catch (e) { /* keep */ } resolve(final); }
         else reject(new Error('remux failed'));

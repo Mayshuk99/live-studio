@@ -217,6 +217,8 @@ let uiLang = 'en';
 const UI_RU = {
   'Folder with VST3 plug-ins': 'Папка с плагинами VST3',
   'Keep streaming': 'Продолжать трансляцию', 'End stream and quit': 'Завершить трансляцию и выйти',
+  'Wait': 'Подождать', 'Close anyway': 'Всё равно закрыть', 'The recording is being saved': 'Запись сохраняется', 'The recording is still being saved.': 'Запись ещё сохраняется.',
+  'Wait until it says “Recording saved” (usually under a minute), then close the program.': 'Дождитесь сообщения «Запись сохранена» (обычно меньше минуты), затем закройте программу.',
   'You are live': 'Вы в эфире', 'You are live or recording right now.': 'Сейчас идёт трансляция или запись.',
   'Quitting will end the stream and finish the recording.': 'Выход завершит трансляцию и запись.',
   'Cancel': 'Отмена', 'Close without saving': 'Закрыть без сохранения', 'Could not save': 'Не удалось сохранить',
@@ -376,6 +378,14 @@ function createWindow() {
   win.on('closed', () => { for (const id of [...webPages.keys()]) webClose(id); app.quit(); });
   win.on('close', e => {
     if (closeOK) return;
+    // a recording still being made into its final MP4: closing now would leave it half done (Dec 2026)
+    if (outputs.finishing > 0) {
+      const r = dialog.showMessageBoxSync(win, {
+        type: 'warning', buttons: [T('Wait'), T('Close anyway')], defaultId: 0, cancelId: 0,
+        title: T('The recording is being saved'), message: T('The recording is still being saved.'), detail: T('Wait until it says “Recording saved” (usually under a minute), then close the program.')
+      });
+      if (r === 0) { e.preventDefault(); return; }
+    }
     const live = isLive || outputs.active;
     if (live) {
       const r = dialog.showMessageBoxSync(win, {
@@ -1006,7 +1016,7 @@ function setupUpdater() {
   autoUpdater.on('download-progress', p => sendUpdate('downloading', { percent: Math.round(p.percent) }));
   autoUpdater.on('update-downloaded', i => sendUpdate('ready', { version: i.version }));
   autoUpdater.on('error', err => sendUpdate('error', { message: String(err && err.message || err) }));
-  const check = () => { if (!outputs.active && updMode() !== 'off') autoUpdater.checkForUpdates().catch(() => {}); };
+  const check = () => { if (!outputs.active && !outputs.finishing && updMode() !== 'off') autoUpdater.checkForUpdates().catch(() => {}); };
   setTimeout(check, 4000);
   setInterval(check, 2 * 60 * 60 * 1000);
 }
@@ -1017,12 +1027,12 @@ ipcMain.handle('update:check', async () => {
 // the user chose to get the version that was found
 ipcMain.handle('update:download', async () => {
   if (!autoUpdater || !app.isPackaged) return { status: 'dev' };
-  if (outputs.active) return { status: 'error', message: 'Finish streaming/recording first.' };
+  if (outputs.active || outputs.finishing) return { status: 'error', message: 'Finish streaming/recording first.' };
   try { sendUpdate('downloading', { version: lastUpdate && lastUpdate.version }); await autoUpdater.downloadUpdate(); return { status: 'ok' }; }
   catch (e) { sendUpdate('error', { message: e.message }); return { status: 'error', message: e.message }; }
 });
 ipcMain.on('update:install', () => {
-  if (outputs.active) return;
+  if (outputs.active || outputs.finishing) return;
   if (!autoUpdater) return;
   (async () => {
     const save = askSave();
