@@ -4265,7 +4265,7 @@
     const spName = v => v <= 2 ? 'slow' : v <= 4 ? 'medium' : v <= 7 ? 'fast' : 'very fast';
     const posNow = T.pos;
     const rows = el('div', { class: 'tk-rows' },
-      slider({ label: 'Speed', min: 1, max: 10, step: 1, value: T.speed, reset: 4, fmt: spName, onInput: v => { T.speed = v; tkUpdate(); } }),
+      slider({ label: 'Speed', min: 1, max: 10, step: 1, value: T.speed, reset: 4, fmt: v => { const tr = x => (window.I18N ? window.I18N.tr(x) : x); return `${v} · ${tr(spName(v))}${Number.isInteger(window.LiveEngine.tickerStep({ speed: v }, engine.H || 1080)) ? ` · ${tr('smoothest')}` : ''}`; }, onInput: v => { T.speed = v; tkUpdate(); } }),
       el('div', { class: 'row wrap tk-line' }, el('span', { class: 'tk-k' }, 'Where'),
         [['bottom', 'Bottom'], ['top', 'Top'], ['above', 'Above the captions']].map(([k, l]) => chip(l, posNow === k, () => { T.pos = k; T.rect = { x: 0, y: tkPresetY(T, k), w: 1 }; tkUpdate(); refresh('ticker'); })),
         posNow === 'free' ? el('span', { class: 'muted' }, 'moved with the mouse') : null),

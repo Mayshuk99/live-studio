@@ -1534,7 +1534,8 @@ window.I18N_RU = {
     "Move the translation and the logo with the mouse on the Preview monitor": "Двигать перевод и логотип мышкой на мониторе предпросмотра",
     "Move pictures and web pages with the mouse on the Preview monitor": "Двигать картинки и веб-страницы мышкой на мониторе предпросмотра",
     "Drag it on the Preview monitor; pull its corner to change the size": "Перетащите её на мониторе предпросмотра; потяните за уголок, чтобы изменить размер",
-    "Set up a Translation or Logo button first": "Сначала настройте кнопку перевода или логотипа"
+    "Set up a Translation or Logo button first": "Сначала настройте кнопку перевода или логотипа",
+    "smoothest": "самая ровная"
   },
   tpl: [
     ["“{0}” not found — using the Windows default for now", "«{0}» не найдено — пока используется устройство Windows по умолчанию"],
