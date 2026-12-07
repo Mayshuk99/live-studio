@@ -909,3 +909,5 @@ body.pop-body .modal { position: fixed; }
 .key-row .gk.sel { opacity: 1; background: var(--accent); color: #fff; }
 .key-row .gk.bad { opacity: 1; background: #b45309; color: #fff; }
 .deck-status { margin-top: 6px; }
+.input-card .cam-snd { min-width: 74px; }
+.input-card .cam-snd.on { background: #15803d; border-color: #16a34a; color: #fff; }

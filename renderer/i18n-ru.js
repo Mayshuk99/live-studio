@@ -1536,7 +1536,14 @@ window.I18N_RU = {
     "Drag it on the Preview monitor; pull its corner to change the size": "Перетащите её на мониторе предпросмотра; потяните за уголок, чтобы изменить размер",
     "Set up a Translation or Logo button first": "Сначала настройте кнопку перевода или логотипа",
     "smoothest": "самая ровная",
-    "Saving the recording — do not close the program until it says “Recording saved”.": "Запись сохраняется — не закрывайте программу, пока не появится «Запись сохранена»."
+    "Saving the recording — do not close the program until it says “Recording saved”.": "Запись сохраняется — не закрывайте программу, пока не появится «Запись сохранена».",
+    "Card sound": "Звук карты",
+    "🔊 On": "🔊 Вкл",
+    "🔇 Off": "🔇 Выкл",
+    "The sound coming into this card is in the program — click to switch it off": "Звук, приходящий в эту карту, идёт в программу — нажмите, чтобы выключить",
+    "The sound coming into this card is off — click to switch it on": "Звук, приходящий в эту карту, выключен — нажмите, чтобы включить",
+    "— which sound device is this card? —": "— какое звуковое устройство у этой карты? —",
+    "Choose which sound device belongs to this card first.": "Сначала выберите, какое звуковое устройство принадлежит этой карте."
   },
   tpl: [
     ["“{0}” not found — using the Windows default for now", "«{0}» не найдено — пока используется устройство Windows по умолчанию"],

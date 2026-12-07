@@ -6227,6 +6227,47 @@
           }, { class: 'grow', title: 'Blackmagic direct: the card gives its pictures straight to the engine through Blackmagic’s own driver interface — no FFmpeg, less processor. If it does not work, the camera is captured the usual way by itself.' })),
       why ? el('div', { class: 'muted', style: 'font-size:.8em;margin-top:3px' }, `Blackmagic direct did not work: ${why}. Choose it again to retry.`) : null);
   }
+  /* the card's own sound (Dec 2026): a switch on each camera — the sound coming into that capture card (from the desk
+     over SDI/HDMI) on or off. It is an ordinary sound input in the mixer, found by the card's name (“Line In (Blackmagic
+     DeckLink Mini Recorder 4K Audio)” for a DeckLink Mini Recorder 4K), or made when switched on the first time. */
+  const isBmAudio = d => /blackmagic|decklink|intensity|ultrastudio/i.test(d.label) && d.id !== 'default' && d.id !== 'communications';
+  function camModel(cam) {
+    if (cam.direct && cam.direct.name) return cam.direct.name;
+    const m = /(decklink[^()]*|intensity[^()]*|ultrastudio[^()]*)/i.exec(cam.deviceLabel || '');
+    return m ? m[1].trim() : '';
+  }
+  const audioOf = (cam, dev) => show.audio.inputs.find(a => a.id === cam.soundIn) || (dev ? show.audio.inputs.find(a => a.deviceId === dev.id || (a.deviceLabel && a.deviceLabel === dev.label)) : null);
+  function camSoundDev(cam) {
+    const bm = rt.devices.audio.filter(isBmAudio), linked = show.audio.inputs.find(a => a.id === cam.soundIn);
+    if (linked) return rt.devices.audio.find(d => d.id === linked.deviceId) || bm.find(d => d.label === linked.deviceLabel) || null;
+    if (cam.soundDev) { const d = bm.find(x => x.id === cam.soundDev); if (d) return d; }
+    const model = camModel(cam).toLowerCase();
+    return (model && bm.find(d => d.label.toLowerCase().includes(model))) || null;
+  }
+  function camSoundRow(cam) {
+    const bm = rt.devices.audio.filter(isBmAudio);
+    if (!bm.length) return null;
+    const dev = camSoundDev(cam), inp = audioOf(cam, dev), on = !!(inp && !inp.mute);
+    const setOn = async want => {
+      let a = inp;
+      const d = dev || bm.find(x => x.id === cam.soundDev);
+      if (want && !a) {
+        if (!d) { toast('Choose which sound device belongs to this card first.', 'error'); return; }
+        a = { id: uid('in'), name: `${cam.name} — sound`, deviceId: d.id, channel: 'stereo', gain: 0, mute: false, delay: 0, lowcut: false, voice: false, pan: 0 };
+        rememberDevice(a, 'audio'); show.audio.inputs.push(a);
+        cam.soundIn = a.id; changed();
+        await openAudioInput(a, true);
+      } else if (a) {
+        a.mute = !want; cam.soundIn = a.id; mixer.update(a.id, a); changed();
+      }
+      logEvent('AUDIO', `${cam.name}: card sound ${want ? 'on' : 'off'}${a ? ` (${a.deviceLabel || a.name})` : ''}`);
+      refresh('inputs'); refresh('audio');
+    };
+    return el('div', { class: 'row', style: 'margin-top:6px;gap:8px' }, el('span', { class: 'muted', style: 'font-size:.85em;white-space:nowrap' }, 'Card sound'),
+      el('button', { class: 'btn small cam-snd' + (on ? ' on' : ''), title: on ? 'The sound coming into this card is in the program — click to switch it off' : 'The sound coming into this card is off — click to switch it on', onclick: () => setOn(!on) }, on ? '🔊 On' : '🔇 Off'),
+      dev ? el('span', { class: 'muted grow', translate: 'no', style: 'font-size:.8em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, dev.label)
+        : select([['', '— which sound device is this card? —'], ...bm.map(d => [d.id, d.label])], cam.soundDev || '', v => { cam.soundDev = v; const d = bm.find(x => x.id === v); const a = d ? show.audio.inputs.find(x => x.deviceId === d.id) : null; cam.soundIn = a ? a.id : ''; changed(); refresh('inputs'); }, { class: 'grow' }));
+  }
   RENDER.inputs = body => {
     body.innerHTML = '';
     put(body, el('div', { class: 'section', style: 'border:0;margin:0;padding:0' }, el('h4', null, 'Cameras & capture cards')));
@@ -6247,6 +6288,7 @@
             select([['', 'Automatic'], ...NAT.devices.video.map(v => [`${v.name}|${v.n}`, `${v.name} — card ${v.n + 1}${natExact(v, false, cam).length ? '' : (settings.output.fps || 59.94) > 30 && natExact(v, false, cam, (settings.output.fps || 59.94) / 2).length ? ' (1080i only)' : ` (no ${settings.output.fps} fps)`}`])],
               cam.native ? `${cam.native.name}|${cam.native.n}` : '', v => { const i = v.lastIndexOf('|'); cam.native = v ? { name: v.slice(0, i), n: +v.slice(i + 1) } : null; changed(); NAT.cams.delete(cam.id); natOpenCamera(cam); }, { class: 'grow' })) : null,
           directRow(cam),
+          camSoundRow(cam),
           el('div', { style: 'font-size:.85em;margin-top:5px' }, el('span', { dataset: { camStatus: cam.id } })))));
     }
     put(body, el('div', { class: 'row', style: 'margin-bottom:14px' },
