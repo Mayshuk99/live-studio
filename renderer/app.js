@@ -373,7 +373,7 @@
         const d = list.find(x => x.label === it.deviceLabel && !claimed.has(x.id))
           || list.find(x => devKey(x.label) === devKey(it.deviceLabel) && !claimed.has(x.id) && x.id !== 'default' && x.id !== 'communications')
           || list.find(x => devKey(x.label) === devKey(it.deviceLabel));
-        if (d) { it.deviceId = d.id; claimed.add(d.id); rememberDevice(it, kind); }
+        if (d) { if (kind === 'audio' && d.label !== it.deviceLabel) logEvent('AUDIO', `${it.name}: “${it.deviceLabel}” not found — using “${d.label}”`); it.deviceId = d.id; claimed.add(d.id); rememberDevice(it, kind); }
       }
     }
     changed();
@@ -6085,9 +6085,20 @@
 
   function inputSettings(a) {
     const isNew = !a;
-    const cfg = a ? clone(a) : { id: uid('in'), name: `Mic ${show.audio.inputs.length + 1}`, deviceId: (rt.devices.audio.find(d => /blackmagic|decklink/i.test(d.label)) || rt.devices.audio.find(d => /ssl/i.test(d.label)) || rt.devices.audio[0] || {}).id || '', channel: 'stereo', gain: 0, mute: false, delay: 0, lowcut: false, voice: false, pan: 0 };
-    const devSel = select(rt.devices.audio.map(d => [d.id, d.label]), cfg.deviceId, v => { cfg.deviceId = v; });
-    const chSel = select([['1', 'Input 1 (mono)'], ['2', 'Input 2 (mono)'], ['3', 'Input 3 (mono)'], ['4', 'Input 4 (mono)'], ['stereo', 'Inputs 1+2 as stereo'], ['mix', 'Inputs 1+2 mixed to mono']], cfg.channel, v => { cfg.channel = v; });
+    // a new input starts on the card the other inputs use (the main sound card — e.g. the SSL), else the SSL, else a capture card
+    const usual = show.audio.inputs.map(x => rt.devices.audio.find(d => d.id === x.deviceId && d.id !== 'default' && d.id !== 'communications')).find(Boolean);
+    const firstDev = usual || rt.devices.audio.find(d => /ssl/i.test(d.label) && d.id !== 'default' && d.id !== 'communications') || rt.devices.audio.find(d => /blackmagic|decklink/i.test(d.label)) || rt.devices.audio[0];
+    const cfg = a ? clone(a) : { id: uid('in'), name: `Mic ${show.audio.inputs.length + 1}`, deviceId: (firstDev || {}).id || '', channel: 'stereo', gain: 0, mute: false, delay: 0, lowcut: false, voice: false, pan: 0 };
+    // an existing input changes card / input at once (Dec 2026: before, only “Save” did it, and closing the window lost it)
+    const liveApply = what => {
+      if (isNew) return;
+      a.deviceId = cfg.deviceId; a.channel = cfg.channel;
+      rememberDevice(a, 'audio'); cfg.deviceLabel = a.deviceLabel; cfg.deviceIdx = a.deviceIdx;
+      logEvent('AUDIO', `${a.name}: ${what} → ${what === 'card' ? a.deviceLabel : a.channel}`);
+      changed(); openAudioInput(a, true).then(() => refresh('audio'));
+    };
+    const devSel = select(rt.devices.audio.map(d => [d.id, d.label]), cfg.deviceId, v => { cfg.deviceId = v; liveApply('card'); });
+    const chSel = select([['1', 'Input 1 (mono)'], ['2', 'Input 2 (mono)'], ['3', 'Input 3 (mono)'], ['4', 'Input 4 (mono)'], ['stereo', 'Inputs 1+2 as stereo'], ['mix', 'Inputs 1+2 mixed to mono']], cfg.channel, v => { cfg.channel = v; liveApply('input'); });
     const body = el('div', null,
       el('div', { class: 'field' }, el('span', null, 'Name'), el('input', { type: 'text', value: cfg.name, oninput: e => { cfg.name = e.target.value; } })),
       el('div', { class: 'grid2' },
@@ -6106,6 +6117,7 @@
         el('button', { class: 'btn primary', onclick: async () => {
           rememberDevice(cfg, 'audio');
           if (isNew) show.audio.inputs.push(cfg); else Object.assign(a, cfg);
+          logEvent('AUDIO', `${cfg.name}: ${isNew ? 'added' : 'saved'} · ${cfg.deviceLabel || cfg.deviceId} · ${cfg.channel}`);
           const target = isNew ? cfg : a;
           changed(); closeModal();
           await openAudioInput(target, true);
@@ -7248,5 +7260,5 @@
   function markGlitch() { logEvent('MARK', '>>> F9 pressed: glitch seen on screen / YouTube <<<'); logFlush(); toast('Marked in the log ✓ (F9)', 'ok'); }
   document.addEventListener('keydown', e => { if (e.key === 'F9') { e.preventDefault(); markGlitch(); } });
   startServiceLog();
-  window.__live = { Feed, engine, mixer, get show() { return show; }, settings, rt, take, takeShot, setPreview, addFiles, deckStep, refreshAll, startService, endService, showHold, toggleLabel, setBlack, toggleWeb, markGlitch, logFlush, switchEngine, NAT, goLive, togglePic, VSTR, vstSync, openDynamics, openSettings, openServiceEdit, openHoldDesigner, openMixer, openShortcuts, openYouTube, setLanguage, MIDI, midiMessage, tickerAir };
+  window.__live = { Feed, engine, mixer, get show() { return show; }, settings, rt, take, takeShot, setPreview, addFiles, deckStep, refreshAll, startService, endService, showHold, toggleLabel, setBlack, toggleWeb, markGlitch, logFlush, switchEngine, NAT, goLive, togglePic, VSTR, vstSync, openDynamics, openSettings, openServiceEdit, openHoldDesigner, openMixer, openShortcuts, inputSettings, openYouTube, setLanguage, MIDI, midiMessage, tickerAir };
 })();
