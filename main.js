@@ -217,7 +217,7 @@ let uiLang = 'en';
 const UI_RU = {
   'Folder with VST3 plug-ins': 'Папка с плагинами VST3',
   'Keep streaming': 'Продолжать трансляцию', 'End stream and quit': 'Завершить трансляцию и выйти',
-  'Wait': 'Подождать', 'Close anyway': 'Всё равно закрыть', 'The recording is being saved': 'Запись сохраняется', 'The recording is still being saved.': 'Запись ещё сохраняется.',
+  'Folder with slides (a SoftProjector presentation, or pictures)': 'Папка со слайдами (презентация SoftProjector или картинки)', 'Wait': 'Подождать', 'Close anyway': 'Всё равно закрыть', 'The recording is being saved': 'Запись сохраняется', 'The recording is still being saved.': 'Запись ещё сохраняется.',
   'Wait until it says “Recording saved” (usually under a minute), then close the program.': 'Дождитесь сообщения «Запись сохранена» (обычно меньше минуты), затем закройте программу.',
   'You are live': 'Вы в эфире', 'You are live or recording right now.': 'Сейчас идёт трансляция или запись.',
   'Quitting will end the stream and finish the recording.': 'Выход завершит трансляцию и запись.',
@@ -553,7 +553,13 @@ ipcMain.handle('media:convert', async (e, src, kind) => {
   } catch (err) { return { error: err.message }; }
 });
 // slides: PDF / PowerPoint pages as pictures, or the words of a text file
-ipcMain.handle('media:doc', (e, src) => MI.importDoc({ pdftoppm: pdftoppmPath() }, src, mediaDir(), p => {
+// a folder of pictures (a SoftProjector Pro presentation, exported slides, photos) as slide shows
+ipcMain.handle('media:folder-decks', async () => {
+  const r = await dialog.showOpenDialog(win, { title: T('Folder with slides (a SoftProjector presentation, or pictures)'), properties: ['openDirectory'] });
+  if (r.canceled || !r.filePaths.length) return null;
+  return { dir: r.filePaths[0], decks: MI.folderDecks(r.filePaths[0]) };
+});
+ipcMain.handle('media:doc', (e, src) => MI.importDoc({ pdftoppm: pdftoppmPath(), ffmpeg: ffmpegPath() }, src, mediaDir(), p => {
   if (win && !win.isDestroyed()) win.webContents.send('media:progress', Object.assign({ src }, p));
 }));
 ipcMain.handle('media:exists', (e, list) => (list || []).map(p => { try { return fs.statSync(p).isFile(); } catch (err) { return false; } }));

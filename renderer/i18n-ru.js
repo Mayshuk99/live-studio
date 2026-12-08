@@ -1543,7 +1543,13 @@ window.I18N_RU = {
     "The sound coming into this card is in the program — click to switch it off": "Звук, приходящий в эту карту, идёт в программу — нажмите, чтобы выключить",
     "The sound coming into this card is off — click to switch it on": "Звук, приходящий в эту карту, выключен — нажмите, чтобы включить",
     "— which sound device is this card? —": "— какое звуковое устройство у этой карты? —",
-    "Choose which sound device belongs to this card first.": "Сначала выберите, какое звуковое устройство принадлежит этой карте."
+    "Choose which sound device belongs to this card first.": "Сначала выберите, какое звуковое устройство принадлежит этой карте.",
+    "+ Slides from a folder (SoftProjector, pictures)": "+ Слайды из папки (SoftProjector, картинки)",
+    "A folder of pictures becomes one slide show: a SoftProjector Pro presentation (Documents → SoftProjector Pro → Presentations → its folder), exported slides or photos. Choosing the “Presentations” folder itself brings every presentation in it.": "Папка с картинками становится одним слайдшоу: презентация SoftProjector Pro (Документы → SoftProjector Pro → Presentations → её папка), выгруженные слайды или фото. Если выбрать саму папку «Presentations», добавятся все презентации из неё.",
+    "There are no pictures in this folder (or in the folders inside it).": "В этой папке (и в папках внутри неё) нет картинок.",
+    "This slide show is already here.": "Это слайдшоу уже добавлено.",
+    "These slide shows are already here.": "Эти слайдшоу уже добавлены.",
+    "There are no pictures in this folder.": "В этой папке нет картинок."
   },
   tpl: [
     ["“{0}” not found — using the Windows default for now", "«{0}» не найдено — пока используется устройство Windows по умолчанию"],
@@ -1770,6 +1776,8 @@ window.I18N_RU = {
     ["Line {0}", "Линия {0}"],
     ["Program colour: {0}", "Цвет программы: {0}"],
     ["Cannot start: {0}", "Не удалось запустить: {0}"],
-    ["saving the recording: making the final MP4 ({0} GB) — do not close the program until it says “Recording saved”", "сохранение записи: собирается итоговый MP4 ({0} ГБ) — не закрывайте программу, пока не появится «Запись сохранена»"]
+    ["saving the recording: making the final MP4 ({0} GB) — do not close the program until it says “Recording saved”", "сохранение записи: собирается итоговый MP4 ({0} ГБ) — не закрывайте программу, пока не появится «Запись сохранена»"],
+    ["Slide show added: {0} — PageUp / PageDown to step through.", "Слайдшоу добавлено: {0} — листайте PageUp / PageDown."],
+    ["{0} slide shows added.", "Добавлено слайдшоу: {0}."]
   ]
 };

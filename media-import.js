@@ -345,9 +345,50 @@ function readText(src) {
 }
 
 /* one entry for the window: any document → { pages: [png …] } or { text: [slide …] } or { error } */
+/* a folder of pictures as one slide show (Dec 2026): a SoftProjector Pro presentation (slide-001.png … and its
+   presentation.json), a folder of exported slides or of photos. In name order, numbers as numbers (2 before 10).
+   Pictures a browser shows are used where they are; others (HEIC, TIFF, PSD, RAW …) are made into JPEGs once. */
+const WEB_IMG = ['png', 'jpg', 'jpeg', 'jfif', 'gif', 'webp', 'avif', 'bmp', 'svg'];
+function folderImages(dir) {
+  let names = [];
+  try { names = fs.readdirSync(dir).filter(f => !f.startsWith('.') && EXT.image.includes(extOf(f)) && fs.statSync(path.join(dir, f)).isFile()); } catch (e) { names = []; }
+  return names.sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })).map(f => path.join(dir, f));
+}
+function folderName(dir) {
+  try { const m = JSON.parse(fs.readFileSync(path.join(dir, 'presentation.json'), 'utf8')); if (m && m.name) return String(m.name); } catch (e) { /* not a SoftProjector one */ }
+  return path.basename(dir).replace(/\s+\(\d+\)$/, '');
+}
+// the slide shows in a folder: the folder itself if it has pictures, otherwise each folder inside it that has
+// (picking SoftProjector Pro's “Presentations” folder brings every presentation at once)
+function folderDecks(dir) {
+  if (folderImages(dir).length) return [{ path: dir, name: folderName(dir), count: folderImages(dir).length }];
+  const out = [];
+  try {
+    for (const n of fs.readdirSync(dir).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))) {
+      const d = path.join(dir, n);
+      if (n.startsWith('.') || n === 'Decks' || !fs.statSync(d).isDirectory()) continue;
+      const c = folderImages(d).length;
+      if (c) out.push({ path: d, name: folderName(d), count: c });
+    }
+  } catch (e) { /* unreadable */ }
+  return out;
+}
+async function folderPages(tools, dir, mediaDir, say) {
+  const imgs = folderImages(dir);
+  if (!imgs.length) return { error: 'There are no pictures in this folder.' };
+  const pages = [];
+  for (let i = 0; i < imgs.length; i++) {
+    const f = imgs[i];
+    if (WEB_IMG.includes(extOf(f)) || !tools.ffmpeg) pages.push(f);
+    else { const r = await convertImage(tools.ffmpeg, f, mediaDir, () => {}).catch(() => null); pages.push(r && r.path ? r.path : f); }
+    say(Math.round((i + 1) / imgs.length * 100), 'pictures');
+  }
+  return { pages, name: folderName(dir) };
+}
 async function importDoc(tools, src, mediaDir, onProgress) {
   const e = extOf(src), say = (pct, stage) => onProgress && onProgress({ percent: pct, stage });
   try {
+    if (fs.existsSync(src) && fs.statSync(src).isDirectory()) return await folderPages(tools, src, mediaDir, say);
     if (EXT.text.includes(e)) return readText(src);
     if (e === 'key') return { error: 'Keynote files cannot be opened on Windows. In Keynote: File → Export To → PDF (or PowerPoint), then add that file.' };
     if (e === 'pages') return { error: 'Pages files cannot be opened on Windows. In Pages: File → Export To → PDF (or Word), then add that file.' };
@@ -358,4 +399,4 @@ async function importDoc(tools, src, mediaDir, onProgress) {
   } catch (err) { return { error: err.message }; }
 }
 
-module.exports = { EXT, ALL_EXT, classify, convertVideo, convertAudio, convertImage, importDoc, readText, textPages, rtfLines, docxLines, odtLines, plainText, unzip, probe, listPages };
+module.exports = { EXT, ALL_EXT, classify, convertVideo, convertAudio, convertImage, importDoc, folderDecks, folderImages, readText, textPages, rtfLines, docxLines, odtLines, plainText, unzip, probe, listPages };

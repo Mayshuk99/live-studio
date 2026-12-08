@@ -1283,13 +1283,26 @@
   // PDF / PowerPoint / text → a deck
   async function addDeck(p) {
     if (!S.importDoc) { toast('Slides need the installed app.', 'error'); return null; }
-    const f = { id: uid('file'), name: p.name.replace(/\.[^.]+$/, ''), path: p.path, doc: p.path, kind: 'deck', loop: false, color: clone(NEUTRAL) };
+    const f = { id: uid('file'), name: p.folder ? p.name : p.name.replace(/\.[^.]+$/, ''), path: p.path, doc: p.path, kind: 'deck', loop: false, color: clone(NEUTRAL) };
     show.files.push(f); rt.files.set(f.id, { ok: false, text: 'Opening…' }); refreshAll();
-    logEvent('FILES', `added ${p.name} (slides)`);
+    logEvent('FILES', `added ${p.name} (slides${p.folder ? ' from a folder' : ''})`);
     const r = await importInto(f);
     if (!r) { show.files = show.files.filter(x => x !== f); rt.files.delete(f.id); refreshAll(); return null; }
     changed(); await loadFile(f);
     return f;
+  }
+  // a folder of pictures → slide show(s): one folder, or every presentation folder inside the one chosen
+  async function addFolderDecks() {
+    if (!S.folderDecks) { toast('Slides need the installed app.', 'error'); return; }
+    const r = await S.folderDecks();
+    if (!r) return;
+    if (!r.decks.length) { toast('There are no pictures in this folder (or in the folders inside it).', 'error'); return; }
+    const have = new Set(show.files.filter(f => f.kind === 'deck').map(f => f.doc));
+    const todo = r.decks.filter(d => !have.has(d.path));
+    if (!todo.length) { toast(r.decks.length === 1 ? 'This slide show is already here.' : 'These slide shows are already here.'); return; }
+    let n = 0;
+    for (const d of todo) { if (await addDeck({ name: d.name, path: d.path, folder: true })) n++; }
+    if (n) toast(n === 1 ? `Slide show added: ${todo[0].name} — PageUp / PageDown to step through.` : `${n} slide shows added.`);
   }
   async function importInto(f) {
     const r = await S.importDoc(f.doc, d => {
@@ -6308,7 +6321,9 @@
           f.kind === 'deck' ? deckControls(f) : f.kind !== 'image' ? el('div', { style: 'margin-top:5px' }, check(' Loop', f.loop, v => { f.loop = v; const m = rt.files.get(f.id); if (m && m.el) m.el.loop = v; changed(); })) : null,
           !st.ok ? el('button', { class: 'btn small', style: 'margin-top:5px', onclick: () => loadFile(f) }, 'Try again') : null)));
     }
-    put(body, el('button', { class: 'btn', title: 'Video (MP4, MOV/ProRes, AVI, WMV, MPEG, MXF, MKV …), pictures (JPEG, PNG, HEIC, TIFF, PSD, RAW …), sound (MP3, WAV, AIFF, WMA, FLAC …), slides (PDF, PowerPoint, Word, text)', onclick: addFiles }, '+ Add video / picture / music / slides'));
+    put(body, el('div', { class: 'row wrap', style: 'gap:8px' },
+      el('button', { class: 'btn', title: 'Video (MP4, MOV/ProRes, AVI, WMV, MPEG, MXF, MKV …), pictures (JPEG, PNG, HEIC, TIFF, PSD, RAW …), sound (MP3, WAV, AIFF, WMA, FLAC …), slides (PDF, PowerPoint, Word, text)', onclick: addFiles }, '+ Add video / picture / music / slides'),
+      el('button', { class: 'btn', title: 'A folder of pictures becomes one slide show: a SoftProjector Pro presentation (Documents → SoftProjector Pro → Presentations → its folder), exported slides or photos. Choosing the “Presentations” folder itself brings every presentation in it.', onclick: addFolderDecks }, '+ Slides from a folder (SoftProjector, pictures)')));
     refreshInputStatus();
   };
   function addNetSource() {

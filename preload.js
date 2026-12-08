@@ -61,6 +61,7 @@ contextBridge.exposeInMainWorld('studio', {
     return ipcRenderer.invoke('media:convert', p, kind || 'video').finally(() => ipcRenderer.removeListener('media:progress', h));
   },
   pickFolder: () => ipcRenderer.invoke('folder:pick'),
+  folderDecks: () => ipcRenderer.invoke('media:folder-decks'),
   openFolder: p => ipcRenderer.invoke('folder:open', p),
   showFile: p => ipcRenderer.invoke('file:show', p),
   exportShow: obj => ipcRenderer.invoke('show:export', obj),

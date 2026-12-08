@@ -715,3 +715,11 @@ The sound coming into this card is in the program — click to switch it off	З�
 The sound coming into this card is off — click to switch it on	Звук, приходящий в эту карту, выключен — нажмите, чтобы включить
 — which sound device is this card? —	— какое звуковое устройство у этой карты? —
 Choose which sound device belongs to this card first.	Сначала выберите, какое звуковое устройство принадлежит этой карте.
++ Slides from a folder (SoftProjector, pictures)	+ Слайды из папки (SoftProjector, картинки)
+A folder of pictures becomes one slide show: a SoftProjector Pro presentation (Documents → SoftProjector Pro → Presentations → its folder), exported slides or photos. Choosing the “Presentations” folder itself brings every presentation in it.	Папка с картинками становится одним слайдшоу: презентация SoftProjector Pro (Документы → SoftProjector Pro → Presentations → её папка), выгруженные слайды или фото. Если выбрать саму папку «Presentations», добавятся все презентации из неё.
+There are no pictures in this folder (or in the folders inside it).	В этой папке (и в папках внутри неё) нет картинок.
+This slide show is already here.	Это слайдшоу уже добавлено.
+These slide shows are already here.	Эти слайдшоу уже добавлены.
+Slide show added: {0} — PageUp / PageDown to step through.	Слайдшоу добавлено: {0} — листайте PageUp / PageDown.
+{0} slide shows added.	Добавлено слайдшоу: {0}.
+There are no pictures in this folder.	В этой папке нет картинок.
