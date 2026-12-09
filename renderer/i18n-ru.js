@@ -1787,6 +1787,9 @@ window.I18N_RU = {
     ["Cannot start: {0}", "Не удалось запустить: {0}"],
     ["saving the recording: making the final MP4 ({0} GB) — do not close the program until it says “Recording saved”", "сохранение записи: собирается итоговый MP4 ({0} ГБ) — не закрывайте программу, пока не появится «Запись сохранена»"],
     ["Slide show added: {0} — PageUp / PageDown to step through.", "Слайдшоу добавлено: {0} — листайте PageUp / PageDown."],
-    ["{0} slide shows added.", "Добавлено слайдшоу: {0}."]
+    ["{0} slide shows added.", "Добавлено слайдшоу: {0}."],
+    ["Next slide — {0}", "Следующий слайд — {0}"],
+    ["Previous slide — {0}", "Предыдущий слайд — {0}"],
+    ["Slide show on / off — {0}", "Слайдшоу вкл / выкл — {0}"]
   ]
 };

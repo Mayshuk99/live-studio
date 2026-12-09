@@ -1300,7 +1300,7 @@
     const A = deckAuto(f);
     A.on = typeof on === 'boolean' ? on : !A.on;
     logEvent('FILES', `${f.name}: slide show ${A.on ? `on · every ${A.sec} s${A.loop ? ' · round and round' : ''}` : 'off'}`);
-    changed(); deckAutoRun(f); refresh('inputs'); refresh('media');
+    changed(); deckAutoRun(f); refresh('inputs'); refresh('media'); refresh('shots');
   }
   function deckControls(f) {
     const n = deckCount(f), D = deckState(f);
@@ -3514,6 +3514,16 @@
         el('span', { class: 'badge' }),
         mediaOf(s).length ? el('span', { class: 'film' }, '🎞') : null,
         (() => { const f = fileById(s.main && s.main.source); return f && f.kind === 'deck' ? el('span', { class: 'deck-tile', title: 'Slide — PageUp / PageDown to step through', dataset: { deckTile: f.id, total: deckCount(f) } }, `${deckState(f).page + 1}/${deckCount(f)}`) : null; })(),
+        // ◀ ▶ right on a slides shot: steps its slides without opening anything (Dec 2026)
+        (() => {
+          const f = fileById(s.main && s.main.source);
+          if (!f || f.kind !== 'deck' || deckCount(f) < 2) return null;
+          const stop = e => { e.stopPropagation(); e.preventDefault(); };
+          const btn = (d, t, k) => el('button', { class: 'deck-step', title: t, onclick: e => { stop(e); deckGo(f, deckState(f).page + d); }, ondblclick: stop, onmousedown: e => e.stopPropagation() }, d < 0 ? '◀' : '▶', k ? keyChip(k) : null);
+          return el('div', { class: 'deck-steps', draggable: 'false', ondragstart: stop },
+            btn(-1, 'Previous slide', 'deckP:' + f.id), btn(1, 'Next slide', 'deckN:' + f.id),
+            el('button', { class: 'deck-step deck-play' + (f.auto && f.auto.on ? ' on' : ''), title: f.auto && f.auto.on ? 'The slides step on by themselves — click to stop' : 'Step through the slides by themselves', onclick: e => { stop(e); deckSlideshow(f); refresh('shots'); }, ondblclick: stop }, f.auto && f.auto.on ? '■' : '⏵'));
+        })(),
         el('button', { class: 'edit', title: 'Edit shot', onclick: e => { e.stopPropagation(); editShot(s.id); } }, '✎'),
         el('button', { class: 'edit hide-btn', title: hid ? 'Show this shot again' : 'Hide this shot from the list', onclick: e => { e.stopPropagation(); s.hidden = !hid; changed(); refresh('shots'); } }, hid ? '👁 Show' : '🚫'),
         el('div', { class: 'meta' }, el('span', { class: 'nm' }, s.name), hid ? el('span', { class: 'muted', style: 'font-size:.75em' }, 'hidden') : keyChip('shot:' + s.id)));
@@ -6814,6 +6824,11 @@
     visShots.forEach((sh, i) => A('air:' + sh.id, 'Shots — straight to air', sh.name, i < 9 ? `Shift+Digit${i + 1}` : '', () => takeShot(sh.id, 'auto')));
     A('deckNext', 'Slides (PDF / PowerPoint / text)', 'Next slide (presentation clickers send this)', 'PageDown', () => deckStep(1));
     A('deckPrev', 'Slides (PDF / PowerPoint / text)', 'Previous slide', 'PageUp', () => deckStep(-1));
+    for (const f of show.files.filter(x => x.kind === 'deck')) {
+      A('deckN:' + f.id, 'Slides (PDF / PowerPoint / text)', `Next slide — ${f.name}`, '', () => deckGo(f, deckState(f).page + 1));
+      A('deckP:' + f.id, 'Slides (PDF / PowerPoint / text)', `Previous slide — ${f.name}`, '', () => deckGo(f, deckState(f).page - 1));
+      A('deckA:' + f.id, 'Slides (PDF / PowerPoint / text)', `Slide show on / off — ${f.name}`, '', () => { deckSlideshow(f); refresh('shots'); });
+    }
     A('deckAuto', 'Slides (PDF / PowerPoint / text)', 'Slide show on / off (the slides on air)', '', () => { const f = deckNow(); if (!f) toast('No slides on air or in Preview.', ''); else deckSlideshow(f); });
     A('goLive', 'Streaming', 'Go live', '', () => { if (!rt.live) goLive(); });
     A('endLive', 'Streaming', 'End stream (press twice)', '', () => { if (rt.live) $('#btnLive').click(); });
@@ -6917,6 +6932,8 @@
         case 'goLive': case 'endLive': st = rt.live ? 'on' : ''; break;
         case 'rec': st = rt.rec ? 'on' : ''; break;
         case 'deckAuto': { const f = deckNow(); st = f && f.auto && f.auto.on ? 'on' : ''; break; }
+        case 'deckA': { const f = fileById(id); st = f && f.auto && f.auto.on ? 'on' : ''; short = '⏵ ' + (f ? f.name : ''); break; }
+        case 'deckN': case 'deckP': { const f = fileById(id); short = (k === 'deckN' ? '▶ ' : '◀ ') + (f ? f.name : ''); break; }
         case 'take': case 'cut': st = cued ? 'cue' : ''; break;
         default: break;
       }

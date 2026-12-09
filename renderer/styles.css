@@ -912,3 +912,10 @@ body.pop-body .modal { position: fixed; }
 .input-card .cam-snd { min-width: 74px; }
 .input-card .cam-snd.on { background: #15803d; border-color: #16a34a; color: #fff; }
 .deck-auto.on { background: #15803d; border-color: #16a34a; color: #fff; }
+/* ◀ ▶ on a slides shot (Dec 2026) */
+.shot .deck-steps { position: absolute; left: 6px; right: 6px; top: 36%; display: flex; justify-content: space-between; align-items: center; pointer-events: none; }
+.shot .deck-step { pointer-events: auto; background: rgba(0,0,0,.66); color: #fff; border: 1px solid rgba(255,255,255,.25); border-radius: 8px; padding: 4px 9px; font-size: 1.05em; line-height: 1.1; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
+.shot .deck-step:hover { background: rgba(0,0,0,.85); border-color: #fff; }
+.shot .deck-step .keychip { font-size: .62em; }
+.shot .deck-play { position: absolute; left: 50%; transform: translateX(-50%); padding: 4px 8px; }
+.shot .deck-play.on { background: #15803d; border-color: #16a34a; }
