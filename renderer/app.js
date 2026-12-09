@@ -953,6 +953,13 @@
       if (!bg && g.bg) natNote(M, 'gbg' + sh.id, `“${sh.name}”: the green screen background is not in the native engine yet — black for now`);
       b.green = { cb: +g.cb.toFixed(4), cr: +g.cr.toFixed(4), sim: +g.sim.toFixed(4), smooth: +g.smooth.toFixed(4), spill: +g.spill.toFixed(4), bg: bg ? { src: bg } : null };
     }
+    const mr = window.LiveEngine.mainRect(sh, engine.W, engine.H); // the picture made smaller and placed anywhere
+    if (mr) {
+      const P = sh.main.place, bg = natSource(M, P.bg || '#000000');
+      if (bg === false) return false;
+      if (!bg && P.bg) natNote(M, 'mbg' + sh.id, `“${sh.name}”: the background around the picture is not in the native engine yet — black for now`);
+      b.place = { rect: mr.map(v => +v.toFixed(4)), border: !!P.border, bg: bg ? { src: bg } : null };
+    }
     const p = sh.pip;
     if (p && p.enabled && p.source) {
       const ps = natSource(M, p.source);
@@ -3640,11 +3647,13 @@
   const pad = el('div', { class: 'pad', title: 'Drag to move the frame · pull a corner to zoom in or out · scroll to zoom · click to centre · hold Alt to move without snapping' }, padCanvas, padBox);
   let padSl = {}; // the frame's sliders while the editor shows them (kept in step when the frame is dragged)
   function padLayer(s) { return rt.padTarget === 'pip' && s.pip.enabled ? s.pip : s.main; }
+  // the main picture's shape: the whole frame, or its box when it is placed smaller
+  const mainAspect = s => { const r = window.LiveEngine.mainRect(s, engine.W, engine.H); return r ? (r[2] * engine.W) / (r[3] * engine.H) : engine.W / engine.H; };
   const pipAspect = s => { const r = window.LiveEngine.pipRect(s.pip, engine.W, engine.H); return (r[2] * engine.W) / (r[3] * engine.H); };
 
   /* picture-in-picture: put the small picture anywhere, any size — drag it, pull its corners, or use the buttons */
-  function pipPanel(s) {
-    const p = s.pip, W = engine.W, H = engine.H, A = (W / H) / (16 / 9), keep = () => p.keep !== false;
+  function pipPanel(s, main) { // main: the same for the main picture (shot.main.place) — its box, and what shows around it
+    const p = main ? s.main.place : s.pip, W = engine.W, H = engine.H, A = (W / H) / (16 / 9), keep = () => p.keep !== false;
     const mx = 0.03, my = 0.03 * W / H; // the margin the ready-made positions keep from the edges
     const R = () => window.LiveEngine.pipRect(p, W, H);
     if (!p.rect) { const r = R(); p.rect = { x: r[0], y: r[1], w: r[2], h: r[3] }; } // older shows: corner + size → a free position, same place
@@ -3652,8 +3661,8 @@
     const handles = ['tl', 'tr', 'bl', 'br'].map(c => el('i', { class: `pip-h ${c}`, dataset: { c } }));
     const box = el('div', { class: 'pip-box', title: 'Drag to move · pull a corner to resize · hold Alt to place freely without snapping' }, img, ...handles);
     const area = el('div', { class: 'pip-area' }, bg, box);
-    engine.layerViews.set(bg, { shot: s.id, part: 'main' });
-    engine.layerViews.set(img, { shot: s.id, part: 'pip' });
+    engine.layerViews.set(bg, { shot: s.id, part: main ? 'bg' : 'main' });
+    engine.layerViews.set(img, { shot: s.id, part: main ? 'mainbox' : 'pip' });
     let sl = {};
     const pct = v => `${Math.round(v * 100)}%`;
     function place() {
@@ -3699,7 +3708,7 @@
       if (keep() && h > (c.includes('t') ? y1 : 1 - r[1])) { h = c.includes('t') ? y1 : 1 - r[1]; w = h / A; }
       setRect(c.includes('l') ? x1 - w : r[0], c.includes('t') ? y1 - h : r[1], w, h);
     });
-    const end = () => { if (drag) { drag = null; logEvent('SHOT', `“${s.name}” small picture at ${JSON.stringify(p.rect)}`); } };
+    const end = () => { if (drag) { drag = null; logEvent('SHOT', `“${s.name}” ${main ? 'main picture placed' : 'small picture'} at ${JSON.stringify(p.rect)}`); } };
     box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
     // ready-made positions (keep the size)
     const spots = [['tl', '↖'], ['tc', '↑'], ['tr', '↗'], ['ml', '←'], ['mc', '●'], ['mr', '→'], ['bl', '↙'], ['bc', '↓'], ['br', '↘']];
@@ -3714,14 +3723,15 @@
     sl.y = slider({ label: 'From top', min: 0, max: 1, step: 0.005, value: r0[1], reset: my, fmt: pct, onInput: v => { const r = R(); setRect(r[0], v, r[2], r[3]); } });
     requestAnimationFrame(place);
     return el('div', { style: 'margin-top:8px' },
-      el('div', { class: 'field' }, el('span', null, 'Small picture'), select(sourceOptions(false), p.source, v => { p.source = v; changed(); refresh('editor'); })),
+      main ? el('div', { class: 'field' }, el('span', null, 'Around the picture'), select([['#000000', '⬛ Black'], ['#ffffff', '⬜ White'], ...sourceOptions(false).filter(([v]) => v !== s.main.source)], p.bg || '#000000', v => { p.bg = v; changed(); refresh('editor'); }))
+        : el('div', { class: 'field' }, el('span', null, 'Small picture'), select(sourceOptions(false), p.source, v => { p.source = v; changed(); refresh('editor'); })),
       el('div', { class: 'field' }, el('span', null, 'Where it goes — drag it, pull a corner to resize'), area),
       el('div', { class: 'row wrap', style: 'gap:14px;margin:8px 0;align-items:flex-start' }, grid,
         el('div', { class: 'grow', style: 'min-width:220px' }, sizes, sl.w, sl.h || null, sl.x, sl.y)),
       el('div', { class: 'row wrap', style: 'gap:16px' },
         check(' Keep the 16:9 shape', keep(), v => { p.keep = v; const r = R(); setRect(r[0], r[1], r[2], v ? r[2] * A : r[3]); refresh('editor'); }),
         check(' White border', p.border !== false, v => { p.border = v; changed(); })),
-      el('div', { class: 'muted', style: 'font-size:.85em;margin-top:6px' }, 'To zoom into or move the picture inside the small box, use “Frame: small picture” at the top. Double-click a slider to reset it.'));
+      el('div', { class: 'muted', style: 'font-size:.85em;margin-top:6px' }, main ? 'To zoom into or move the picture inside its box, use the white frame at the top. Double-click a slider to reset it.' : 'To zoom into or move the picture inside the small box, use “Frame: small picture” at the top. Double-click a slider to reset it.'));
   }
   function padGeom(s) {
     const L = padLayer(s);
@@ -3731,7 +3741,7 @@
     let sr;
     if (sa > pa) { const h = r.width / sa; sr = { x: 0, y: (r.height - h) / 2, w: r.width, h }; }
     else { const w = r.height * sa; sr = { x: (r.width - w) / 2, y: 0, w, h: r.height }; }
-    const aspect = rt.padTarget === 'pip' && s.pip.enabled ? pipAspect(s) : engine.W / engine.H;
+    const aspect = rt.padTarget === 'pip' && s.pip.enabled ? pipAspect(s) : mainAspect(s);
     return { r, sr, L, uv: engine.uvFor(L.source, L.frame, aspect) };
   }
   function updatePadBox() {
@@ -3751,7 +3761,7 @@
     const L = padLayer(s);
     Object.assign(L.frame, patch);
     L.frame.zoom = clamp(L.frame.zoom, 1, 6);
-    const uv = engine.uvFor(L.source, L.frame, rt.padTarget === 'pip' && s.pip.enabled ? pipAspect(s) : engine.W / engine.H);
+    const uv = engine.uvFor(L.source, L.frame, rt.padTarget === 'pip' && s.pip.enabled ? pipAspect(s) : mainAspect(s));
     L.frame.x = uv[0] + uv[2] / 2; L.frame.y = uv[1] + uv[3] / 2; // keep inside the picture
     updatePadBox(); changed();
     const z = $('#zoomVal'); if (z) z.textContent = `${L.frame.zoom.toFixed(2)}×`;
@@ -3865,6 +3875,16 @@
       el('div', { class: 'row wrap', style: 'gap:14px;margin:8px 0;align-items:flex-start' }, fGrid,
         el('div', { class: 'grow', style: 'min-width:220px' }, fSizes, padSl.size, padSl.x, padSl.y)),
       el('div', { class: 'muted', style: 'font-size:.85em' }, 'Drag the white frame to move it, pull a corner to zoom in or out. Changes to a shot that is LIVE move smoothly on air, like a camera operator. Speed is in Settings.'),
+
+      el('div', { class: 'section' }, el('h4', null, 'Main picture: size & place'),
+        check(' Make the main picture smaller and put it anywhere in the frame', !!(s.main.place && s.main.place.on), v => {
+          const P = s.main.place || (s.main.place = { rect: { x: 0.05, y: 0.2, w: 0.6, h: 0.6 }, keep: true, border: false, bg: '#000000' });
+          P.on = v; rt.padTarget = 'main'; changed(); refresh('editor');
+          logEvent('SHOT', `“${s.name}” main picture ${v ? 'placed ' + JSON.stringify(P.rect) : 'fills the frame again'}`);
+        }),
+        s.main.place && s.main.place.on ? (s.green && s.green.on
+          ? el('div', { class: 'muted', style: 'font-size:.85em;margin-top:4px' }, 'While the green screen is on, the picture fills the frame (the green screen sets what is behind it).')
+          : pipPanel(s, true)) : null),
 
       el('div', { class: 'section' }, el('h4', null, 'Picture-in-picture'),
         check(' Show a second, small picture', s.pip.enabled, v => { s.pip.enabled = v; if (v && !s.pip.source) s.pip.source = (show.cameras[1] || show.cameras[0] || { id: 'bars' }).id; if (!v) rt.padTarget = 'main'; changed(); refresh('editor'); }),

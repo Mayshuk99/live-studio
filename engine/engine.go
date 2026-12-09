@@ -16,6 +16,14 @@ type Base struct {
 	Zoom, X, Y float64
 	Green      *Green // green screen: this picture keyed over Green.Bg
 	Pip        *Pip   // picture-in-picture on top
+	Place      *Place // the picture itself made smaller and placed anywhere (nil: it fills the frame)
+}
+
+// where the main picture goes when it does not fill the frame, and what shows around it
+type Place struct {
+	RX, RY, RW, RH float64
+	Border         bool
+	Bg             *Base // nil: black
 }
 
 // the small picture: its own source and framing, a box anywhere on the picture (parts of the whole, 0…1)
@@ -102,6 +110,7 @@ type Engine struct {
 	pvCams                     []string
 	kA, kS                     []byte // green screen: alpha and colour kept, per colour sample
 	pipFrame                   *Frame // the small picture, drawn at its own size
+	mainFrame                  *Frame // the main picture when it is placed smaller
 
 	clockCam  string
 	lastCount uint64
@@ -194,6 +203,24 @@ func baseOf(m Msg) *Base {
 				p.RX, p.RY, p.RW, p.RH = f(0), f(1), f(2), f(3)
 			}
 			b.Pip = p
+		}
+	}
+	if pm := m.obj("place"); pm != nil {
+		if r, ok := pm["rect"].([]any); ok && len(r) == 4 {
+			f := func(i int) float64 { v, _ := r[i].(float64); return v }
+			pl := &Place{RX: f(0), RY: f(1), RW: f(2), RH: f(3), Border: pm.boolean("border")}
+			if bm := pm.obj("bg"); bm != nil {
+				if bb := baseOf(bm); bb != nil {
+					bb.Green, bb.Pip, bb.Place = nil, nil, nil
+					if bb.Key == bb.Src {
+						bb.Key = b.Key + ":bg"
+					}
+					pl.Bg = bb
+				}
+			}
+			if pl.RW > 0 && pl.RH > 0 {
+				b.Place = pl
+			}
 		}
 	}
 	return b
@@ -578,6 +605,13 @@ func (e *Engine) renderBase(dst *Frame, b *Base, n uint64) {
 		e.drawPip(dst, b.Pip, n)
 		return
 	}
+	if b != nil && b.Place != nil { // the picture smaller, somewhere on its background
+		e.renderPlain(dst, b.Place.Bg, n, true)
+		pl := b.Place
+		e.drawBox(dst, b, pl.RX, pl.RY, pl.RW, pl.RH, pl.Border, n, &e.mainFrame)
+		e.drawPip(dst, b.Pip, n)
+		return
+	}
 	e.renderPlain(dst, b, n, true)
 	if b != nil {
 		e.drawPip(dst, b.Pip, n)
@@ -589,9 +623,14 @@ func (e *Engine) drawPip(dst *Frame, p *Pip, n uint64) {
 	if p == nil {
 		return
 	}
+	e.drawBox(dst, &p.Base, p.RX, p.RY, p.RW, p.RH, p.Border, n, &e.pipFrame)
+}
+
+// one picture at its own size into a scratch picture (kept in *cache), then copied into place (with a white border)
+func (e *Engine) drawBox(dst *Frame, b *Base, rx, ry, rw, rh float64, border bool, n uint64, cache **Frame) {
 	W, H := dst.W, dst.H
-	pw := int(p.RW*float64(W)+0.5) &^ 1
-	ph := int(p.RH*float64(H)+0.5) &^ 1
+	pw := int(rw*float64(W)+0.5) &^ 1
+	ph := int(rh*float64(H)+0.5) &^ 1
 	if pw < 16 || ph < 16 {
 		return
 	}
@@ -601,19 +640,19 @@ func (e *Engine) drawPip(dst *Frame, p *Pip, n uint64) {
 	if ph > H {
 		ph = H
 	}
-	px := int(p.RX*float64(W)+0.5) &^ 1
-	py := int(p.RY*float64(H)+0.5) &^ 1
+	px := int(rx*float64(W)+0.5) &^ 1
+	py := int(ry*float64(H)+0.5) &^ 1
 	px = max(0, min(px, W-pw))
 	py = max(0, min(py, H-ph))
-	sub := e.pipFrame
+	sub := *cache
 	if sub == nil || sub.W != pw || sub.H != ph {
 		sub = newFrame(pw, ph)
-		e.pipFrame = sub
+		*cache = sub
 	}
-	if !e.renderPlain(sub, &p.Base, n, true) {
+	if !e.renderPlain(sub, b, n, true) {
 		fillColor(sub, 18, 20, 26) // (not ready yet: dark, like the window shows it)
 	}
-	if p.Border {
+	if border {
 		fillRect(dst, px-4, py-4, pw+8, ph+8, 235, 128, 128)
 	}
 	blit(dst, sub, px, py)

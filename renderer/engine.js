@@ -108,6 +108,15 @@
     const mx = 0.03, my = 0.03 * W / H, c = p.corner || 'tr';
     return [c.includes('r') ? 1 - w - mx : mx, c.includes('t') ? my : 1 - h - my, w, h];
   }
+  /* the main picture made smaller and placed anywhere (shot.main.place: on, rect, keep, border, bg) → [x, y, w, h], or
+     null when it fills the picture. With a green screen on, the key fills the picture as before (the place waits). */
+  function mainRect(shot, W, H) {
+    const P = shot && shot.main && shot.main.place;
+    if (!P || !P.on || greenOf(shot)) return null;
+    const r = pipRect(P, W, H);
+    return r[2] >= 0.999 && r[3] >= 0.999 ? null : r;
+  }
+  const mainBg = shot => (shot.main.place && shot.main.place.bg) || '#000000';
   /* green screen of a shot → key settings for drawing (null when off). Strength, softness and spill work like OBS's
      chroma key (similarity / smoothness / key colour spill reduction); the native engine gets the same numbers. */
   function keyCbCr(hex) {
@@ -581,10 +590,13 @@
       const W = this.W, H = this.H;
       const g = greenOf(shot);
       if (g) out.push({ source: g.bg, frame: FILL, rect: [0, 0, 1, 1], bg: true }); // what shows where the green was
+      const mr = mainRect(shot, W, H);
+      if (mr) out.push({ source: mainBg(shot), frame: FILL, rect: [0, 0, 1, 1], bg: true }); // what shows around it
       out.push({
         source: shot.main.source,
         frame: smooth ? this._smooth(shot.id + ':m', shot.main.frame) : shot.main.frame,
-        rect: [0, 0, 1, 1],
+        rect: mr || [0, 0, 1, 1],
+        border: !!(mr && shot.main.place.border),
         key: g
       });
       const p = shot.pip;
@@ -780,6 +792,8 @@
           else if (kind === 'part') {
             const s = shot(id.shot);
             if (s && id.part === 'main') this._drawShot(Object.assign({}, s, { pip: null }), 1, false, false);
+            else if (s && id.part === 'mainbox') { const r = mainRect(s, this.W, this.H) || [0, 0, 1, 1]; this._video(s.main.source, [0, 0, 1, 1], this.uvFor(s.main.source, s.main.frame, (r[2] * this.W) / (r[3] * this.H)), 1, false); }
+            else if (s && id.part === 'bg') this._video(mainBg(s), [0, 0, 1, 1], this.uvFor(mainBg(s), FILL), 1, false);
             else if (s && s.pip && s.pip.source) { const r = pipRect(s.pip, this.W, this.H); this._video(s.pip.source, [0, 0, 1, 1], this.uvFor(s.pip.source, s.pip.frame, (r[2] * this.W) / (r[3] * this.H)), 1, false); }
           }
           else {
@@ -1470,5 +1484,5 @@
     return c;
   }
 
-  window.LiveEngine = { tickerGeom, drawTickerBar, tickerStrip, tickerText, tickerSpeed, tickerStep, tickerLoops, TICKER_STYLES, TICKER_SIZES, Engine, makeBars, keyCbCr, greenOf, GREEN_DEF, pipRect, NEUTRAL, LABEL_PRESETS, LABEL_STYLES, LABEL_ANIMS, labelDesign, labelAnimMs, drawLabel, labelLayout, setLabelImages };
+  window.LiveEngine = { tickerGeom, drawTickerBar, tickerStrip, tickerText, tickerSpeed, tickerStep, tickerLoops, TICKER_STYLES, TICKER_SIZES, Engine, makeBars, keyCbCr, greenOf, GREEN_DEF, pipRect, mainRect, NEUTRAL, LABEL_PRESETS, LABEL_STYLES, LABEL_ANIMS, labelDesign, labelAnimMs, drawLabel, labelLayout, setLabelImages };
 })();

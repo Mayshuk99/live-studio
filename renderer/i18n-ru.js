@@ -1563,7 +1563,14 @@ window.I18N_RU = {
     "Move the frame here (keeps the zoom)": "Переставить рамку сюда (масштаб сохраняется)",
     "Show this much of the picture (keeps the centre)": "Показать такую часть картинки (центр сохраняется)",
     "Whole picture, centred": "Вся картинка, по центру",
-    "Drag the white frame to move it, pull a corner to zoom in or out. Changes to a shot that is LIVE move smoothly on air, like a camera operator. Speed is in Settings.": "Тащите белую рамку, чтобы сдвинуть её, тяните за угол, чтобы увеличить или уменьшить. Если кадр в ЭФИРЕ, изменения идут плавно, как у оператора. Скорость — в настройках."
+    "Drag the white frame to move it, pull a corner to zoom in or out. Changes to a shot that is LIVE move smoothly on air, like a camera operator. Speed is in Settings.": "Тащите белую рамку, чтобы сдвинуть её, тяните за угол, чтобы увеличить или уменьшить. Если кадр в ЭФИРЕ, изменения идут плавно, как у оператора. Скорость — в настройках.",
+    "Around the picture": "Вокруг картинки",
+    "⬛ Black": "⬛ Чёрный",
+    "⬜ White": "⬜ Белый",
+    "To zoom into or move the picture inside its box, use the white frame at the top. Double-click a slider to reset it.": "Чтобы увеличить или сдвинуть картинку внутри её рамки, используйте белую рамку вверху. Двойной щелчок по ползунку — сброс.",
+    "Main picture: size & place": "Основная картинка: размер и место",
+    "Make the main picture smaller and put it anywhere in the frame": "Уменьшить основную картинку и поставить в любое место кадра",
+    "While the green screen is on, the picture fills the frame (the green screen sets what is behind it).": "Пока включён зелёный экран, картинка занимает весь кадр (фон задаёт зелёный экран)."
   },
   tpl: [
     ["“{0}” not found — using the Windows default for now", "«{0}» не найдено — пока используется устройство Windows по умолчанию"],
