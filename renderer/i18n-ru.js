@@ -1549,7 +1549,16 @@ window.I18N_RU = {
     "There are no pictures in this folder (or in the folders inside it).": "В этой папке (и в папках внутри неё) нет картинок.",
     "This slide show is already here.": "Это слайдшоу уже добавлено.",
     "These slide shows are already here.": "Эти слайдшоу уже добавлены.",
-    "There are no pictures in this folder.": "В этой папке нет картинок."
+    "There are no pictures in this folder.": "В этой папке нет картинок.",
+    "▶ Slide show": "▶ Слайдшоу",
+    "■ Stop slide show": "■ Остановить слайдшоу",
+    "Step through the slides by themselves": "Листать слайды автоматически",
+    "The slides step on by themselves — click to stop": "Слайды листаются сами — нажмите, чтобы остановить",
+    "every": "каждые",
+    "Round and round": "По кругу",
+    "Slide show on / off (the slides on air)": "Слайдшоу вкл / выкл (слайды в эфире)",
+    "Slide show": "Слайдшоу",
+    "Pictures": "Картинки"
   },
   tpl: [
     ["“{0}” not found — using the Windows default for now", "«{0}» не найдено — пока используется устройство Windows по умолчанию"],

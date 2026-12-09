@@ -911,3 +911,4 @@ body.pop-body .modal { position: fixed; }
 .deck-status { margin-top: 6px; }
 .input-card .cam-snd { min-width: 74px; }
 .input-card .cam-snd.on { background: #15803d; border-color: #16a34a; color: #fff; }
+.deck-auto.on { background: #15803d; border-color: #16a34a; color: #fff; }

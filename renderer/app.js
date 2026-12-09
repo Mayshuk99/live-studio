@@ -1134,6 +1134,7 @@
         engine.setSource(f.id, img, 'image');
         rt.files.set(f.id, { ok: true, el: img, url: null, text: deckText(f) });
         deckPreload(f);
+        if (f.auto && f.auto.on) deckAutoRun(f);
       } else if (f.kind === 'image') {
         const img = new Image(); img.src = url; await img.decode(); keepBlob(img, url);
         engine.setSource(f.id, img, 'image');
@@ -1198,7 +1199,7 @@
   const deckCount = f => (f.pages || f.textPages || []).length;
   const deckState = f => { let D = rt.decks.get(f.id); if (!D) { D = { page: 0, cache: new Map() }; rt.decks.set(f.id, D); } return D; };
   rt.decks = new Map(); rt.deckRemade = new Set();
-  const deckKind = f => f.textPages ? 'Text' : /\.pdf$/i.test(f.doc || '') ? 'PDF' : /\.(odp)$/i.test(f.doc || '') ? 'Slides' : 'PowerPoint';
+  const deckKind = f => f.textPages ? 'Text' : f.folder ? 'Pictures' : /\.pdf$/i.test(f.doc || '') ? 'PDF' : /\.(odp)$/i.test(f.doc || '') ? 'Slides' : /\.(pptx?|pptm|pps[xm]?|pot[xm]?)$/i.test(f.doc || '') ? 'PowerPoint' : 'Pictures';
   const deckText = f => `${deckKind(f)} · slide ${deckState(f).page + 1} of ${deckCount(f)}`;
   // a slide as a 1920×1080 picture: pages of another shape get black bars, so nothing is stretched
   async function deckImage(f, i) {
@@ -1249,9 +1250,10 @@
     return c;
   }
   function deckPreload(f) { const D = deckState(f); for (const i of [D.page + 1, D.page - 1]) if (i >= 0 && i < deckCount(f)) deckImage(f, i).catch(() => {}); }
-  async function deckGo(f, i) {
+  async function deckGo(f, i, auto) {
     const n = deckCount(f); if (!n) return;
     const D = deckState(f); i = clamp(i, 0, n - 1);
+    if (f.auto && f.auto.on) deckAutoRun(f); // (stepped — by hand or by the show — the next step waits the full time)
     if (i === D.page && rt.files.get(f.id) && rt.files.get(f.id).ok) return;
     D.page = i; rt.lastDeck = f.id;
     try {
@@ -1266,24 +1268,62 @@
     } catch (e) { toast(`Slide ${i + 1}: ${e.message}`, 'error'); }
   }
   // the deck the clicker drives: the one on air, otherwise the one in Preview, otherwise the last one used
-  function deckStep(d) {
+  function deckNow() {
     const deckOf = id => { const sh = getShot(id); if (!sh) return null; for (const s of [sh.main && sh.main.source, sh.pip && sh.pip.enabled ? sh.pip.source : null]) { const f = fileById(s); if (f && f.kind === 'deck') return f; } return null; };
     const f = deckOf(engine.programId) || deckOf(rt.previewId) || fileById(rt.lastDeck);
-    if (!f || f.kind !== 'deck') { toast('No slides on air or in Preview.', ''); return; }
+    return f && f.kind === 'deck' ? f : null;
+  }
+  function deckStep(d) {
+    const f = deckNow();
+    if (!f) { toast('No slides on air or in Preview.', ''); return; }
     deckGo(f, deckState(f).page + d);
+  }
+  /* slide show (Dec 2026): the slides step on by themselves every few seconds, round and round or stopping at the
+     last one. A slide stepped by hand (◀ ▶, clicker, Stream Deck) gets the full time again. */
+  const AUTO_SECS = [2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 30, 45, 60];
+  const deckAuto = f => f.auto || (f.auto = { on: false, sec: 6, loop: true });
+  const deckTimers = new Map();
+  function deckAutoRun(f) {
+    clearTimeout(deckTimers.get(f.id)); deckTimers.delete(f.id);
+    const A = f.auto;
+    if (!A || !A.on || !fileById(f.id)) return;
+    deckTimers.set(f.id, setTimeout(() => {
+      deckTimers.delete(f.id);
+      if (!fileById(f.id) || !f.auto || !f.auto.on) return;
+      const n = deckCount(f), D = deckState(f);
+      if (D.page < n - 1) deckGo(f, D.page + 1, true);
+      else if (A.loop && n > 1) deckGo(f, 0, true);
+      else { deckSlideshow(f, false); }
+    }, clamp(+A.sec || 6, 1, 600) * 1000));
+  }
+  function deckSlideshow(f, on) {
+    const A = deckAuto(f);
+    A.on = typeof on === 'boolean' ? on : !A.on;
+    logEvent('FILES', `${f.name}: slide show ${A.on ? `on · every ${A.sec} s${A.loop ? ' · round and round' : ''}` : 'off'}`);
+    changed(); deckAutoRun(f); refresh('inputs'); refresh('media');
   }
   function deckControls(f) {
     const n = deckCount(f), D = deckState(f);
-    return el('div', { class: 'row', style: 'margin-top:5px;gap:6px;align-items:center' },
+    return el('div', { class: 'row wrap', style: 'margin-top:5px;gap:6px;align-items:center' },
       el('button', { class: 'btn small', title: 'Previous slide (Page Up)', onclick: () => deckGo(f, deckState(f).page - 1) }, '◀'),
       el('input', { type: 'number', min: 1, max: n, value: D.page + 1, style: 'width:64px', dataset: { deckPage: f.id }, onchange: e => deckGo(f, (+e.target.value || 1) - 1) }),
       el('span', { class: 'muted' }, `/ ${n}`),
-      el('button', { class: 'btn small', title: 'Next slide (Page Down)', onclick: () => deckGo(f, deckState(f).page + 1) }, '▶'));
+      el('button', { class: 'btn small', title: 'Next slide (Page Down)', onclick: () => deckGo(f, deckState(f).page + 1) }, '▶'),
+      n > 1 ? deckAutoRow(f) : null);
+  }
+  function deckAutoRow(f) {
+    const A = deckAuto(f);
+    return el('div', { class: 'row wrap', style: 'gap:6px;align-items:center;flex-basis:100%;margin-top:4px' },
+      el('button', { class: 'btn small deck-auto' + (A.on ? ' on' : ''), title: A.on ? 'The slides step on by themselves — click to stop' : 'Step through the slides by themselves', onclick: () => deckSlideshow(f) }, A.on ? '■ Stop slide show' : '▶ Slide show'),
+      el('span', { class: 'muted' }, 'every'),
+      select(AUTO_SECS.map(v => [String(v), `${v} s`]), String(A.sec), v => { A.sec = +v; changed(); deckAutoRun(f); logEvent('FILES', `${f.name}: slide show every ${A.sec} s`); }),
+      check(' Round and round', A.loop !== false, v => { A.loop = v; changed(); }));
   }
   // PDF / PowerPoint / text → a deck
   async function addDeck(p) {
     if (!S.importDoc) { toast('Slides need the installed app.', 'error'); return null; }
     const f = { id: uid('file'), name: p.folder ? p.name : p.name.replace(/\.[^.]+$/, ''), path: p.path, doc: p.path, kind: 'deck', loop: false, color: clone(NEUTRAL) };
+    if (p.folder) f.folder = true;
     show.files.push(f); rt.files.set(f.id, { ok: false, text: 'Opening…' }); refreshAll();
     logEvent('FILES', `added ${p.name} (slides${p.folder ? ' from a folder' : ''})`);
     const r = await importInto(f);
@@ -1312,6 +1352,7 @@
     }).catch(e => ({ error: e.message }));
     if (!r || r.error) { toast(`${f.name}: ${r ? r.error : 'could not be opened'}`, 'error'); logEvent('FILES', `${f.name}: ${r ? r.error : 'failed'}`); return null; }
     if (r.pages) { f.pages = r.pages; delete f.textPages; } else { f.textPages = r.text; delete f.pages; }
+    if (r.slideshow && !f.auto) f.auto = { on: false, sec: AUTO_SECS.reduce((a, b) => Math.abs(b - (+r.slideshow.interval || 6)) < Math.abs(a - (+r.slideshow.interval || 6)) ? b : a), loop: r.slideshow.loop !== false };
     rt.decks.delete(f.id);
     logEvent('FILES', `${f.name}: ${deckCount(f)} slides${r.reused ? ' (made before)' : ''}`);
     return r;
@@ -6773,6 +6814,7 @@
     visShots.forEach((sh, i) => A('air:' + sh.id, 'Shots — straight to air', sh.name, i < 9 ? `Shift+Digit${i + 1}` : '', () => takeShot(sh.id, 'auto')));
     A('deckNext', 'Slides (PDF / PowerPoint / text)', 'Next slide (presentation clickers send this)', 'PageDown', () => deckStep(1));
     A('deckPrev', 'Slides (PDF / PowerPoint / text)', 'Previous slide', 'PageUp', () => deckStep(-1));
+    A('deckAuto', 'Slides (PDF / PowerPoint / text)', 'Slide show on / off (the slides on air)', '', () => { const f = deckNow(); if (!f) toast('No slides on air or in Preview.', ''); else deckSlideshow(f); });
     A('goLive', 'Streaming', 'Go live', '', () => { if (!rt.live) goLive(); });
     A('endLive', 'Streaming', 'End stream (press twice)', '', () => { if (rt.live) $('#btnLive').click(); });
     A('rec', 'Streaming', 'Start / stop recording (stop: press twice)', '', () => $('#btnRec').click());
@@ -6843,7 +6885,7 @@
   const gkOn = () => settings.globalKeys && typeof settings.globalKeys === 'object' ? settings.globalKeys : (settings.globalKeys = {});
   const deckOn = () => settings.deck !== false;
   // what a key says: the shot's / person's / title's own name, or a short name for the action
-  const DECK_SHORT = { take: 'TAKE', cut: 'CUT', ftb: 'Fade to black', nextShot: 'Next shot', prevShot: 'Previous shot', startService: 'START SERVICE', endService: 'END SERVICE', hold: 'Holding screen', hideAll: 'Hide all', ticker: 'Ticker', deckNext: 'Next slide', deckPrev: 'Previous slide', goLive: 'Go live', endLive: 'End stream', rec: 'Recording' };
+  const DECK_SHORT = { deckAuto: 'Slide show', take: 'TAKE', cut: 'CUT', ftb: 'Fade to black', nextShot: 'Next shot', prevShot: 'Previous shot', startService: 'START SERVICE', endService: 'END SERVICE', hold: 'Holding screen', hideAll: 'Hide all', ticker: 'Ticker', deckNext: 'Next slide', deckPrev: 'Previous slide', goLive: 'Go live', endLive: 'End stream', rec: 'Recording' };
   function deckPublish() {
     if (!S || !S.deckState) return;
     let list;
@@ -6874,6 +6916,7 @@
         case 'ftb': st = engine.isBlack ? 'on' : ''; break;
         case 'goLive': case 'endLive': st = rt.live ? 'on' : ''; break;
         case 'rec': st = rt.rec ? 'on' : ''; break;
+        case 'deckAuto': { const f = deckNow(); st = f && f.auto && f.auto.on ? 'on' : ''; break; }
         case 'take': case 'cut': st = cued ? 'cue' : ''; break;
         default: break;
       }

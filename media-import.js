@@ -383,7 +383,9 @@ async function folderPages(tools, dir, mediaDir, say) {
     else { const r = await convertImage(tools.ffmpeg, f, mediaDir, () => {}).catch(() => null); pages.push(r && r.path ? r.path : f); }
     say(Math.round((i + 1) / imgs.length * 100), 'pictures');
   }
-  return { pages, name: folderName(dir) };
+  let slideshow = null; // (SoftProjector's own slide show setting, if it has one)
+  try { const m = JSON.parse(fs.readFileSync(path.join(dir, 'presentation.json'), 'utf8')); if (m && m.slideshow) slideshow = { interval: +m.slideshow.interval || 6, loop: m.slideshow.loop !== false }; } catch (e) { /* none */ }
+  return { pages, name: folderName(dir), slideshow };
 }
 async function importDoc(tools, src, mediaDir, onProgress) {
   const e = extOf(src), say = (pct, stage) => onProgress && onProgress({ percent: pct, stage });
