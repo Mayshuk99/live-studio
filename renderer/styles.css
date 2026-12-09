@@ -138,6 +138,9 @@ body { --card: 1; }
 .pad { position: relative; width: 100%; aspect-ratio: 16/9; background: #000; border-radius: 8px; overflow: hidden; cursor: grab; touch-action: none; }
 .pad canvas { width: 100%; height: 100%; display: block; }
 .pad .frame-box { position: absolute; border: 3px solid #fff; box-shadow: 0 0 0 9999px rgba(0,0,0,.55); border-radius: 3px; pointer-events: none; }
+.pad .frame-box .pip-h { pointer-events: auto; width: 14px; height: 14px; z-index: 1; }
+.pad .frame-box .pip-h.tl { left: -3px; top: -3px; } .pad .frame-box .pip-h.tr { right: -3px; top: -3px; left: auto; }
+.pad .frame-box .pip-h.bl { left: -3px; bottom: -3px; top: auto; } .pad .frame-box .pip-h.br { right: -3px; bottom: -3px; left: auto; top: auto; }
 .pad .frame-box::after { content: ''; position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border: 2px solid #fff; border-radius: 50%; }
 .pad:active { cursor: grabbing; }
 .swatches { display: flex; gap: 6px; flex-wrap: wrap; }

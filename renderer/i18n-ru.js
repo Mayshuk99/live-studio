@@ -1558,7 +1558,12 @@ window.I18N_RU = {
     "Round and round": "По кругу",
     "Slide show on / off (the slides on air)": "Слайдшоу вкл / выкл (слайды в эфире)",
     "Slide show": "Слайдшоу",
-    "Pictures": "Картинки"
+    "Pictures": "Картинки",
+    "Drag to move the frame · pull a corner to zoom in or out · scroll to zoom · click to centre · hold Alt to move without snapping": "Тащите рамку, чтобы сдвинуть · тяните за угол, чтобы увеличить или уменьшить · колесо — масштаб · щелчок — центр · Alt — без примагничивания",
+    "Move the frame here (keeps the zoom)": "Переставить рамку сюда (масштаб сохраняется)",
+    "Show this much of the picture (keeps the centre)": "Показать такую часть картинки (центр сохраняется)",
+    "Whole picture, centred": "Вся картинка, по центру",
+    "Drag the white frame to move it, pull a corner to zoom in or out. Changes to a shot that is LIVE move smoothly on air, like a camera operator. Speed is in Settings.": "Тащите белую рамку, чтобы сдвинуть её, тяните за угол, чтобы увеличить или уменьшить. Если кадр в ЭФИРЕ, изменения идут плавно, как у оператора. Скорость — в настройках."
   },
   tpl: [
     ["“{0}” not found — using the Windows default for now", "«{0}» не найдено — пока используется устройство Windows по умолчанию"],

@@ -3635,8 +3635,10 @@
 
   /* ================= panel: shot framing ================= */
   const padCanvas = el('canvas', { width: 320, height: 180 });
-  const padBox = el('div', { class: 'frame-box' });
-  const pad = el('div', { class: 'pad', title: 'Drag to move the frame · scroll to zoom · click to centre' }, padCanvas, padBox);
+  // the frame: drag it to move, pull a corner to zoom (the opposite corner stays put), like the small picture
+  const padBox = el('div', { class: 'frame-box' }, ...['tl', 'tr', 'bl', 'br'].map(c => el('i', { class: `pip-h ${c}`, dataset: { c } })));
+  const pad = el('div', { class: 'pad', title: 'Drag to move the frame · pull a corner to zoom in or out · scroll to zoom · click to centre · hold Alt to move without snapping' }, padCanvas, padBox);
+  let padSl = {}; // the frame's sliders while the editor shows them (kept in step when the frame is dragged)
   function padLayer(s) { return rt.padTarget === 'pip' && s.pip.enabled ? s.pip : s.main; }
   const pipAspect = s => { const r = window.LiveEngine.pipRect(s.pip, engine.W, engine.H); return (r[2] * engine.W) / (r[3] * engine.H); };
 
@@ -3737,6 +3739,13 @@
     if (!s || !pad.isConnected) return;
     const g = padGeom(s);
     Object.assign(padBox.style, { left: `${g.sr.x + g.uv[0] * g.sr.w}px`, top: `${g.sr.y + g.uv[1] * g.sr.h}px`, width: `${g.uv[2] * g.sr.w}px`, height: `${g.uv[3] * g.sr.h}px` });
+    padBox.classList.toggle('whole', g.L.frame.zoom <= 1.001);
+    for (const [k, v] of [['size', 1 / g.L.frame.zoom], ['x', g.uv[0]], ['y', g.uv[1]]]) {
+      const o = padSl[k]; if (!o || !o.isConnected) continue;
+      const inp = o.querySelector('input'), val = o.querySelector('.val');
+      if (document.activeElement !== inp) inp.value = v;
+      val.textContent = `${Math.round(v * 100)}%`;
+    }
   }
   function setFrame(s, patch) {
     const L = padLayer(s);
@@ -3759,8 +3768,9 @@
       refresh('editor'); return;
     }
     pad.setPointerCapture(e.pointerId);
-    const L = padLayer(s);
-    padDrag = { x: e.clientX, y: e.clientY, fx: L.frame.x, fy: L.frame.y, moved: false };
+    const L = padLayer(s), g = padGeom(s);
+    const c = e.target.dataset && e.target.dataset.c; // a corner of the frame: zoom from it
+    padDrag = { x: e.clientX, y: e.clientY, fx: L.frame.x, fy: L.frame.y, moved: !!c, c, uv: g.uv, zoom: L.frame.zoom };
   });
   pad.addEventListener('pointermove', e => {
     if (!padDrag) return;
@@ -3768,7 +3778,20 @@
     const g = padGeom(s);
     const dx = e.clientX - padDrag.x, dy = e.clientY - padDrag.y;
     if (Math.abs(dx) + Math.abs(dy) > 3) padDrag.moved = true;
-    if (padDrag.moved) setFrame(s, { x: padDrag.fx + dx / g.sr.w, y: padDrag.fy + dy / g.sr.h });
+    if (!padDrag.moved) return;
+    const ux = dx / g.sr.w, uy = dy / g.sr.h, c = padDrag.c;
+    if (!c) { // move (snaps to the centre lines; Alt = no snapping)
+      let x = padDrag.fx + ux, y = padDrag.fy + uy;
+      if (!e.altKey) { if (Math.abs(x - 0.5) < 0.015) x = 0.5; if (Math.abs(y - 0.5) < 0.015) y = 0.5; }
+      setFrame(s, { x, y });
+      return;
+    }
+    // pull a corner: the frame keeps its shape, the opposite corner stays where it is
+    const r = padDrag.uv, bw = r[2] * padDrag.zoom, bh = r[3] * padDrag.zoom; // the frame's size at 1×
+    const x1 = c.includes('l') ? r[0] + r[2] : r[0], y1 = c.includes('t') ? r[1] + r[3] : r[1];
+    const w = Math.max(c.includes('l') ? r[2] - ux : r[2] + ux, (c.includes('t') ? r[3] - uy : r[3] + uy) * bw / bh);
+    const zoom = clamp(bw / Math.max(w, 0.01), 1, 6), nw = bw / zoom, nh = bh / zoom;
+    setFrame(s, { zoom, x: c.includes('l') ? x1 - nw / 2 : x1 + nw / 2, y: c.includes('t') ? y1 - nh / 2 : y1 + nh / 2 });
   });
   pad.addEventListener('pointerup', e => {
     const s = getShot(rt.editingId);
@@ -3776,6 +3799,7 @@
       const g = padGeom(s);
       setFrame(s, { x: (e.clientX - g.r.left - g.sr.x) / g.sr.w, y: (e.clientY - g.r.top - g.sr.y) / g.sr.h });
     }
+    if (s && padDrag && padDrag.moved) { const L = padLayer(s); logEvent('SHOT', `“${s.name}” ${rt.padTarget === 'pip' ? 'small picture' : 'main picture'} framed at ${L.frame.zoom.toFixed(2)}× (${L.frame.x.toFixed(3)}, ${L.frame.y.toFixed(3)})`); }
     padDrag = null;
   });
   pad.addEventListener('wheel', e => {
@@ -3805,9 +3829,22 @@
     const L = padLayer(s);
     engine.sourceViews.set(padCanvas, L.source);
     const idx = show.shots.indexOf(s);
-    const nudge = (dx, dy) => () => setFrame(s, { x: L.frame.x + dx * 0.02 / L.frame.zoom, y: L.frame.y + dy * 0.02 / L.frame.zoom });
     const zoomIn = el('input', { type: 'range', min: 1, max: 6, step: 0.01, value: L.frame.zoom, id: 'zoomInput', class: 'grow' });
     zoomIn.addEventListener('input', () => setFrame(s, { zoom: +zoomIn.value }));
+    zoomIn.addEventListener('dblclick', () => setFrame(s, { zoom: 1 }));
+    // like the small picture: ready-made places, sizes and sliders for the frame
+    const fUv = () => padGeom(s).uv;
+    const spots = [['tl', '↖'], ['tc', '↑'], ['tr', '↗'], ['ml', '←'], ['mc', '●'], ['mr', '→'], ['bl', '↙'], ['bc', '↓'], ['br', '↘']];
+    const fGrid = el('div', { class: 'pip-grid' }, spots.map(([k, t]) => el('button', { class: 'btn small', title: 'Move the frame here (keeps the zoom)', onclick: () => setFrame(s, { x: k[1] === 'l' ? 0 : k[1] === 'r' ? 1 : 0.5, y: k[0] === 't' ? 0 : k[0] === 'b' ? 1 : 0.5 }) }, t)));
+    const fSizes = el('div', { class: 'row wrap', style: 'gap:4px' }, el('span', { class: 'muted', style: 'font-size:.85em' }, 'Size'),
+      [[1, 'Full'], [4 / 3, '¾'], [2, '½'], [3, '⅓'], [4, '¼']].map(([z, t]) => el('button', { class: 'btn small', title: 'Show this much of the picture (keeps the centre)', onclick: () => setFrame(s, { zoom: z }) }, t)),
+      el('button', { class: 'btn small', title: 'Whole picture, centred', onclick: () => setFrame(s, { zoom: 1, x: 0.5, y: 0.5 }) }, '⟲'));
+    const u0 = fUv(), pctF = v => `${Math.round(v * 100)}%`;
+    padSl = {
+      size: slider({ label: 'Size', min: 1 / 6, max: 1, step: 0.005, value: 1 / L.frame.zoom, reset: 1, fmt: pctF, onInput: v => setFrame(s, { zoom: 1 / v }) }),
+      x: slider({ label: 'From left', min: 0, max: 1, step: 0.005, value: u0[0], reset: 0.5, fmt: pctF, onInput: v => { const r = fUv(); setFrame(s, { x: v + r[2] / 2 }); } }),
+      y: slider({ label: 'From top', min: 0, max: 1, step: 0.005, value: u0[1], reset: 0.5, fmt: pctF, onInput: v => { const r = fUv(); setFrame(s, { y: v + r[3] / 2 }); } })
+    };
 
     put(body, 
       el('div', { class: 'row' },
@@ -3825,12 +3862,9 @@
         el('button', { class: 'tab' + (rt.padTarget === 'pip' ? ' sel' : ''), onclick: () => { rt.padTarget = 'pip'; refresh('editor'); } }, 'Frame: small picture')) : null,
       pad,
       el('div', { class: 'row', style: 'margin-top:8px' }, el('span', null, 'Zoom'), zoomIn, el('span', { class: 'mono muted', id: 'zoomVal' }, `${L.frame.zoom.toFixed(2)}×`)),
-      el('div', { class: 'row', style: 'margin-top:6px' },
-        el('div', { class: 'nudge' },
-          el('span'), el('button', { class: 'btn small', onclick: nudge(0, -1) }, '↑'), el('span'),
-          el('button', { class: 'btn small', onclick: nudge(-1, 0) }, '←'), el('button', { class: 'btn small', title: 'Reset', onclick: () => setFrame(s, { zoom: 1, x: 0.5, y: 0.5 }) }, '⟲'), el('button', { class: 'btn small', onclick: nudge(1, 0) }, '→'),
-          el('span'), el('button', { class: 'btn small', onclick: nudge(0, 1) }, '↓'), el('span')),
-        el('div', { class: 'muted grow', style: 'font-size:.85em' }, 'Changes to a shot that is LIVE move smoothly on air, like a camera operator. Speed is in Settings.')),
+      el('div', { class: 'row wrap', style: 'gap:14px;margin:8px 0;align-items:flex-start' }, fGrid,
+        el('div', { class: 'grow', style: 'min-width:220px' }, fSizes, padSl.size, padSl.x, padSl.y)),
+      el('div', { class: 'muted', style: 'font-size:.85em' }, 'Drag the white frame to move it, pull a corner to zoom in or out. Changes to a shot that is LIVE move smoothly on air, like a camera operator. Speed is in Settings.'),
 
       el('div', { class: 'section' }, el('h4', null, 'Picture-in-picture'),
         check(' Show a second, small picture', s.pip.enabled, v => { s.pip.enabled = v; if (v && !s.pip.source) s.pip.source = (show.cameras[1] || show.cameras[0] || { id: 'bars' }).id; if (!v) rt.padTarget = 'main'; changed(); refresh('editor'); }),
