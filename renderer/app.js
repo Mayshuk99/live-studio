@@ -5143,8 +5143,14 @@
   function refreshYtLine() { const n = $('#ytLine'); if (n) fillYtLine(n); }
   function fillYtLine(n) {
     n.innerHTML = '';
+    // not connected and the user said “don't show it”: hidden (comes back by itself once YouTube is connected)
+    n.style.display = !rt.yt.signedIn && settings.ui.ytLineHide ? 'none' : '';
     n.append(el('span', { class: 'yt-logo' }, '▶ YouTube'));
-    if (!rt.yt.signedIn) { n.append(el('span', { class: 'muted grow' }, 'Not connected — stream key only'), el('button', { class: 'btn small', onclick: openYouTube }, 'Connect…')); return; }
+    if (!rt.yt.signedIn) {
+      n.append(el('span', { class: 'muted grow' }, 'Not connected — stream key only'), el('button', { class: 'btn small', onclick: openYouTube }, 'Connect…'),
+        el('button', { class: 'btn small ghost', title: 'Hide this line (to show it again: Settings → YouTube)', onclick: () => { settings.ui.ytLineHide = true; saveSettings(); refreshYtLine(); toast('YouTube line hidden. To show it again: Settings → YouTube.', 'ok'); } }, '✕'));
+      return;
+    }
     const ev = rt.yt.event;
     if (!ev) { n.append(el('span', { class: 'muted grow' }, `${rt.yt.events.length} upcoming event${rt.yt.events.length === 1 ? '' : 's'}`), el('button', { class: 'btn small primary', onclick: openYouTube }, 'Choose event…')); return; }
     const [cls, txt] = ytHealthText();
@@ -5169,6 +5175,7 @@
         if (r.error) toast('YouTube sign-in: ' + r.error, 'error'); else { toast(`Connected to ${r.channel ? r.channel.title : 'YouTube'} ✓`, 'ok'); await ytInit(); }
         draw();
       } }, big ? '▶ Sign in with YouTube' : 'Sign in with Google');
+      const lineChk = () => el('div', { style: 'margin-top:14px' }, check(' Show the “Not connected” YouTube line in the Service panel', !settings.ui.ytLineHide, v => { settings.ui.ytLineHide = !v; saveSettings(); refreshYtLine(); }));
       if (!st.signedIn && st.builtin) { // the app is built in: one button, like Wirecast
         put(body,
           el('div', { class: 'muted', style: 'margin-bottom:12px;line-height:1.55' },
@@ -5177,7 +5184,7 @@
             el('li', null, 'Click ', el('b', null, 'Sign in with YouTube'), ' — your web browser opens.'),
             el('li', null, 'Choose the Google account, then the ', el('b', null, 'channel'), ' (for a brand account, the church channel).'),
             el('li', null, 'Click ', el('b', null, 'Allow'), '. Come back here: your scheduled events are listed.')),
-          el('div', { class: 'row', style: 'margin-top:10px' }, el('span', { class: 'grow' }), signInBtn(true)));
+          el('div', { class: 'row', style: 'margin-top:10px' }, el('span', { class: 'grow' }), signInBtn(true)), lineChk());
         return;
       }
       if (!st.signedIn) {
@@ -5193,7 +5200,7 @@
             el('li', null, 'Copy the ', el('b', null, 'Client ID'), ' and ', el('b', null, 'Client secret'), ' into the boxes below, then click ', el('b', null, 'Sign in with Google'), '. Google will say the app isn’t verified — click ', el('b', null, 'Advanced → Go to Live Studio'), '. That is expected for your own private app.')),
           el('div', { class: 'field' }, el('span', null, 'Client ID'), el('input', { type: 'text', value: y.clientId || '', placeholder: '…apps.googleusercontent.com', oninput: e => { y.clientId = e.target.value.trim(); saveSettingsNow(); } })),
           el('div', { class: 'field' }, el('span', null, 'Client secret'), el('input', { type: 'password', value: y.clientSecret || '', oninput: e => { y.clientSecret = e.target.value.trim(); saveSettingsNow(); } })),
-          el('div', { class: 'row' }, el('span', { class: 'grow' }), signInBtn(false)));
+          el('div', { class: 'row' }, el('span', { class: 'grow' }), signInBtn(false)), lineChk());
         return;
       }
       const list = el('div', { class: 'yt-list' }, el('div', { class: 'muted' }, 'Loading events…'));
@@ -6705,6 +6712,7 @@
       el('h3', { id: 'set-youtube' }, 'YouTube'),
       el('div', { class: 'row', style: 'margin-bottom:10px' }, el('span', { class: 'muted grow' }, rt.yt.signedIn ? `Connected${rt.yt.channel ? ' to ' + rt.yt.channel.title : ''}. Choosing an event fills in the stream key.` : 'Connect your YouTube account to pick upcoming events and check stream health — or just paste a stream key below.'),
         el('button', { class: 'btn primary', onclick: () => { closeModal(); openYouTube(); } }, rt.yt.signedIn ? 'YouTube events…' : 'Connect YouTube…')),
+      rt.yt.signedIn ? null : el('div', { style: 'margin:-4px 0 10px' }, check(' Show the “Not connected” YouTube line in the Service panel', !settings.ui.ytLineHide, v => { settings.ui.ytLineHide = !v; saveSettings(); refreshYtLine(); })),
       el('div', { class: 'field' }, el('span', null, 'Server'), select([['rtmps://a.rtmps.youtube.com:443/live2', 'YouTube — primary (secure RTMPS, recommended)'], ['rtmp://a.rtmp.youtube.com/live2', 'YouTube — primary (RTMP)'], ['custom', 'Custom server (Facebook, Vimeo, other)…']], y.server, v => { y.server = v; customRow.classList.toggle('hidden', v !== 'custom'); saveSettings(); })),
       customRow,
       el('div', { class: 'field' }, el('span', null, 'Stream key'), el('div', { class: 'row' }, keyInput, el('button', { class: 'btn small', onclick: e => { keyInput.type = keyInput.type === 'password' ? 'text' : 'password'; e.target.textContent = keyInput.type === 'password' ? 'Show' : 'Hide'; } }, 'Show'), el('button', { class: 'btn small primary', onclick: () => { saveSettings(); closeModal(); openStreamTest(); } }, '▶ Test this key'))),

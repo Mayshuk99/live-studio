@@ -1579,7 +1579,10 @@ window.I18N_RU = {
     "(for a brand account, the church channel).": "(для аккаунта бренда — канал церкви).",
     "Allow": "Разрешить",
     "channel": "канал",
-    ". Come back here: your scheduled events are listed.": ". Вернитесь сюда — здесь будет список запланированных трансляций."
+    ". Come back here: your scheduled events are listed.": ". Вернитесь сюда — здесь будет список запланированных трансляций.",
+    "Hide this line (to show it again: Settings → YouTube)": "Скрыть эту строку (вернуть: Настройки → YouTube)",
+    "YouTube line hidden. To show it again: Settings → YouTube.": "Строка YouTube скрыта. Вернуть: Настройки → YouTube.",
+    "Show the “Not connected” YouTube line in the Service panel": "Показывать строку «Не подключено» YouTube в панели «Служение»"
   },
   tpl: [
     ["“{0}” not found — using the Windows default for now", "«{0}» не найдено — пока используется устройство Windows по умолчанию"],
