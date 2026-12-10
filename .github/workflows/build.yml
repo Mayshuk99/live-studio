@@ -170,6 +170,19 @@ jobs:
           node scripts/pack-streamdeck.js
           node scripts/streamdeck-selftest.js
 
+      - name: "Built-in YouTube sign-in (the church's Google app, from the repository secrets; skipped when not set)"
+        shell: bash
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+        run: |
+          if [ -n "$YT_CLIENT_ID" ] && [ -n "$YT_CLIENT_SECRET" ]; then
+            node -e "require('fs').writeFileSync('yt-builtin.json', JSON.stringify({ id: process.env.YT_CLIENT_ID, secret: process.env.YT_CLIENT_SECRET }))"
+            echo "YouTube sign-in built in"
+          else
+            echo "No YT_CLIENT_ID / YT_CLIENT_SECRET secrets: users enter their own Google app in Settings"
+          fi
+
       - name: Prepare the release
         shell: pwsh
         env:

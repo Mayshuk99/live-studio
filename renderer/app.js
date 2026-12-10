@@ -5162,6 +5162,24 @@
       const st = await S.yt.status();
       Object.assign(rt.yt, { signedIn: st.signedIn, configured: st.configured, channel: st.channel });
       if (st.browser) { put(body, el('div', { class: 'empty' }, 'YouTube connection works in the installed app.')); return; }
+      const signInBtn = big => el('button', { class: 'btn primary' + (big ? ' big' : ''), onclick: async e => {
+        e.target.disabled = true; e.target.textContent = 'Finish signing in in your browser…';
+        await S.saveSettings(settings);
+        const r = await S.yt.signIn();
+        if (r.error) toast('YouTube sign-in: ' + r.error, 'error'); else { toast(`Connected to ${r.channel ? r.channel.title : 'YouTube'} ✓`, 'ok'); await ytInit(); }
+        draw();
+      } }, big ? '▶ Sign in with YouTube' : 'Sign in with Google');
+      if (!st.signedIn && st.builtin) { // the app is built in: one button, like Wirecast
+        put(body,
+          el('div', { class: 'muted', style: 'margin-bottom:12px;line-height:1.55' },
+            'Connecting lets Live Studio show your upcoming YouTube events, fill in the stream key for you, start and end the event, and check that YouTube is receiving your stream well.'),
+          el('ol', { class: 'yt-steps' },
+            el('li', null, 'Click ', el('b', null, 'Sign in with YouTube'), ' — your web browser opens.'),
+            el('li', null, 'Choose the Google account, then the ', el('b', null, 'channel'), ' (for a brand account, the church channel).'),
+            el('li', null, 'Click ', el('b', null, 'Allow'), '. Come back here: your scheduled events are listed.')),
+          el('div', { class: 'row', style: 'margin-top:10px' }, el('span', { class: 'grow' }), signInBtn(true)));
+        return;
+      }
       if (!st.signedIn) {
         put(body,
           el('div', { class: 'muted', style: 'margin-bottom:12px;line-height:1.55' },
@@ -5175,14 +5193,7 @@
             el('li', null, 'Copy the ', el('b', null, 'Client ID'), ' and ', el('b', null, 'Client secret'), ' into the boxes below, then click ', el('b', null, 'Sign in with Google'), '. Google will say the app isn’t verified — click ', el('b', null, 'Advanced → Go to Live Studio'), '. That is expected for your own private app.')),
           el('div', { class: 'field' }, el('span', null, 'Client ID'), el('input', { type: 'text', value: y.clientId || '', placeholder: '…apps.googleusercontent.com', oninput: e => { y.clientId = e.target.value.trim(); saveSettingsNow(); } })),
           el('div', { class: 'field' }, el('span', null, 'Client secret'), el('input', { type: 'password', value: y.clientSecret || '', oninput: e => { y.clientSecret = e.target.value.trim(); saveSettingsNow(); } })),
-          el('div', { class: 'row' }, el('span', { class: 'grow' }),
-            el('button', { class: 'btn primary', onclick: async e => {
-              e.target.disabled = true; e.target.textContent = 'Finish signing in in your browser…';
-              await S.saveSettings(settings);
-              const r = await S.yt.signIn();
-              if (r.error) toast('YouTube sign-in: ' + r.error, 'error'); else { toast(`Connected to ${r.channel ? r.channel.title : 'YouTube'} ✓`, 'ok'); await ytInit(); }
-              draw();
-            } }, 'Sign in with Google')));
+          el('div', { class: 'row' }, el('span', { class: 'grow' }), signInBtn(false)));
         return;
       }
       const list = el('div', { class: 'yt-list' }, el('div', { class: 'muted' }, 'Loading events…'));

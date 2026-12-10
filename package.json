@@ -1,7 +1,7 @@
 {
   "name": "live-studio",
   "productName": "Live Studio",
-  "version": "1.62.5",
+  "version": "1.62.6",
   "description": "Live video production and streaming for Blackmagic capture cards and YouTube",
   "main": "main.js",
   "author": "Konstantin",
@@ -39,6 +39,7 @@
       "native-engine.js",
       "vst-host.js",
       "media-import.js",
+      "yt-builtin.json",
       "renderer/**/*",
       "build/icon.png",
       "package.json"

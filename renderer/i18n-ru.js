@@ -1570,7 +1570,16 @@ window.I18N_RU = {
     "To zoom into or move the picture inside its box, use the white frame at the top. Double-click a slider to reset it.": "Чтобы увеличить или сдвинуть картинку внутри её рамки, используйте белую рамку вверху. Двойной щелчок по ползунку — сброс.",
     "Main picture: size & place": "Основная картинка: размер и место",
     "Make the main picture smaller and put it anywhere in the frame": "Уменьшить основную картинку и поставить в любое место кадра",
-    "While the green screen is on, the picture fills the frame (the green screen sets what is behind it).": "Пока включён зелёный экран, картинка занимает весь кадр (фон задаёт зелёный экран)."
+    "While the green screen is on, the picture fills the frame (the green screen sets what is behind it).": "Пока включён зелёный экран, картинка занимает весь кадр (фон задаёт зелёный экран).",
+    "▶ Sign in with YouTube": "▶ Войти через YouTube",
+    "Click": "Нажмите",
+    "Sign in with YouTube": "Войти через YouTube",
+    "— your web browser opens.": "— откроется браузер.",
+    "Choose the Google account, then the": "Выберите аккаунт Google, затем",
+    "(for a brand account, the church channel).": "(для аккаунта бренда — канал церкви).",
+    "Allow": "Разрешить",
+    "channel": "канал",
+    ". Come back here: your scheduled events are listed.": ". Вернитесь сюда — здесь будет список запланированных трансляций."
   },
   tpl: [
     ["“{0}” not found — using the Windows default for now", "«{0}» не найдено — пока используется устройство Windows по умолчанию"],

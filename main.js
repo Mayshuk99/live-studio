@@ -911,8 +911,14 @@ app.on('before-quit', () => { for (const id of [...webPages.keys()]) webClose(id
 const ytFile = () => path.join(userDir(), 'youtube-account.json');
 const YT_SCOPE = 'https://www.googleapis.com/auth/youtube';
 let ytAccess = { token: '', exp: 0 };
+// the church's own Google app, built into the installer by the build (GitHub secrets YT_CLIENT_ID / YT_CLIENT_SECRET),
+// so signing in is one button, like Wirecast. Not in the source code. Own Client ID typed in Settings still wins.
+let YT_BUILTIN = {};
+try { YT_BUILTIN = require('./yt-builtin.json'); } catch (e) { /* not built in: the user enters their own */ }
+const ytBuiltin = () => !!(YT_BUILTIN.id && YT_BUILTIN.secret);
 function ytCreds() {
   const s = readJSON(settingsFile(), {}).youtube || {};
+  if (!(s.clientId || '').trim() && ytBuiltin()) return { id: YT_BUILTIN.id.trim(), secret: YT_BUILTIN.secret.trim(), builtin: true };
   let secret = s.clientSecret || '';
   if (s.clientSecretEnc && safeStorage.isEncryptionAvailable()) { try { secret = safeStorage.decryptString(Buffer.from(s.clientSecretEnc, 'base64')); } catch (e) { secret = ''; } }
   return { id: (s.clientId || '').trim(), secret: secret.trim() };
@@ -959,7 +965,7 @@ async function ytCall(method, endpoint, query, body) {
 }
 ipcMain.handle('yt:status', () => {
   const c = ytCreds(), acc = ytAccount();
-  return { configured: !!(c.id && c.secret), signedIn: !!acc, channel: acc ? acc.channel : null };
+  return { configured: !!(c.id && c.secret), builtin: !!c.builtin, signedIn: !!acc, channel: acc ? acc.channel : null };
 });
 ipcMain.handle('yt:signOut', () => { try { fs.unlinkSync(ytFile()); } catch (e) { /* */ } ytAccess = { token: '', exp: 0 }; return true; });
 ipcMain.handle('yt:api', async (e, method, endpoint, query, body) => {
@@ -995,7 +1001,7 @@ ipcMain.handle('yt:signIn', () => new Promise(resolve => {
   const timer = setTimeout(() => finish({ error: 'Sign-in timed out' }), 5 * 60 * 1000);
   server.listen(0, '127.0.0.1', () => {
     const port = server.address().port;
-    const q = new URLSearchParams({ client_id: c.id, redirect_uri: `http://127.0.0.1:${port}`, response_type: 'code', scope: YT_SCOPE, code_challenge: challenge, code_challenge_method: 'S256', access_type: 'offline', prompt: 'consent', state });
+    const q = new URLSearchParams({ client_id: c.id, redirect_uri: `http://127.0.0.1:${port}`, response_type: 'code', scope: YT_SCOPE, code_challenge: challenge, code_challenge_method: 'S256', access_type: 'offline', prompt: 'select_account consent', state });
     shell.openExternal('https://accounts.google.com/o/oauth2/v2/auth?' + q.toString());
   });
 }));

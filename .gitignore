@@ -11,3 +11,4 @@ ndihost/build/
 resources/poppler/
 engine/lsengine
 resources/streamdeck/
+yt-builtin.json
