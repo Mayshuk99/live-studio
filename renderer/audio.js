@@ -320,6 +320,20 @@
       const lim = !this.limiterOn ? 0 : this.l2 ? (performance.now() - (this._l2at || 0) < 200 ? -this._l2gr : 0) : this.limiter.reduction;
       return { in: p > 1e-6 ? 20 * Math.log10(p) : -90, comp: this.compOn ? this.comp.reduction : 0, lim };
     }
+    /* RTA / feedback finder: one fine analyser (16384 points ≈ 2.9 Hz apart at 48 kHz) on what you choose to look at:
+       'program' = the program mix after the master fader (before AUTO, limiter and fade — so it also works before going live), 'preview' = the Preview bus, or an input id (its sound before the fader).
+       null = off (disconnected, costs nothing). Returns the analyser (stereo is summed to mono by the analyser). */
+    rtaTap(src) {
+      const ctx = this.ctx;
+      if (!this.rta) { this.rta = ctx.createAnalyser(); this.rta.fftSize = 16384; this.rta.smoothingTimeConstant = 0; this.rta.minDecibels = -140; this.rta.maxDecibels = 0; }
+      const st = src && this.strips.get(src); // (an input that was set up again has a new strip: follow it)
+      const node = src === 'program' ? this.masterFader : src === 'preview' ? this.pfl : st ? st.raw : null;
+      if (node === this._rtaNode) return node ? this.rta : null;
+      if (this._rtaNode) { try { this._rtaNode.disconnect(this.rta); } catch (e) { /* */ } }
+      this._rtaNode = node || null;
+      if (node) node.connect(this.rta);
+      return node ? this.rta : null;
+    }
     setAuto(db) { this.auto.gain.setTargetAtTime(Math.pow(10, db / 20), this.ctx.currentTime, 0.3); }
     setMono(on) {
       if (on === this.monoOn) return;

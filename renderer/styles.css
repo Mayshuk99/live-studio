@@ -922,3 +922,21 @@ body.pop-body .modal { position: fixed; }
 .shot .deck-step .keychip { font-size: .62em; }
 .shot .deck-play { position: absolute; left: 50%; transform: translateX(-50%); padding: 4px 8px; }
 .shot .deck-play.on { background: #15803d; border-color: #16a34a; }
+
+/* Sound panel: Stereo / phase ↔ RTA, and the RTA itself */
+.aud-view { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; min-height: 24px; }
+.aud-view .aseg { background: transparent; border: 1px solid var(--line); color: var(--muted, #9a9aa5); font: 700 .72em/1 Inter, Segoe UI, sans-serif; letter-spacing: .06em; text-transform: uppercase; padding: 5px 8px; border-radius: 6px; cursor: pointer; }
+.aud-view .aseg.on { background: var(--accent, #2563eb); border-color: transparent; color: #fff; }
+.rta-tools { display: flex; gap: 4px; align-items: center; }
+.rta-tools select { max-width: 130px; padding: 3px 6px; font-size: .8em; }
+.rta-tools .btn.small { padding: 3px 7px; }
+.rta-tools .btn.on { background: #1e3a8a; color: #fff; }
+.rta { width: 100%; flex: 1; min-height: 90px; display: block; border-radius: 6px; border: 1px solid var(--line); cursor: crosshair; }
+.fb-badge { background: #b91c1c; color: #fff; font: 800 .78em/1 Inter, Segoe UI, sans-serif; padding: 5px 8px; border-radius: 6px; cursor: pointer; animation: fbPulse 1s infinite; }
+@keyframes fbPulse { 50% { background: #ef4444; } }
+.fb-list { max-height: 96px; overflow: auto; font-size: .8em; border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; }
+.fb-list .fb-head { display: flex; align-items: center; gap: 6px; color: #fca5a5; }
+.fb-list .fb-row { display: flex; flex-wrap: wrap; align-items: center; gap: 1px 10px; padding: 2px 0; border-top: 1px solid rgba(255,255,255,.05); }
+.fb-list .fb-row b { color: #fca5a5; min-width: 62px; }
+.fb-list .fb-empty { padding: 2px 0; }
+.fb-list .fb-row > * { white-space: nowrap; }

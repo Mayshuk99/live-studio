@@ -5373,11 +5373,15 @@
       el('div', { class: 'master-top' },
         masterCanvas,
         el('div', { class: 'master-side' },
-          el('div', { class: 'mlabel' }, 'Stereo / phase'), corrCanvas,
-          el('div', { class: 'corr-scale' }, el('span', null, '−1 out of phase'), el('span', null, '0'), el('span', null, '+1 mono')),
-          gonio, lufsBox)),
+          el('div', { class: 'aud-view' },
+            ...[['phase', 'Stereo / phase'], ['rta', 'RTA']].map(([v, t]) => el('button', { class: 'aseg' + ((settings.ui.audView || 'phase') === v ? ' on' : ''), onclick: () => { settings.ui.audView = v; saveSettings(); refresh('audio'); } }, t)),
+            fbBadge, el('span', { class: 'grow' }), settings.ui.audView === 'rta' ? rtaTools() : null),
+          ...(settings.ui.audView === 'rta'
+            ? [rtaCanvas, fbBox, lufsBox]
+            : [corrCanvas, el('div', { class: 'corr-scale' }, el('span', null, '−1 out of phase'), el('span', null, '0'), el('span', null, '+1 mono')), gonio, lufsBox]))),
       el('div', { class: 'aud-tools' }, bMon, bMono, bLim, bDyn, bFx, bAuto, el('span', { class: 'grow' }), bMix)));
     mixer.setMono(!!m.mono);
+    fillFbList();
   };
   /* volumes and sound-card connections live in this pop-up so the main screen stays clean */
   function openMixer() {
@@ -5999,6 +6003,297 @@
     requestAnimationFrame(tickL2);
     requestAnimationFrame(tick);
   }
+  /* ---------- RTA: spectrum analyser with a feedback finder (Sound panel → RTA) ----------
+     One fine analyser (16384 points) on the program, the Preview or any input. Shown as 1/1…1/24-octave bars or a line,
+     averaged in power, with peak hold, A / C weighting, a +3 dB/oct tilt (pink noise reads flat), a stored reference
+     curve, freeze and a waterfall. The feedback finder looks at the raw spectrum (not the bars) for a peak that is
+     narrow (stands well above its ±1/6 octave), lasts and does not fade, and has no harmonics (a sung note has them);
+     it is listed with its frequency, note, nearest 1/3-octave GEQ band and a PEQ cut, and written in the log. */
+  const RTA_DEF = { src: 'program', bands: 3, view: 'bars', avg: 0.5, peak: true, hold: 2, weight: 'flat', tilt: false, top: 0, range: 84, fall: false, fb: true, sens: 0.5, floor: -60 };
+  const rtaCfg = () => { const u = settings.ui; if (!u.rta) u.rta = {}; for (const k in RTA_DEF) if (!(k in u.rta)) u.rta[k] = RTA_DEF[k]; return u.rta; };
+  const GEQ = [20, 25, 31.5, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630, 800, 1000, 1250, 1600, 2000, 2500, 3150, 4000, 5000, 6300, 8000, 10000, 12500, 16000, 20000];
+  const NOTE_N = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  const hzTxt = f => f < 1000 ? `${Math.round(f)} ${T('Hz')}` : `${(f / 1000).toFixed(f < 10000 ? 2 : 1).replace(/\.?0+$/, '')} ${T('kHz')}`;
+  const geqTxt = f => { const b = GEQ.reduce((a, c) => Math.abs(Math.log(c / f)) < Math.abs(Math.log(a / f)) ? c : a); return b < 1000 ? String(b) : `${b / 1000}k`; };
+  const noteOf = f => { const m = 12 * Math.log2(f / 440) + 69, n = Math.round(m), c = Math.round((m - n) * 100); return `${NOTE_N[((n % 12) + 12) % 12]}${Math.floor(n / 12) - 1}${c ? (c > 0 ? ' +' : ' −') + Math.abs(c) + '¢' : ''}`; };
+  const R = { cells: null, key: '', wKey: '', w: null, avg: null, fast: null, raw: null, val: null, peak: null, peakT: null, t: 0, freeze: false, mx: -1, my: -1, tracks: [], list: [], alertUntil: 0, alertF: 0, none: false };
+  const rtaCanvas = el('canvas', { class: 'rta' });
+  const fbBadge = el('span', { class: 'fb-badge', title: 'Feedback finder: a ringing frequency (Sound → RTA for the list)', onclick: () => { rtaCfg(); settings.ui.audView = 'rta'; saveSettings(); refresh('audio'); } });
+  const fbBox = el('div', { class: 'fb-list' });
+  rtaCanvas.addEventListener('pointermove', e => { const r = rtaCanvas.getBoundingClientRect(); R.mx = (e.clientX - r.left) * devicePixelRatio; R.my = (e.clientY - r.top) * devicePixelRatio; });
+  rtaCanvas.addEventListener('pointerleave', () => { R.mx = R.my = -1; });
+  rtaCanvas.addEventListener('dblclick', () => { R.freeze = !R.freeze; refresh('audio'); });
+  // weighting / tilt per bin, in dB (display only — the feedback finder uses the plain spectrum)
+  function rtaWeights(sr, n, c) {
+    const key = `${sr}|${n}|${c.weight}|${c.tilt}`;
+    if (R.wKey === key) return R.w;
+    const w = new Float32Array(n), hz = sr / 2 / n;
+    for (let i = 0; i < n; i++) {
+      const f = Math.max(1, i * hz), f2 = f * f;
+      let d = 0;
+      if (c.weight === 'A') d = 20 * Math.log10((12194 ** 2 * f2 * f2) / ((f2 + 20.6 ** 2) * Math.sqrt((f2 + 107.7 ** 2) * (f2 + 737.9 ** 2)) * (f2 + 12194 ** 2))) + 2.0;
+      else if (c.weight === 'C') d = 20 * Math.log10((12194 ** 2 * f2) / ((f2 + 20.6 ** 2) * (f2 + 12194 ** 2))) + 0.06;
+      if (c.tilt) d += 3.01 * Math.log2(f / 1000);
+      w[i] = Math.pow(10, d / 10);
+    }
+    R.wKey = key; R.w = w;
+    return w;
+  }
+  // the cells shown: fractional-octave bands (power sum) or, for the fine line, one per screen column (max of its bins)
+  function rtaCells(sr, n, c, px) {
+    const key = `${sr}|${n}|${c.bands}|${c.bands ? 0 : px}`;
+    if (R.key === key) return R.cells;
+    const hz = sr / 2 / n, cells = [], L = Math.log10(20), S = 3;
+    if (c.bands) {
+      const k0 = Math.ceil(c.bands * Math.log2(20 / 1000)), k1 = Math.floor(c.bands * Math.log2(20000 / 1000));
+      for (let k = k0; k <= k1; k++) { const fc = 1000 * Math.pow(2, k / c.bands), e = Math.pow(2, 1 / (2 * c.bands)); cells.push({ fc, lo: fc / e, hi: fc * e }); }
+    } else {
+      for (let x = 0; x < px; x++) { const lo = Math.pow(10, L + S * x / px), hi = Math.pow(10, L + S * (x + 1) / px); cells.push({ fc: Math.sqrt(lo * hi), lo, hi }); }
+    }
+    for (const q of cells) { q.i0 = Math.ceil(q.lo / hz); q.i1 = Math.min(n - 1, Math.floor(q.hi / hz)); q.ic = Math.min(n - 1, Math.round(q.fc / hz)); q.bw = (q.hi - q.lo) / hz; }
+    R.key = key; R.cells = cells;
+    R.val = new Float32Array(cells.length).fill(-140); R.peak = new Float32Array(cells.length).fill(-140); R.peakT = new Float64Array(cells.length);
+    return cells;
+  }
+  // every meter tick (~30 / s): read the spectrum, average it, find feedback
+  function rtaStep() {
+    const c = rtaCfg(), view = settings.ui.audView === 'rta' && rtaCanvas.isConnected;
+    if (!view && !c.fb) { mixer.rtaTap(null); fbBadge.style.display = 'none'; return; }
+    const an = mixer.rtaTap(c.src);
+    R.none = !an;
+    const now = performance.now(), dt = Math.min(0.2, (now - (R.t || now)) / 1000); R.t = now;
+    if (an) {
+      const n = an.frequencyBinCount, sr = mixer.ctx.sampleRate, hz = sr / 2 / n;
+      if (!R.raw || R.raw.length !== n) { R.raw = new Float32Array(n); R.avg = new Float32Array(n); R.fast = new Float32Array(n); }
+      an.getFloatFrequencyData(R.raw);
+      const a = 1 - Math.exp(-dt / Math.max(0.03, c.avg)), af = 1 - Math.exp(-dt / 0.1);
+      for (let i = 0; i < n; i++) {
+        const p = Math.pow(10, (R.raw[i] > -200 ? R.raw[i] : -200) / 10);
+        if (!R.freeze) R.avg[i] += (p - R.avg[i]) * a;
+        R.fast[i] += (p - R.fast[i]) * af;
+      }
+      if (c.fb) rtaFeedback(n, hz, now, c);
+    }
+    // badge (shows in both views) while a ringing frequency is fresh
+    const on = c.fb && now < R.alertUntil;
+    fbBadge.style.display = on ? '' : 'none';
+    if (on) { const t = `⚠ ${hzTxt(R.alertF)}`; if (fbBadge.textContent !== t) fbBadge.textContent = t; }
+    if (view) drawRta(c, now);
+  }
+  function rtaFeedback(n, hz, now, c) {
+    const CAL = 13.56; // a full-scale sine reads 0 dBFS in its bin (Blackman window)
+    const thr = 30 - 18 * c.sens, need = 2.0 - 1.4 * c.sens; // sensitivity 0…1: how far above its neighbours, how long
+    const lv = i => 10 * Math.log10(R.fast[i] + 1e-20) + CAL;
+    const prom = (i) => { // how far bin i stands above its ±1/6 octave (not counting itself and the bins next to it)
+      const lo = Math.max(1, Math.round(i / 1.122)), hi = Math.min(n - 1, Math.round(i * 1.122)), skip = Math.max(3, Math.round(i * 0.012));
+      let s = 0, k = 0;
+      for (let j = lo; j <= hi; j++) if (Math.abs(j - i) > skip) { s += R.fast[j]; k++; }
+      return k ? lv(i) - (10 * Math.log10(s / k + 1e-20) + CAL) : 0;
+    };
+    const peakNear = f => { const i = Math.round(f / hz), r = Math.max(2, Math.round(i * 0.02)); let b = -1, bv = -1; for (let j = Math.max(2, i - r); j <= Math.min(n - 3, i + r); j++) if (R.fast[j] > bv) { bv = R.fast[j]; b = j; } return b; };
+    const cands = [];
+    const i0 = Math.ceil(60 / hz), i1 = Math.min(n - 3, Math.floor(16000 / hz));
+    for (let i = Math.max(3, i0); i <= i1; i++) {
+      const v = R.fast[i];
+      if (v < R.fast[i - 1] || v < R.fast[i + 1] || v <= R.fast[i - 2] || v <= R.fast[i + 2]) continue;
+      const L = lv(i);
+      if (L < c.floor) continue;
+      const p = prom(i);
+      if (p < thr) continue;
+      cands.push({ i, L, p });
+    }
+    cands.sort((x, y) => y.p - x.p);
+    const seen = new Set();
+    for (const q of cands.slice(0, 8)) {
+      const a = lv(q.i - 1), b = q.L, d = lv(q.i + 1), den = a - 2 * b + d, dl = den ? 0.5 * (a - d) / den : 0;
+      const f = (q.i + Math.max(-0.5, Math.min(0.5, dl))) * hz;
+      if (f < 4000) { // a sung / played note has harmonics; feedback is one pure tone
+        const h2 = peakNear(f * 2), h0 = peakNear(f / 2);
+        if ((h2 > 0 && prom(h2) > thr - 8) || (f / 2 > 60 && h0 > 0 && prom(h0) > thr - 8)) continue;
+      }
+      let t = R.tracks.find(x => Math.abs(x.f - f) / x.f < 0.02);
+      if (!t) { t = { f, since: now, lv0: q.L, lv: q.L, last: now, flagged: false }; R.tracks.push(t); }
+      t.f = t.f * 0.7 + f * 0.3; t.lv = q.L; t.last = now; seen.add(t);
+      if (!t.flagged && (now - t.since) / 1000 >= need && t.lv >= t.lv0 - 3) { t.flagged = true; rtaFlag(t.f, t.lv, now, c); }
+      if (t.flagged) { R.alertUntil = now + 4000; R.alertF = t.f; }
+    }
+    R.tracks = R.tracks.filter(x => now - x.last < 350);
+  }
+  function rtaFlag(f, L, now, c) {
+    let e = R.list.find(x => Math.abs(x.f - f) / x.f < 0.03);
+    const clock = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    if (e) { e.n++; e.f = f; e.L = L; e.at = clock; }
+    else { e = { f, L, n: 1, first: clock, at: clock }; R.list.unshift(e); if (R.list.length > 12) R.list.pop(); }
+    const src = rtaSrcName(c.src);
+    logEvent('AUDIO', `feedback? ${Math.round(f)} Hz (${noteOf(f)}, GEQ ${geqTxt(f)}) at ${L.toFixed(0)} dBFS on ${src}${e.n > 1 ? ` · ${e.n}× so far` : ''}`);
+    fillFbList();
+  }
+  const rtaSrcName = v => v === 'program' ? 'program' : v === 'preview' ? 'preview' : ((show.audio.inputs.find(a => a.id === v) || {}).name || v);
+  function fillFbList() {
+    if (!fbBox.isConnected && !R.list.length) return;
+    fbBox.innerHTML = '';
+    if (!rtaCfg().fb) { fbBox.style.display = 'none'; return; }
+    fbBox.style.display = '';
+    if (!R.list.length) { fbBox.append(el('div', { class: 'muted fb-empty' }, 'Feedback finder: listening… a ringing frequency will be listed here.')); return; }
+    fbBox.append(el('div', { class: 'fb-head' }, el('b', null, 'Feedback'), el('span', { class: 'grow' }), el('button', { class: 'btn small ghost', title: 'Clear the list', onclick: () => { R.list = []; fillFbList(); } }, '✕')));
+    for (const e of R.list) {
+      const q = e.f >= 2000 ? 10 : e.f >= 500 ? 8 : 6;
+      fbBox.append(el('div', { class: 'fb-row', title: `First at ${e.first}, last at ${e.at}` },
+        el('b', { class: 'mono', translate: 'no' }, hzTxt(e.f)),
+        el('span', { class: 'mono', translate: 'no' }, `${noteOf(e.f)} · GEQ ${geqTxt(e.f)}`),
+        el('span', { class: 'muted' }, `PEQ −6 dB · Q ${q}`),
+        el('span', { class: 'grow' }),
+        el('span', { class: 'muted mono', translate: 'no' }, `${e.n}× · ${e.at}`)));
+    }
+  }
+  // drawing
+  const rtaCol = t => { // 0…1 → dark blue, cyan, green, yellow, red (the waterfall)
+    const s = [[8, 10, 30], [20, 60, 160], [20, 170, 200], [40, 200, 90], [240, 220, 40], [240, 60, 40]];
+    const x = Math.max(0, Math.min(0.999, t)) * (s.length - 1), i = Math.floor(x), f = x - i;
+    return s[i].map((v, k) => Math.round(v + (s[i + 1][k] - v) * f));
+  };
+  function drawRta(c, now) {
+    const r = cssSize(rtaCanvas), k = devicePixelRatio;
+    const W = Math.max(40, Math.round(r.width * k)), H = Math.max(40, Math.round(r.height * k));
+    if (rtaCanvas.width !== W || rtaCanvas.height !== H) { rtaCanvas.width = W; rtaCanvas.height = H; R.fallImg = null; }
+    const g = rtaCanvas.getContext('2d');
+    g.clearRect(0, 0, W, H); g.fillStyle = '#0a0a0c'; g.fillRect(0, 0, W, H);
+    const left = 30 * k, bottom = 15 * k, topM = 6 * k, PW = W - left - 4 * k;
+    const fallH = c.fall ? Math.round((H - bottom) * 0.38) : 0, SH = H - bottom - topM - fallH - (fallH ? 4 * k : 0);
+    const LX = Math.log10(20), xf = f => left + (Math.log10(f) - LX) / 3 * PW, top = c.top, bot = c.top - c.range;
+    const y = d => topM + SH * (top - Math.max(bot, Math.min(top, d))) / c.range;
+    g.font = `${9.5 * k}px Inter, Segoe UI, sans-serif`;
+    // grid
+    g.strokeStyle = '#202026'; g.lineWidth = 1; g.fillStyle = '#7d7d87'; g.textAlign = 'right'; g.textBaseline = 'middle';
+    const step = c.range > 66 ? 12 : c.range > 36 ? 6 : 3;
+    for (let d = Math.floor(top / step) * step; d >= bot; d -= step) { const yy = Math.round(y(d)) + 0.5; g.beginPath(); g.moveTo(left, yy); g.lineTo(W, yy); g.stroke(); g.fillText(String(d), left - 4 * k, yy); }
+    for (const f of [20, 30, 40, 50, 60, 70, 80, 90, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000, 20000]) { const xx = Math.round(xf(f)) + 0.5; g.beginPath(); g.moveTo(xx, topM); g.lineTo(xx, topM + SH); g.stroke(); }
+    g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    for (const [f, t] of [[31.5, '31'], [63, '63'], [125, '125'], [250, '250'], [500, '500'], [1000, '1k'], [2000, '2k'], [4000, '4k'], [8000, '8k'], [16000, '16k']]) g.fillText(t, xf(f), H - 3 * k);
+    if (R.none || !R.avg) { g.fillStyle = '#8d8d96'; g.textAlign = 'center'; g.fillText(T('No sound from this source'), left + PW / 2, topM + SH / 2); return; }
+    const n = R.avg.length, sr = mixer.ctx.sampleRate, w = rtaWeights(sr, n, c), cells = rtaCells(sr, n, c, Math.round(PW / k));
+    // values
+    for (let j = 0; j < cells.length; j++) {
+      const q = cells[j];
+      let P = 0, v;
+      if (c.bands) {
+        if (q.i1 >= q.i0) { for (let i = q.i0; i <= q.i1; i++) P += R.avg[i] * w[i]; v = 10 * Math.log10(P + 1e-20) + 11.2; }
+        else { v = 10 * Math.log10(R.avg[q.ic] * w[q.ic] * Math.max(0.05, q.bw) / 1.73 + 1e-20) + 13.56; }
+      } else {
+        if (q.i1 >= q.i0) { for (let i = q.i0; i <= q.i1; i++) P = Math.max(P, R.avg[i] * w[i]); } else P = R.avg[q.ic] * w[q.ic];
+        v = 10 * Math.log10(P + 1e-20) + 13.56;
+      }
+      R.val[j] = v;
+      if (v >= R.peak[j]) { R.peak[j] = v; R.peakT[j] = now; } else if (now - R.peakT[j] > c.hold * 1000) R.peak[j] = Math.max(v, R.peak[j] - 15 * 0.033);
+    }
+    // stored reference curve
+    if (c.ref && c.ref.f) { g.strokeStyle = 'rgba(200,200,210,.55)'; g.lineWidth = 1.5 * k; g.setLineDash([5 * k, 3 * k]); g.beginPath(); c.ref.f.forEach((f, j) => { const X = xf(f), Y = y(c.ref.v[j]); j ? g.lineTo(X, Y) : g.moveTo(X, Y); }); g.stroke(); g.setLineDash([]); }
+    const grad = g.createLinearGradient(0, topM + SH, 0, topM);
+    grad.addColorStop(0, '#14532d'); grad.addColorStop(0.55, '#22c55e'); grad.addColorStop(0.8, '#eab308'); grad.addColorStop(1, '#ef4444');
+    if (c.bands && c.view === 'bars') {
+      g.fillStyle = grad;
+      for (let j = 0; j < cells.length; j++) { const q = cells[j], x0 = xf(Math.max(20, q.lo)) + 0.5 * k, x1 = xf(Math.min(20000, q.hi)) - 0.5 * k; if (x1 <= x0) continue; const Y = y(R.val[j]); g.fillRect(x0, Y, x1 - x0, topM + SH - Y); }
+      if (c.peak) { g.fillStyle = '#f4f4f5'; for (let j = 0; j < cells.length; j++) { const q = cells[j], x0 = xf(Math.max(20, q.lo)) + 0.5 * k, x1 = xf(Math.min(20000, q.hi)) - 0.5 * k; if (x1 > x0 && R.peak[j] > bot) g.fillRect(x0, y(R.peak[j]) - 1 * k, x1 - x0, 2 * k); } }
+    } else {
+      g.beginPath(); cells.forEach((q, j) => { const X = xf(q.fc), Y = y(R.val[j]); j ? g.lineTo(X, Y) : g.moveTo(X, Y); });
+      g.lineTo(xf(cells[cells.length - 1].fc), topM + SH); g.lineTo(xf(cells[0].fc), topM + SH); g.closePath();
+      g.fillStyle = 'rgba(34,197,94,.18)'; g.fill();
+      g.beginPath(); cells.forEach((q, j) => { const X = xf(q.fc), Y = y(R.val[j]); j ? g.lineTo(X, Y) : g.moveTo(X, Y); }); g.strokeStyle = '#4ade80'; g.lineWidth = 1.6 * k; g.stroke();
+      if (c.peak) { g.beginPath(); cells.forEach((q, j) => { const X = xf(q.fc), Y = y(R.peak[j]); j ? g.lineTo(X, Y) : g.moveTo(X, Y); }); g.strokeStyle = 'rgba(244,244,245,.6)'; g.lineWidth = 1 * k; g.stroke(); }
+    }
+    // feedback: a red mark over each ringing frequency
+    for (const t of R.tracks) {
+      if (!t.flagged) continue;
+      const X = xf(t.f);
+      g.fillStyle = '#ef4444'; g.beginPath(); g.moveTo(X, topM + 12 * k); g.lineTo(X - 6 * k, topM + 2 * k); g.lineTo(X + 6 * k, topM + 2 * k); g.closePath(); g.fill();
+      g.strokeStyle = 'rgba(239,68,68,.6)'; g.lineWidth = 1.5 * k; g.beginPath(); g.moveTo(X, topM + 12 * k); g.lineTo(X, topM + SH); g.stroke();
+      const lab = `${hzTxt(t.f)} · ${noteOf(t.f)}`;
+      g.font = `700 ${11 * k}px Inter, Segoe UI, sans-serif`; g.textAlign = X + 10 * k + g.measureText(lab).width > W ? 'right' : 'left'; g.textBaseline = 'top'; g.fillStyle = '#fca5a5';
+      g.fillText(lab, X + (g.textAlign === 'left' ? 8 : -8) * k, topM + 2 * k);
+      g.font = `${9.5 * k}px Inter, Segoe UI, sans-serif`;
+    }
+    // waterfall: newest row on top
+    if (fallH) {
+      const fy = topM + SH + 4 * k, fw = Math.round(PW);
+      if (!R.fallImg || R.fallImg.width !== fw || R.fallImg.height !== fallH) { R.fallImg = document.createElement('canvas'); R.fallImg.width = fw; R.fallImg.height = fallH; const fg = R.fallImg.getContext('2d'); fg.fillStyle = '#08080c'; fg.fillRect(0, 0, fw, fallH); }
+      const fg = R.fallImg.getContext('2d');
+      if (!R.freeze) {
+        fg.drawImage(R.fallImg, 0, 0, fw, fallH - 1, 0, 1, fw, fallH - 1);
+        const row = fg.createImageData(fw, 1);
+        let j = 0;
+        for (let x = 0; x < fw; x++) {
+          const f = Math.pow(10, LX + 3 * (x + 0.5) / fw);
+          while (j < cells.length - 1 && cells[j].hi < f) j++;
+          const tt = Math.max(0, Math.min(1, (R.val[j] - bot) / c.range)), [rr, gg, bb] = rtaCol(tt * tt); // (squared: the noise floor stays dark)
+          row.data.set([rr, gg, bb, 255], x * 4);
+        }
+        fg.putImageData(row, 0, 0);
+      }
+      g.drawImage(R.fallImg, left, fy);
+    }
+    // cursor: frequency, level and note under the mouse
+    if (R.mx >= left && R.my >= 0 && R.my < topM + SH) {
+      const f = Math.pow(10, LX + 3 * (R.mx - left) / PW);
+      let j = 0; while (j < cells.length - 1 && cells[j].hi < f) j++;
+      g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1; g.beginPath(); g.moveTo(R.mx, topM); g.lineTo(R.mx, topM + SH); g.stroke();
+      const t = `${hzTxt(f)} · ${R.val[j].toFixed(1)} dB · ${noteOf(f)}`;
+      g.font = `600 ${11 * k}px Inter, Segoe UI, sans-serif`; const tw = g.measureText(t).width + 10 * k;
+      const bx = Math.min(W - tw - 2 * k, Math.max(left, R.mx + 8 * k)), by = Math.max(topM + 2 * k, Math.min(topM + SH - 20 * k, R.my - 22 * k));
+      g.fillStyle = 'rgba(10,10,12,.9)'; g.fillRect(bx, by, tw, 18 * k); g.fillStyle = '#f4f4f5'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(t, bx + 5 * k, by + 9 * k);
+    }
+    if (R.freeze) { g.fillStyle = '#93c5fd'; g.font = `700 ${10 * k}px Inter, Segoe UI, sans-serif`; g.textAlign = 'right'; g.textBaseline = 'top'; g.fillText(T('❄ FROZEN'), W - 6 * k, topM + 2 * k); }
+  }
+  const RTA_BANDS = [[1, '1/1 oct'], [3, '1/3 oct'], [6, '1/6 oct'], [12, '1/12 oct'], [24, '1/24 oct'], [0, 'Fine line']];
+  const rtaSources = () => [['program', 'Program mix'], ['preview', 'Preview'], ...show.audio.inputs.map(a => [a.id, a.name])];
+  function rtaStore() { const c = rtaCfg(); if (!R.cells) return; c.ref = { f: R.cells.map(q => +q.fc.toFixed(1)), v: [...R.val].map(v => +v.toFixed(1)) }; saveSettings(); toast('RTA: this curve is kept as the reference (dashed line).', 'ok'); refresh('audio'); }
+  function rtaTools() {
+    const c = rtaCfg();
+    const set = (k, v) => { c[k] = v; saveSettings(); refresh('audio'); };
+    return el('div', { class: 'rta-tools' },
+      select(rtaSources(), c.src, v => set('src', v), { title: 'What to look at' }),
+      select(RTA_BANDS, c.bands, v => { c.bands = +v; if (!c.bands) c.view = 'line'; saveSettings(); refresh('audio'); }, { title: 'Band width' }),
+      el('button', { class: 'btn small' + (c.ref ? ' on' : ''), title: c.ref ? 'Reference curve kept — click to replace it with the current curve; right-click to remove it' : 'Keep the current curve as a reference (dashed line) to compare with', onclick: rtaStore, oncontextmenu: e => { e.preventDefault(); delete c.ref; saveSettings(); refresh('audio'); } }, '📌'),
+      el('button', { class: 'btn small' + (R.freeze ? ' on' : ''), title: 'Freeze the picture (double-click the graph does the same)', onclick: () => { R.freeze = !R.freeze; refresh('audio'); } }, '❄'),
+      el('button', { class: 'btn small', title: 'RTA settings: bands, speed, peak hold, weighting, range, waterfall, feedback finder', onclick: openRtaSettings }, '⚙'));
+  }
+  function openRtaSettings() {
+    const body = el('div');
+    const draw = () => {
+      const c = rtaCfg();
+      const set = (k, v, re) => { c[k] = v; saveSettings(); refresh('audio'); if (re) draw(); };
+      const pct = v => `${Math.round(v * 100)}%`;
+      put(body,
+        el('div', { class: 'row wrap', style: 'gap:12px;align-items:flex-end' },
+          el('div', { class: 'field' }, el('span', null, 'Listen to'), select(rtaSources(), c.src, v => set('src', v))),
+          el('div', { class: 'field' }, el('span', null, 'Bands'), select(RTA_BANDS, c.bands, v => { c.bands = +v; if (!c.bands) c.view = 'line'; saveSettings(); refresh('audio'); draw(); })),
+          el('div', { class: 'field' }, el('span', null, 'Draw as'), select([['bars', 'Bars'], ['line', 'Line']], c.bands ? c.view : 'line', v => set('view', v), { disabled: c.bands ? null : true })),
+          el('div', { class: 'field' }, el('span', null, 'Weighting'), select([['flat', 'Flat (Z)'], ['A', 'A'], ['C', 'C']], c.weight, v => set('weight', v)))),
+        el('h4', null, 'Speed & peaks'),
+        el('div', { class: 'row wrap', style: 'gap:6px;margin-bottom:4px' }, el('span', { class: 'muted', style: 'font-size:.85em' }, 'Speed'),
+          [[0.125, 'Fast'], [0.5, 'Medium'], [1.5, 'Slow'], [4, 'Very slow']].map(([v, t]) => el('button', { class: 'btn small' + (Math.abs(c.avg - v) < 0.01 ? ' on' : ''), onclick: () => set('avg', v, true) }, t))),
+        slider({ label: 'Averaging', min: 0.05, max: 5, step: 0.05, value: c.avg, reset: 0.5, fmt: v => `${v.toFixed(2)} s`, onInput: v => set('avg', v) }),
+        check(' Peak hold', c.peak, v => set('peak', v)),
+        slider({ label: 'Hold peaks for', min: 0.5, max: 10, step: 0.5, value: c.hold, reset: 2, fmt: v => `${v} s`, onInput: v => set('hold', v) }),
+        el('h4', null, 'Scale'),
+        slider({ label: 'Top', min: -40, max: 6, step: 1, value: c.top, reset: 0, fmt: v => `${v} dBFS`, onInput: v => set('top', v) }),
+        slider({ label: 'Range', min: 24, max: 120, step: 6, value: c.range, reset: 84, fmt: v => `${v} dB`, onInput: v => set('range', v) }),
+        check(' +3 dB per octave (pink noise reads flat — for tuning the room with pink noise)', c.tilt, v => set('tilt', v)),
+        check(' Waterfall (spectrogram) under the graph — shows which frequency keeps ringing and for how long', c.fall, v => set('fall', v)),
+        el('h4', null, 'Feedback finder'),
+        check(' Look for feedback (also while the Stereo / phase view is shown)', c.fb, v => { set('fb', v); fillFbList(); }),
+        slider({ label: 'Sensitivity', min: 0, max: 1, step: 0.05, value: c.sens, reset: 0.5, fmt: pct, onInput: v => set('sens', v) }),
+        slider({ label: 'Ignore quieter than', min: -90, max: -20, step: 1, value: c.floor, reset: -60, fmt: v => `${v} dBFS`, onInput: v => set('floor', v) }),
+        el('div', { class: 'muted', style: 'font-size:.85em;line-height:1.5;margin-top:6px' },
+          'It looks for a peak that is narrow, lasts and does not fade, with no harmonics (a sung note has them). Higher sensitivity finds it sooner but may also mark a long, pure note (a flute, an organ pipe). It only sees what comes into Live Studio from the desk. Every find is written in the log.'),
+        el('div', { class: 'row', style: 'gap:8px;margin-top:10px' },
+          el('button', { class: 'btn', onclick: rtaStore }, '📌 Keep current curve as reference'),
+          c.ref ? el('button', { class: 'btn', onclick: () => { delete c.ref; saveSettings(); refresh('audio'); draw(); } }, 'Remove reference') : null,
+          el('span', { class: 'grow' }),
+          el('button', { class: 'btn', onclick: () => { R.list = []; R.tracks = []; fillFbList(); } }, 'Clear feedback list')));
+    };
+    draw();
+    openModal('RTA — spectrum analyser', body);
+  }
   function drawMaster(A) {
     if (!masterCanvas.isConnected) return;
     const fit = (c) => { const r = cssSize(c); const w = Math.max(10, Math.round(r.width * devicePixelRatio)), h = Math.max(10, Math.round(r.height * devicePixelRatio)); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } return c.getContext('2d'); };
@@ -6299,6 +6594,7 @@
     const hold = (key, v) => { const H = rt.grHold || (rt.grHold = {}), o = H[key] || (H[key] = { v: 0, at: 0, t: tNow }); const dt = (tNow - o.t) / 1000; o.t = tNow; if (v >= o.v) { o.v = v; o.at = tNow; } else if (tNow - o.at > 900) o.v = Math.max(v, o.v - 12 * dt); return o.v; }; // peak held ~1 s, then falls 12 dB/s
     const lim = m0.limiter ? hold('lim', Math.max(0, -gm.lim)) : 0, cmp = dynCfg().comp.on ? hold('comp', Math.max(0, -gm.comp)) : 0;
     drawMaster(MA); drawMonMeter(MA, monMeterMain, 'left', m0.limiter ? lim : null);
+    try { rtaStep(); } catch (e) { if (!rt.rtaErr) { rt.rtaErr = 1; console.error(e); logEvent('AUDIO', 'RTA: ' + e.message); } }
     for (const b of document.querySelectorAll('.tbtn[data-akey="limiter"]')) {
       const t = T(m0.limiter && lim >= 0.3 ? `LIMIT −${lim.toFixed(1)}` : 'LIMIT');
       if (b.textContent !== t) b.textContent = t;
