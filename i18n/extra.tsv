@@ -809,3 +809,50 @@ It looks for a peak that is narrow, lasts and does not fade, with no harmonics (
 Remove reference	Убрать образец
 Clear feedback list	Очистить список обратной связи
 RTA — spectrum analyser	RTA — анализатор спектра
+Sun	Вс
+Mon	Пн
+Tue	Вт
+Wed	Ср
+Thu	Чт
+Fri	Пт
+Sat	Сб
+SCHEDULE	РАСПИСАНИЕ
+START SERVICE by itself at these times	Нажимать «Начать служение» самой в это время
+Automatic start	Автостарт
+⚙ Schedule…	⚙ Расписание…
+Start 5 minutes later	Начать на 5 минут позже
++5 min	+5 мин
+No automatic start for this service today (or on its next day)	Не запускать это служение автоматически сегодня (или в ближайший его день)
+Restore	Вернуть
+No services yet: ⚙ Schedule… → + Add service.	Служений пока нет: ⚙ Расписание… → + Добавить служение.
+Next	Ближайшее
+START SERVICE	«Начать служение»
+ends on time	заканчивается ровно к началу
+on air at	в эфир в
+No service in the next 7 days.	В ближайшие 7 дней служений нет.
+Automatic start is off.	Автостарт выключен.
+Automatic start cancelled. START SERVICE by hand when ready.	Автостарт отменён. Нажмите «Начать служение» вручную, когда будете готовы.
+▶ Start now	▶ Начать сейчас
+START SERVICE in	«Начать служение» через
+ Automatic start (START SERVICE by itself at these times)	 Автостарт («Начать служение» само в это время)
+Services	Служения
++ Add service	+ Добавить служение
+The opening video	Вступительное видео
+Video ends on time (camera at 10:00)	Видео заканчивается ровно к началу (камера в 10:00)
+Video starts on time	Видео начинается ровно в начало
+The opening video is	Вступительное видео длится
+START SERVICE runs	«Начать служение» срабатывает за
+before the service time, so the camera is on screen on time.	до начала, чтобы камера была на экране ровно вовремя.
+START SERVICE runs at the service time; the camera follows after the video.	«Начать служение» срабатывает ровно во время начала; камера — после видео.
+START SERVICE plays no opening video: it runs at the service time.	Вступительного видео нет: «Начать служение» срабатывает ровно во время начала.
+The stream goes live 30 s before, with the holding screen, so the video starts on the second.	Эфир включается за 30 с до этого с заставкой ожидания, чтобы видео началось секунда в секунду.
+Before each automatic start a 10-second countdown with Cancel appears. While automatic start is on, the computer is kept from going to sleep. Every automatic step is written in the log.	Перед каждым автостартом появляется 10-секундный отсчёт с кнопкой «Отмена». Пока автостарт включён, компьютер не уходит в сон. Каждое автоматическое действие записывается в лог.
+Schedule	Расписание
+in	через
+d	дн
+h	ч
+video	видео
+cancelled	отменено
+started	запущено
+Name	Название
+Delete	Удалить

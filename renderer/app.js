@@ -4929,6 +4929,7 @@
       el('div', { class: 'svc-btns' },
         el('button', { class: 'btn svc-start', onclick: startService }, el('div', { class: 'svc-big' }, '▶ START SERVICE'), el('div', { class: 'svc-sum' }, sumA), keyChip('startService')),
         el('button', { class: 'btn svc-end', onclick: endService }, el('div', { class: 'svc-big' }, '■ END SERVICE'), el('div', { class: 'svc-sum' }, sumB), keyChip('endService'))),
+      schedBox(),
       el('div', { class: 'row wrap', style: 'margin-top:8px;gap:8px' }, // (wraps when the panel is made narrow)
         el('button', { class: 'btn small', onclick: showHold }, '🕘 Holding screen', keyChip('hold')),
         el('button', { class: 'btn small', onclick: openHoldDesigner }, '🎨 Design slide'),
@@ -4955,6 +4956,175 @@
     }
   }
   setInterval(() => { if (rt.service === 'opening' || rt.service === 'closing') refreshServiceState(); }, 500);
+
+  /* ================= schedule: START SERVICE by itself at the set times =================
+     Each service: name, days of the week, time. With "video ends on time" the opening video's length is taken off, so the
+     camera is on screen exactly at the service time (10:00 → START SERVICE at 9:58:42 for a 1:18 video). If START SERVICE
+     also goes live, the stream is started 30 s earlier with the holding screen, so the video starts on the second.
+     10 s before, a countdown with Cancel; "Cancel today" and "+5 min" per service; the computer is kept awake. */
+  const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const PRE_LIVE = 30;
+  function sched() {
+    const s = SV();
+    if (!s.schedule) s.schedule = { on: false, videoEnds: true, items: [
+      { id: uid('svc'), name: 'Утреннее', days: [0], time: '10:00', on: true },
+      { id: uid('svc'), name: 'Вечернее', days: [0], time: '17:00', on: true }] };
+    if (!s.schedule.skip) s.schedule.skip = {};
+    return s.schedule;
+  }
+  const dayKey = d => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+  // the opening video's length (s), if START SERVICE plays one
+  function openVideoSecs() {
+    const st = SV().start, f = st.videoId && rt.files.get(st.videoId);
+    return f && f.ok && isFinite(f.duration) && f.duration > 0 ? f.duration : 0;
+  }
+  // the next time this service happens (Date of the service itself, e.g. 10:00), skipping a cancelled day
+  function nextOccurrence(it, from = new Date()) {
+    const [h, m] = String(it.time || '10:00').split(':').map(n => parseInt(n, 10) || 0);
+    for (let add = 0; add <= 7; add++) {
+      const d = new Date(from.getFullYear(), from.getMonth(), from.getDate() + add, h, m, 0, 0);
+      if (!(it.days || []).includes(d.getDay())) continue;
+      if (sched().skip[it.id] === dayKey(d)) continue;
+      const startAt = d.getTime() - leadSecs() * 1000 + (rt.schedPostpone[it.id + '@' + dayKey(d)] || 0);
+      if (startAt + 1000 < from.getTime() && rt.schedDone.has(it.id + '@' + dayKey(d))) continue;
+      if (startAt + 60000 < from.getTime()) continue;   // over a minute late: that one has passed
+      return { at: d, startAt, key: it.id + '@' + dayKey(d) };
+    }
+    return null;
+  }
+  const leadSecs = () => sched().videoEnds ? openVideoSecs() : 0;
+  rt.schedPostpone = {}; rt.schedDone = new Set();
+  function nextService() {
+    const S = sched(); if (!S.on) return null;
+    let best = null;
+    for (const it of S.items) { if (!it.on) continue; const o = nextOccurrence(it); if (o && (!best || o.startAt < best.o.startAt)) best = { it, o }; }
+    return best;
+  }
+  const fmtLong = s => { s = Math.max(0, Math.ceil(s)); const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return d ? `${d} ${T('d')} ${h} ${T('h')}` : h ? `${h}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}` : `${m}:${String(x).padStart(2, '0')}`; };
+  const hhmmss = t => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+  function schedBox() {
+    const S = sched();
+    const box = el('div', { class: 'sched', id: 'schedBox' });
+    const head = el('div', { class: 'sched-head' },
+      el('b', null, 'SCHEDULE'),
+      el('label', { class: 'sched-auto', title: 'START SERVICE by itself at these times' }, (() => { const c = el('input', { type: 'checkbox' }); c.checked = !!S.on; c.onchange = () => { S.on = c.checked; changed(); keepAwake(); logEvent('SERVICE', `automatic start ${S.on ? 'on' : 'off'}`); refresh('media'); }; return c; })(), el('span', null, 'Automatic start')),
+      el('span', { class: 'grow' }),
+      el('button', { class: 'btn small', onclick: openSchedEdit }, '⚙ Schedule…'));
+    box.append(head);
+    const nx = nextService();
+    for (const it of S.items) {
+      const o = it.on && S.on ? nextOccurrence(it) : null;
+      const isNext = nx && nx.it === it;
+      const days = (it.days || []).slice().sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => T(DAYS[d])).join(', ');
+      const row = el('div', { class: 'sched-row' + (isNext ? ' next' : '') + (it.on ? '' : ' off'), dataset: { sched: it.id } },
+        el('span', { class: 'sched-name' }, it.name || '—'),
+        el('span', { class: 'sched-when' }, `${days} ${it.time}`),
+        el('span', { class: 'sched-left', dataset: { left: it.id } }, ''),
+        el('span', { class: 'grow' }),
+        o ? el('button', { class: 'btn small', title: 'Start 5 minutes later', onclick: () => { rt.schedPostpone[o.key] = (rt.schedPostpone[o.key] || 0) + 300000; logEvent('SERVICE', `“${it.name}” postponed 5 min`); refresh('media'); } }, '+5 min') : null,
+        o ? el('button', { class: 'btn small', title: 'No automatic start for this service today (or on its next day)', onclick: () => { S.skip[it.id] = dayKey(o.at); changed(); logEvent('SERVICE', `“${it.name}” automatic start cancelled for ${dayKey(o.at)}`); refresh('media'); } }, 'Cancel') : null,
+        !o && S.skip[it.id] ? el('button', { class: 'btn small', onclick: () => { delete S.skip[it.id]; changed(); refresh('media'); } }, 'Restore') : null);
+      box.append(row);
+    }
+    if (!S.items.length) box.append(el('div', { class: 'muted', style: 'font-size:.85em' }, 'No services yet: ⚙ Schedule… → + Add service.'));
+    box.append(el('div', { class: 'sched-foot muted', id: 'schedFoot' }));
+    setTimeout(schedTick, 0);
+    return box;
+  }
+  // every 250 ms: countdowns, the 10 s warning, going live early, START SERVICE on time
+  function schedTick() {
+    const S = sched(), now = Date.now(), nx = nextService();
+    for (const it of S.items) {
+      const n = document.querySelector(`[data-left="${it.id}"]`); if (!n) continue;
+      const o = it.on && S.on ? nextOccurrence(it) : null;
+      let t = '';
+      if (!S.on || !it.on) t = '';
+      else if (!o) t = S.skip[it.id] ? T('cancelled') : '';
+      else if (rt.schedDone.has(o.key)) t = T('started');
+      else t = `${T('in')} ${fmtLong((o.startAt - now) / 1000)}`;
+      if (n.textContent !== t) n.textContent = t;
+      n.classList.toggle('soon', !!(o && o.startAt - now < 60000 && !rt.schedDone.has(o.key)));
+    }
+    const foot = document.querySelector('#schedFoot');
+    if (foot) {
+      const lead = leadSecs(), st = SV().start;
+      let t = '';
+      if (S.on && nx) {
+        t = `${T('Next')}: “${nx.it.name}” ${nx.o.at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })} → ${T('START SERVICE')} ${hhmmss(nx.o.startAt)}`;
+        if (lead) t += ` (${T('video')} ${fmtShort(lead)} ${T('ends on time')})`;
+        if (st.goLive && !rt.live) t += ` · ${T('on air at')} ${hhmmss(nx.o.startAt - PRE_LIVE * 1000)}`;
+      } else if (S.on) t = T('No service in the next 7 days.');
+      else t = T('Automatic start is off.');
+      if (foot.textContent !== t) foot.textContent = t;
+    }
+    if (!S.on || !nx) { hideSchedCountdown(); return; }
+    const { it, o } = nx, left = (o.startAt - now) / 1000;
+    if (rt.schedDone.has(o.key)) return;
+    // already in service (started by hand): nothing to do for this one
+    if ((rt.service === 'opening' || rt.service === 'running' || rt.service === 'closing') && left < 600) { rt.schedDone.add(o.key); logEvent('SERVICE', `“${it.name}”: service already running — no automatic start`); hideSchedCountdown(); return; }
+    if (SV().start.goLive && !rt.live && left <= PRE_LIVE && left > 0 && !rt.schedPreLive) {
+      rt.schedPreLive = o.key; logEvent('SERVICE', `“${it.name}”: going live ${Math.round(left)} s before START SERVICE (holding screen)`);
+      goLive(true);
+    }
+    if (left <= 10 && left > 0) showSchedCountdown(it, o, left);
+    if (left <= 0) {
+      rt.schedDone.add(o.key); hideSchedCountdown();
+      logEvent('SERVICE', `automatic START SERVICE for “${it.name}” (${o.at.toLocaleTimeString()}) at ${hhmmss(Date.now())}`);
+      startService();
+    }
+  }
+  setInterval(schedTick, 250);
+  function showSchedCountdown(it, o, left) {
+    let b = document.querySelector('#schedCount');
+    if (!b) {
+      b = el('div', { id: 'schedCount', class: 'sched-count' },
+        el('div', { class: 'sched-count-t' }), el('div', { class: 'sched-count-n mono' }),
+        el('div', { class: 'row', style: 'gap:10px;justify-content:center' },
+          el('button', { class: 'btn', onclick: () => { const S = sched(); rt.schedDone.add(o.key); S.skip[it.id] = dayKey(o.at); changed(); logEvent('SERVICE', `automatic start of “${it.name}” cancelled in the last seconds`); toast(T('Automatic start cancelled. START SERVICE by hand when ready.')); hideSchedCountdown(); refresh('media'); } }, 'Cancel'),
+          el('button', { class: 'btn primary', onclick: () => { rt.schedDone.add(o.key); hideSchedCountdown(); logEvent('SERVICE', `“${it.name}”: started early by hand from the countdown`); startService(); } }, '▶ Start now')));
+      popHost().append(b);
+    }
+    b.querySelector('.sched-count-t').textContent = `“${it.name}” — ${T('START SERVICE in')}`;
+    const s = String(Math.ceil(left));
+    if (b.querySelector('.sched-count-n').textContent !== s) b.querySelector('.sched-count-n').textContent = s;
+  }
+  function hideSchedCountdown() { const b = document.querySelector('#schedCount'); if (b) b.remove(); }
+  function keepAwake() { const S = sched(); if (S$.keepAwake) S$.keepAwake(!!(S.on && S.items.some(i => i.on))); }
+  const S$ = window.studio || {};
+  setTimeout(keepAwake, 2000);
+  function openSchedEdit() {
+    const S = sched(), body = el('div');
+    const draw = () => {
+      body.innerHTML = '';
+      const list = el('div', { class: 'sched-edit' });
+      for (const it of S.items) {
+        const name = el('input', { type: 'text', value: it.name, placeholder: 'Name', translate: 'no' }); name.oninput = () => { it.name = name.value; changed(); };
+        const time = el('input', { type: 'time', value: it.time }); time.onchange = () => { it.time = time.value || '10:00'; changed(); };
+        const on = el('input', { type: 'checkbox' }); on.checked = !!it.on; on.onchange = () => { it.on = on.checked; changed(); };
+        const days = el('div', { class: 'sched-days' }, [1, 2, 3, 4, 5, 6, 0].map(d => el('button', { class: 'btn small' + ((it.days || []).includes(d) ? ' on' : ''), onclick: () => { it.days = (it.days || []).includes(d) ? it.days.filter(x => x !== d) : [...(it.days || []), d]; changed(); draw(); } }, T(DAYS[d]))));
+        list.append(el('div', { class: 'sched-edit-row' }, on, name, days, time,
+          el('button', { class: 'btn small', title: 'Delete', onclick: () => { S.items = S.items.filter(x => x !== it); changed(); draw(); } }, '✕')));
+      }
+      const lead = openVideoSecs();
+      put(body,
+        check(' Automatic start (START SERVICE by itself at these times)', !!S.on, v => { S.on = v; changed(); keepAwake(); }),
+        el('h4', null, 'Services'), list,
+        el('button', { class: 'btn small', onclick: () => { S.items.push({ id: uid('svc'), name: '', days: [3], time: '19:00', on: true }); changed(); draw(); } }, '+ Add service'),
+        el('h4', null, 'The opening video'),
+        el('div', { class: 'row wrap sched-ab', style: 'gap:8px' },
+          el('button', { class: 'btn' + (S.videoEnds ? ' on' : ''), onclick: () => { S.videoEnds = true; changed(); draw(); } }, 'Video ends on time (camera at 10:00)'),
+          el('button', { class: 'btn' + (!S.videoEnds ? ' on' : ''), onclick: () => { S.videoEnds = false; changed(); draw(); } }, 'Video starts on time')),
+        el('div', { class: 'muted', style: 'font-size:.85em;margin-top:6px;line-height:1.5' },
+          lead ? `${T('The opening video is')} ${fmtShort(lead)}: ${S.videoEnds ? `${T('START SERVICE runs')} ${fmtShort(lead)} ${T('before the service time, so the camera is on screen on time.')}` : T('START SERVICE runs at the service time; the camera follows after the video.')}` : T('START SERVICE plays no opening video: it runs at the service time.'),
+          SV().start.goLive ? ' ' + T('The stream goes live 30 s before, with the holding screen, so the video starts on the second.') : ''),
+        el('div', { class: 'muted', style: 'font-size:.85em;margin-top:10px;line-height:1.5' }, 'Before each automatic start a 10-second countdown with Cancel appears. While automatic start is on, the computer is kept from going to sleep. Every automatic step is written in the log.'));
+    };
+    draw();
+    openModal('Schedule', body);
+    const close = () => { refresh('media'); keepAwake(); };
+    setTimeout(() => { const x = $('#modalClose'); if (x) x.addEventListener('click', close, { once: true }); }, 0);
+  }
+
 
   function openServiceEdit() {
     const H = SV().hold, st = SV().start, en = SV().end;

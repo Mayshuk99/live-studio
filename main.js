@@ -325,6 +325,12 @@ ipcMain.handle('vst:pick-folder', async () => {
 });
 app.on('before-quit', () => { vstS.want = null; const p = vh.proc; if (p) { vh.send(['quit']); setTimeout(() => { try { p.kill(); } catch (e) { /* */ } }, 2000).unref(); } });
 
+// automatic service start is on: keep the computer from sleeping (the screen may still turn off)
+let schedBlocker = null;
+ipcMain.on('power:keep-awake', (_e, on) => {
+  if (on && schedBlocker === null) schedBlocker = powerSaveBlocker.start('prevent-app-suspension');
+  if (!on && schedBlocker !== null) { powerSaveBlocker.stop(schedBlocker); schedBlocker = null; }
+});
 function updateBlocker() {
   const need = outputs.active;
   if (need && blocker === null) blocker = powerSaveBlocker.start('prevent-display-sleep');

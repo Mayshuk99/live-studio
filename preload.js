@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('studio', {
   isApp: true,
   platform: process.platform,
   version: () => ipcRenderer.invoke('app:version'),
+  keepAwake: on => ipcRenderer.send('power:keep-awake', !!on),
   logWrite: text => ipcRenderer.invoke('log:write', text),
   perfTrace: secs => ipcRenderer.invoke('perf:trace', secs),
   nativeDevices: () => ipcRenderer.invoke('native:devices'),
