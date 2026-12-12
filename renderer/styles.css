@@ -113,6 +113,8 @@ body.is-live .monitor.program .screen { border-color: var(--red); box-shadow: 0 
 .take-btn:hover { background: #166534; }
 .cut-btn { font-size: 1.1em !important; }
 .ftb-btn.on { background: #000; border-color: #fff; color: #fff; }
+.aw-btn { font-size: .8em; letter-spacing: .02em; opacity: .75; }
+.aw-btn.on { opacity: 1; background: #3b2a06; border-color: #f0a020; color: #f6b73c; }
 .switcher select { width: 100%; }
 
 /* ---------- shots ---------- */

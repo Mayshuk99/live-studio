@@ -1683,7 +1683,18 @@ window.I18N_RU = {
     "Its words come in on": "Его слова приходят на вход",
     "— choose the input —": "— выберите вход —",
     "Pop up when SoftProjector shows words that are not on the stream (while streaming or recording)": "Напоминать, когда SoftProjector показывает слова, которых нет в трансляции (во время трансляции или записи)",
-    "SoftProjector Pro not heard yet — it needs version 3.0.91 or newer, running on this network.": "SoftProjector Pro пока не слышно — нужна версия 3.0.91 или новее в этой сети."
+    "SoftProjector Pro not heard yet — it needs version 3.0.92 or newer, running on this network.": "SoftProjector Pro пока не слышно — нужна версия 3.0.92 или новее в этой сети.",
+    "AUTO WORDS": "АВТО СЛОВА",
+    "AUTO WORDS: when SoftProjector Pro shows a song, or a Bible verse the pastor said or is reading, the shot with its input goes on air by itself — and back to the camera when the words are gone (after SoftProjector’s Live Output timer when it goes to the translation). Not from slides, videos or the ticker.": "АВТО СЛОВА: когда SoftProjector Pro показывает песню или стих, который пастор назвал или читает, кадр с его входом сам выходит в эфир — и возвращается к камере, когда слов больше нет (после таймера Live Output в SoftProjector, когда он переходит на перевод). Не со слайдов, видео и бегущей строки.",
+    "AUTO WORDS on: songs and confirmed Bible verses go on the stream by themselves.": "АВТО СЛОВА включены: песни и подтверждённые стихи сами выходят в трансляцию.",
+    "AUTO WORDS off: switch to the words by hand.": "АВТО СЛОВА выключены: переключайте на слова вручную.",
+    "Not switched by itself: the listener has not heard the pastor say or read this verse.": "Не переключено само: слушатель не слышал, чтобы пастор назвал или читал этот стих.",
+    "AUTO WORDS (the button next to FADE TO BLACK)": "АВТО СЛОВА (кнопка рядом с FADE TO BLACK)",
+    "While the service is on air on a camera shot, the shot with SoftProjector’s input goes on air by itself. Never from a slide, video or picture or while the ticker runs (e.g. the offering), never while black. If you take another shot while the words are up, that stays until the next song or chapter.": "Пока служение в эфире на кадре камеры, кадр со входом SoftProjector сам выходит в эфир. Никогда со слайда, видео или картинки, во время бегущей строки (например, пожертвования) и при затемнении. Если во время слов вы возьмёте другой кадр, он останется до следующей песни или главы.",
+    "AUTO WORDS on": "АВТО СЛОВА включены",
+    "Songs": "Песни",
+    "Bible verses — only when SoftProjector’s listener heard the pastor say or read that verse": "Стихи из Библии — только когда слушатель SoftProjector слышал, что пастор назвал или читает этот стих",
+    "Back to the camera when the words are gone (when SoftProjector goes to the translation: as soon as its Live Output lets the words go; when the words are cleared: 3 s later)": "Назад к камере, когда слов больше нет (когда SoftProjector переходит на перевод — как только его Live Output убирает слова; когда слова убраны — через 3 с)"
   },
   tpl: [
     ["“{0}” not found — using the Windows default for now", "«{0}» не найдено — пока используется устройство Windows по умолчанию"],
