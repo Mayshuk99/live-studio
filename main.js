@@ -741,6 +741,61 @@ app.whenReady().then(() => setTimeout(() => {
 ipcMain.handle('native:devices', async () => { try { return await require('./streamer').listCaptureDevices(outputs.ffmpegPath); } catch (e) { return { video: [], audio: [], error: e.message }; } });
 ipcMain.handle('out:stop', (e, id) => outputs.stop(id));
 ipcMain.on('app:live', (e, live) => { isLive = !!live; });
+
+// ---- the service state for SoftProjector Pro (the projection program) on the local network, UDP 47390: it shows
+// LIVE IN … / LIVE ON AIR on its stage display by itself. Sent to every network's broadcast address and to this
+// computer; twice a second while the opening or closing video plays, else when something changes or every 2 s.
+const SVC_PORT = 47390;
+const svc = { sock: null, last: '', lastAt: 0, id: crypto.randomBytes(4).toString('hex'), seq: 0, targets: null, targetsAt: 0 };
+function svcTargets() {
+  const out = new Set(['127.0.0.1']);
+  for (const list of Object.values(require('os').networkInterfaces())) for (const a of list || []) {
+    if ((a.family !== 'IPv4' && a.family !== 4) || a.internal || !a.netmask) continue;
+    const ip = a.address.split('.').map(Number), m = a.netmask.split('.').map(Number);
+    if (ip.length === 4 && m.length === 4) out.add(ip.map((x, i) => (x & m[i]) | (~m[i] & 255)).join('.'));
+  }
+  return [...out];
+}
+// … and SoftProjector Pro tells us when it shows words (songs, Bible, text) — UDP 47391 — so a small pop-up can say
+// so when the live stream does not show them
+const SP_PORT = 47391;
+let spSock = null;
+function spListen() {
+  if (spSock) return;
+  const sock = require('dgram').createSocket({ type: 'udp4', reuseAddr: true });
+  sock.on('message', (buf, rinfo) => {
+    if (buf.length > 4000) return;
+    let m; try { m = JSON.parse(buf.toString('utf8')); } catch (err) { return; }
+    if (!m || m.app !== 'softprojector') return;
+    m.from = rinfo.address;
+    if (win && !win.isDestroyed()) win.webContents.send('sp:status', m);
+  });
+  sock.on('error', () => { try { sock.close(); } catch (err) { /* */ } if (spSock === sock) spSock = null; });
+  try { sock.bind(SP_PORT); } catch (err) { return; }
+  spSock = sock;
+}
+ipcMain.on('svc:status', (e, st) => {
+  if (!st || typeof st !== 'object') return;
+  const phase = String(st.phase || 'hold').slice(0, 20), now = Date.now();
+  const msg = { app: 'live-studio', v: 1, id: svc.id, host: require('os').hostname(), phase,
+    left: typeof st.left === 'number' && isFinite(st.left) ? Math.round(st.left * 10) / 10 : null, paused: !!st.paused, live: !!st.live, rec: !!st.rec,
+    words: typeof st.words === 'boolean' ? st.words : null };
+  const key = JSON.stringify([phase, msg.paused, msg.live, msg.rec, msg.words]);
+  spListen();
+  if (key === svc.last && phase !== 'opening' && phase !== 'closing' && now - svc.lastAt < 2000) return;
+  svc.last = key; svc.lastAt = now; msg.seq = ++svc.seq;
+  try {
+    if (!svc.sock) {
+      const sock = require('dgram').createSocket({ type: 'udp4', reuseAddr: true });
+      sock.on('error', () => { try { sock.close(); } catch (err) { /* */ } if (svc.sock === sock) svc.sock = null; });
+      sock.bind(0, () => { try { sock.setBroadcast(true); } catch (err) { /* */ } });
+      svc.sock = sock;
+    }
+    if (!svc.targets || now - svc.targetsAt > 30000) { svc.targets = svcTargets(); svc.targetsAt = now; }
+    const buf = Buffer.from(JSON.stringify(msg));
+    for (const t of svc.targets) svc.sock.send(buf, SVC_PORT, t, () => { /* nobody listening is fine */ });
+  } catch (err) { /* no network: nothing to tell */ }
+});
 // unsaved changes: the window tells us when there are some, and we ask before closing
 let unsaved = false, closeOK = false;
 ipcMain.on('app:dirty', (e, d) => { unsaved = !!d; if (win && !win.isDestroyed()) win.setTitle(unsaved ? T('Live Studio — unsaved changes') : 'Live Studio'); });

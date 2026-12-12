@@ -26,6 +26,9 @@ contextBridge.exposeInMainWorld('studio', {
   nativeWeb: (id, cfg) => ipcRenderer.send('native:web', id, cfg),
   onNative: cb => ipcRenderer.on('native:ev', (e, h, payload) => cb(h, payload)),
   setLang: l => ipcRenderer.send('app:lang', l),
+  // the service state for SoftProjector Pro on the local network
+  serviceStatus: st => ipcRenderer.send('svc:status', st),
+  onSoftProjector: cb => ipcRenderer.on('sp:status', (e, m) => cb(m)),
   // VST3 plug-ins on the master
   vstStart: opts => ipcRenderer.invoke('vst:start', opts),
   vstStop: () => ipcRenderer.invoke('vst:stop'),

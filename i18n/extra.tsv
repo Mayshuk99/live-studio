@@ -856,3 +856,16 @@ cancelled	отменено
 started	запущено
 Name	Название
 Delete	Удалить
+📖 SoftProjector is showing a Bible verse — not on the stream	📖 SoftProjector показывает стих из Библии — его нет в трансляции
+🎵 SoftProjector is showing words — not on the stream	🎵 SoftProjector показывает слова — их нет в трансляции
+Show them: take “{0}”	Показать: взять «{0}»
+No shot has SoftProjector’s input — make one	Ни в одном кадре нет входа SoftProjector — создайте кадр
+Choose SoftProjector’s input…	Выбрать вход SoftProjector…
+Not now	Не сейчас
+SoftProjector Pro	SoftProjector Pro
+Live Studio and SoftProjector Pro (the projection program) on the same network tell each other what they show: SoftProjector’s stage display shows LIVE IN … / LIVE ON AIR by itself from the opening video, its “Words on stream” light shows whether the words are on the stream, and a pop-up here says when SoftProjector shows words that are not on the stream. The first time, allow Live Studio when Windows Firewall asks.	Live Studio и SoftProjector Pro (программа для проектора) в одной сети сообщают друг другу, что показывают: на сценическом мониторе SoftProjector сам показывает LIVE IN … / LIVE ON AIR по вступительному видео, его индикатор «Слова в трансляции» показывает, есть ли слова в трансляции, а здесь всплывает напоминание, когда SoftProjector показывает слова, которых нет в трансляции. В первый раз разрешите Live Studio, когда спросит брандмауэр Windows.
+Its words come in on	Его слова приходят на вход
+— choose the input —	— выберите вход —
+ Pop up when SoftProjector shows words that are not on the stream (while streaming or recording)	 Напоминать, когда SoftProjector показывает слова, которых нет в трансляции (во время трансляции или записи)
+SoftProjector Pro found on {0}.	SoftProjector Pro найден на {0}.
+SoftProjector Pro not heard yet — it needs version 3.0.91 or newer, running on this network.	SoftProjector Pro пока не слышно — нужна версия 3.0.91 или новее в этой сети.

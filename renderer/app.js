@@ -4956,6 +4956,58 @@
     }
   }
   setInterval(() => { if (rt.service === 'opening' || rt.service === 'closing') refreshServiceState(); }, 500);
+  // SoftProjector Pro (the projection program) follows the service: it shows LIVE IN … / LIVE ON AIR on its stage
+  // display by itself. Twice a second the service state and the opening video's time left go to the desktop app,
+  // which tells the local network (UDP 47390).
+  setInterval(() => {
+    if (!S.serviceStatus) return;
+    const o = roleShot('open'), f = o && rt.files.get(o.main.source), v = f && f.el;
+    const left = rt.service === 'opening' && v && isFinite(v.duration) ? Math.max(0, v.duration - v.currentTime) : null;
+    S.serviceStatus({ phase: rt.service || 'hold', left, paused: !!(left != null && v.paused), live: !!rt.live, rec: !!rt.rec, words: spOnStream() });
+  }, 500);
+
+  /* ---- SoftProjector Pro's words: it tells us when it shows words (songs, Bible, text). Its picture comes in on one of
+     the inputs (capture card / NDI); when that input is not in the live shot while it shows words and we stream or
+     record, a small pop-up says so, with a button that takes a shot that has it. */
+  const spCfg = () => (show.softprojector = Object.assign({ popup: true, source: '' }, show.softprojector || {}));
+  function spSource() {
+    const c = spCfg();
+    if (c.source && show.cameras.some(x => x.id === c.source)) return c.source;
+    const g = show.cameras.find(x => /soft\s*projector|projector|lyrics|words|слова|проектор/i.test(`${x.name || ''} ${(x.net && x.net.name) || ''} ${x.deviceLabel || ''}`));
+    return g ? g.id : '';
+  }
+  const shotHas = (sh, src) => !!(sh && src && (sh.main.source === src || (sh.pip && sh.pip.enabled && sh.pip.source === src)));
+  // is SoftProjector's picture in the live shot? (null: no input chosen for it)
+  function spOnStream() {
+    const src = spSource(); if (!src) return null;
+    return !engine.isBlack && shotHas(getShot(engine.trans ? engine.trans.to : engine.programId), src);
+  }
+  const SPW = { at: 0, host: '', words: null, key: '', since: 0, dismissed: '', box: null };
+  if (S.onSoftProjector) S.onSoftProjector(m => {
+    SPW.at = Date.now(); SPW.host = m.host || m.from || '';
+    const w = m.words && typeof m.words === 'object' ? m.words : null, key = w ? `${w.kind}|${w.title}` : '';
+    if (key !== SPW.key) { SPW.key = key; SPW.since = Date.now(); if (w) logEvent('SOFTPROJECTOR', `words on its screen: ${w.title || w.kind}`); }
+    SPW.words = w;
+  });
+  setInterval(() => {
+    const c = spCfg(), now = Date.now();
+    const want = c.popup !== false && now - SPW.at < 6000 && SPW.words && (rt.live || rt.rec) && now - SPW.since > 2500 && SPW.dismissed !== SPW.key && spOnStream() !== true;
+    if (!want) { if (SPW.box) { SPW.box.remove(); SPW.box = null; } return; }
+    const src = spSource(), shot = src ? (show.shots.find(x => !x.role && x.main.source === src) || show.shots.find(x => !x.role && shotHas(x, src))) : null;
+    const sig = SPW.key + '|' + (shot ? shot.id : '') + '|' + !!src;
+    if (SPW.box && SPW.box.__sig === sig) { if (SPW.box.parentNode !== popHost()) popHost().append(SPW.box); return; }
+    if (SPW.box) SPW.box.remove();
+    const w = SPW.words;
+    SPW.box = el('div', { class: 'sp-words-pop', style: 'position:fixed;right:16px;bottom:16px;z-index:9000;max-width:420px;background:#1f1a0e;border:2px solid #f0a020;border-radius:10px;padding:10px 12px;box-shadow:0 6px 24px rgba(0,0,0,.5);font-size:.95em' },
+      el('div', { style: 'font-weight:700;color:#f6b73c;margin-bottom:4px' }, w.kind === 'bible' ? '📖 SoftProjector is showing a Bible verse — not on the stream' : '🎵 SoftProjector is showing words — not on the stream'),
+      el('div', { class: 'muted', style: 'margin-bottom:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, `${w.title ? w.title + ' — ' : ''}${w.text || ''}`),
+      el('div', { class: 'row', style: 'gap:8px' },
+        shot ? el('button', { class: 'btn small primary', onclick: () => { takeShot(shot.id, 'auto'); SPW.box && SPW.box.remove(); SPW.box = null; } }, `Show them: take “${shot.name}”`)
+          : el('button', { class: 'btn small', onclick: () => openSettings('softprojector') }, src ? 'No shot has SoftProjector’s input — make one' : 'Choose SoftProjector’s input…'),
+        el('button', { class: 'btn small', onclick: () => { SPW.dismissed = SPW.key; SPW.box && SPW.box.remove(); SPW.box = null; } }, 'Not now')));
+    SPW.box.__sig = sig;
+    popHost().append(SPW.box);
+  }, 500);
 
   /* ================= schedule: START SERVICE by itself at the set times =================
      Each service: name, days of the week, time. With "video ends on time" the opening video's length is taken off, so the
@@ -7256,6 +7308,12 @@
         el('button', { class: 'btn', onclick: async () => { const o2 = await S.importShow(); if (o2) { await loadShowObject(o2); closeModal(); toast('Show opened.', 'ok'); } } }, 'Open show…'),
         el('button', { class: 'btn danger', onclick: async () => { if (rt.live) return toast('End the stream first.', 'error'); await loadShowObject(defaultShow()); closeModal(); } }, 'New empty show')),
 
+      el('h3', { id: 'set-softprojector' }, 'SoftProjector Pro'),
+      el('div', { class: 'muted', style: 'font-size:.85em;margin-bottom:8px' }, 'Live Studio and SoftProjector Pro (the projection program) on the same network tell each other what they show: SoftProjector’s stage display shows LIVE IN … / LIVE ON AIR by itself from the opening video, its “Words on stream” light shows whether the words are on the stream, and a pop-up here says when SoftProjector shows words that are not on the stream. The first time, allow Live Studio when Windows Firewall asks.'),
+      el('div', { class: 'field' }, el('span', null, 'Its words come in on'), select([['', '— choose the input —'], ...show.cameras.map(c2 => [c2.id, c2.name || c2.id])], spSource(), v => { spCfg().source = v; changed(); })),
+      check(' Pop up when SoftProjector shows words that are not on the stream (while streaming or recording)', spCfg().popup !== false, v => { spCfg().popup = v; changed(); }),
+      el('div', { class: 'muted', style: 'font-size:.85em;margin-top:4px' }, Date.now() - SPW.at < 6000 ? `SoftProjector Pro found on ${SPW.host}.` : 'SoftProjector Pro not heard yet — it needs version 3.0.91 or newer, running on this network.'),
+
       el('h3', { id: 'set-keys' }, 'Keyboard shortcuts & MIDI'),
       el('div', { class: 'row' }, el('span', { class: 'muted grow' }, 'Choose your own key — or a button on a MIDI controller (Behringer, Korg, Akai, Stream Deck MIDI) — for every action, shot, label and speaker; MIDI faders for the volumes. F11 = full screen.'),
         el('button', { class: 'btn', onclick: openShortcuts }, '⌨ Keys & 🎹 MIDI…')),
@@ -7278,7 +7336,7 @@
     );
     openModal('Settings', body);
     updRender();
-    if (focus) { const t = $(`#set-${focus}`); if (t) t.scrollIntoView(); setTimeout(() => keyInput.focus(), 50); }
+    if (focus) { const t = $(`#set-${focus}`); if (t) t.scrollIntoView(); if (focus === 'youtube') setTimeout(() => keyInput.focus(), 50); }
   }
 
   async function loadShowObject(obj) {
