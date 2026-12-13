@@ -1700,7 +1700,13 @@ window.I18N_RU = {
     "the opening or closing video is playing.": "идёт вступительное или заключительное видео.",
     "the picture is black.": "в эфире затемнение.",
     "the ticker is running.": "идёт бегущая строка.",
-    "SoftProjector Pro not heard — it needs 3.0.92 or newer with “Work together with Live Studio” on, and Live Studio allowed in Windows Firewall.": "SoftProjector Pro не слышно — нужна версия 3.0.92 или новее с включённым «Work together with Live Studio», и Live Studio должен быть разрешён в брандмауэре Windows."
+    "SoftProjector Pro not heard — it needs 3.0.92 or newer with “Work together with Live Studio” on, and Live Studio allowed in Windows Firewall.": "SoftProjector Pro не слышно — нужна версия 3.0.92 или новее с включённым «Work together with Live Studio», и Live Studio должен быть разрешён в брандмауэре Windows.",
+    "Hide until the next video": "Скрыть до следующего видео",
+    "On the stream": "В трансляции",
+    "Playing on SoftProjector — not on the stream": "Идёт в SoftProjector — не в трансляции",
+    "Count down SoftProjector’s video (time left) in a pop-up here": "Показывать здесь, сколько осталось до конца видео в SoftProjector",
+    "When SoftProjector’s video ends while its input is on the stream, fade back to the camera": "Когда видео в SoftProjector заканчивается, а его вход в трансляции, — плавно вернуться к камере",
+    "paused": "пауза"
   },
   tpl: [
     ["“{0}” not found — using the Windows default for now", "«{0}» не найдено — пока используется устройство Windows по умолчанию"],
@@ -1940,6 +1946,8 @@ window.I18N_RU = {
     ["SoftProjector Pro found on {0}.", "SoftProjector Pro найден на {0}."],
     ["no shot has SoftProjector’s input “{0}” as its main picture — make one.", "нет кадра, где вход SoftProjector «{0}» — основная картинка. Создайте такой кадр."],
     ["the live shot “{0}” is not a camera shot (slide, video or picture).", "кадр в эфире «{0}» — не камера (слайд, видео или картинка)."],
-    ["SoftProjector Pro found on {0}", "SoftProjector Pro найден: {0}"]
+    ["SoftProjector Pro found on {0}", "SoftProjector Pro найден: {0}"],
+    ["On the stream · fades to “{0}” when it ends", "В трансляции · в конце переход на «{0}»"],
+    ["Show it: take “{0}”", "Показать: взять «{0}»"]
   ]
 };

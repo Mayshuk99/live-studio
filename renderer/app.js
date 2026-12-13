@@ -4970,7 +4970,7 @@
   /* ---- SoftProjector Pro's words: it tells us when it shows words (songs, Bible, text). Its picture comes in on one of
      the inputs (capture card / NDI); when that input is not in the live shot while it shows words and we stream or
      record, a small pop-up says so, with a button that takes a shot that has it. */
-  const spCfg = () => (show.softprojector = Object.assign({ popup: true, source: '' }, show.softprojector || {}));
+  const spCfg = () => (show.softprojector = Object.assign({ popup: true, source: '', videoPop: true, videoBack: true }, show.softprojector || {}));
   function spSource() {
     const c = spCfg();
     if (c.source && show.cameras.some(x => x.id === c.source)) return c.source;
@@ -4991,7 +4991,10 @@
      until the next song / Bible chapter. Announcements, presentations and pictures: by hand. */
   const spAuto = () => { const c = spCfg(); c.auto = Object.assign({ on: true, songs: true, bible: true, back: true }, c.auto || {}); return c.auto; };
   const isCamShot = (sh, src) => !!(sh && !sh.role && sh.main.source !== src && show.cameras.some(c2 => c2.id === sh.main.source));
-  const SPA = { from: '', to: '', off: '', goneAt: 0, prog: null, expect: '' };
+  const SPA = { from: '', to: '', off: '', goneAt: 0, prog: null, expect: '', lastCam: '' };
+  // SoftProjector's video: what plays, when we heard it; the last one that ended (to fade back once)
+  const SPV = { v: null, at: 0, key: '', dismissed: false, gone: '', goneAt: 0, done: '', box: null };
+  const spVideoLeft = () => { const v = SPV.v; if (!v || Date.now() - SPV.at > 6000) return null; return Math.max(0, +v.left - (v.paused ? 0 : (Date.now() - SPV.at) / 1000)); };
   // take a shot by itself: with the usual transition (not a caption or title cued in Preview), and what was cued in
   // Preview stays cued
   function autoTake(id) {
@@ -5007,6 +5010,7 @@
     const wordsShot = src ? show.shots.find(x => !x.role && x.main.source === src) : null;
     const progId = engine.trans ? engine.trans.to : engine.programId, prog = getShot(progId);
     if (SPA.prog === null) SPA.prog = progId;
+    if (isCamShot(prog, src)) SPA.lastCam = progId;
     if (progId !== SPA.prog) {                       // the live shot changed
       const before = SPA.prog, ours = progId === SPA.expect;
       SPA.prog = progId; SPA.expect = '';
@@ -5043,7 +5047,7 @@
     }
     if (!w && SPA.off) SPA.off = '';
     // the words are gone (blank slide, cleared): back to the camera it came from after 3 s
-    if (SPA.to && progId === SPA.to && a.back && !(w && (w.kind === 'song' || w.kind === 'bible'))) {
+    if (SPA.to && progId === SPA.to && a.back && !(w && (w.kind === 'song' || w.kind === 'bible')) && spVideoLeft() == null) {
       if (!SPA.goneAt) { SPA.goneAt = now; return; }
       if (now - SPA.goneAt < (SPW.afterLinger ? 300 : 3000) || engine.trans) return;
       const back = getShot(SPA.from) ? SPA.from : SV().start.cameraShot;
@@ -5066,9 +5070,63 @@
     // the words went after SoftProjector's Live Output kept them its few seconds (F4 / Shift+F4 to the translation):
     // back to the camera at once, not 3 s later
     if (w) SPW.afterLinger = false; else if (m.lingered) SPW.afterLinger = true;
+    // a video playing in SoftProjector (with sound, not a looping background): its time left
+    const v = m.video && typeof m.video === 'object' && !m.video.loop && +m.video.dur > 0 ? m.video : null;
+    if (v) { const vk = `${v.title}|${v.dur}`; if (vk !== SPV.key) { SPV.key = vk; SPV.dismissed = false; logEvent('SOFTPROJECTOR', `video: ${v.title || 'video'} (${fmtShort(+v.dur)})`); } SPV.v = v; SPV.at = Date.now(); }
+    else if (SPV.v) { SPV.gone = SPV.key; SPV.goneAt = Date.now(); SPV.v = null; }
     if (key !== SPW.key) { SPW.key = key; SPW.since = Date.now(); if (w) logEvent('SOFTPROJECTOR', `words on its screen: ${w.title || w.kind}`); }
     SPW.words = w;
   });
+  // SoftProjector's video on the stream: when it ends, fade back to the camera that was on before
+  function spVideoTick() {
+    const c = spCfg(), src = spSource(), now = Date.now();
+    const progId = engine.trans ? engine.trans.to : engine.programId, prog = getShot(progId);
+    const left = spVideoLeft(), onAir = shotHas(prog, src) && !engine.isBlack;
+    let ended = '';
+    if (SPV.v && left != null && left <= 0.35 && !SPV.v.paused) ended = SPV.key;              // its last moment
+    else if (!SPV.v && SPV.gone && now - SPV.goneAt < 3000) ended = SPV.gone;                  // stopped / finished
+    if (!ended || SPV.done === ended || c.videoBack === false || !onAir || engine.trans) return;
+    const w = now - SPW.at < 6000 ? SPW.words : null;
+    if (w && (w.kind === 'song' || w.kind === 'bible')) return;                               // the words come next: stay
+    SPV.done = ended;
+    const back = [SPA.from, SPA.lastCam, SV().start.cameraShot].find(id => id && isCamShot(getShot(id), src));
+    if (!back) return;
+    SPA.to = ''; SPA.goneAt = 0;
+    logEvent('SOFTPROJECTOR', `video ended → fade to ${getShot(back).name}`);
+    autoTake(back);
+  }
+  function spVideoBox() {
+    const c = spCfg(), left = spVideoLeft(), v = SPV.v;
+    if (c.videoPop === false || left == null || !v || SPV.dismissed || (left <= 0.3 && !v.paused)) { if (SPV.box) { SPV.box.remove(); SPV.box = null; } if (SPW.box) SPW.box.style.bottom = '16px'; return; }
+    const src = spSource(), progId = engine.trans ? engine.trans.to : engine.programId, onAir = shotHas(getShot(progId), src) && !engine.isBlack;
+    const shot = src ? (show.shots.find(x => !x.role && x.main.source === src) || show.shots.find(x => !x.role && shotHas(x, src))) : null;
+    const back = [SPA.from, SPA.lastCam, SV().start.cameraShot].find(id => id && isCamShot(getShot(id), src));
+    const sig = `${SPV.key}|${onAir}|${shot ? shot.id : ''}|${back || ''}|${c.videoBack !== false}`;
+    if (!SPV.box || SPV.box.__sig !== sig) {
+      if (SPV.box) SPV.box.remove();
+      SPV.box = el('div', { class: 'sp-video-pop', style: 'position:fixed;right:16px;bottom:16px;z-index:9001;min-width:280px;max-width:420px;background:#0e1626;border:2px solid #3b82f6;border-radius:10px;padding:10px 12px;box-shadow:0 6px 24px rgba(0,0,0,.5)' },
+        el('div', { class: 'row', style: 'justify-content:space-between;gap:8px' },
+          el('div', { style: 'font-weight:700;color:#93c5fd;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, `🎬 ${v.title || 'Video'}`),
+          el('button', { class: 'btn small', title: 'Hide until the next video', onclick: () => { SPV.dismissed = true; spVideoBox(); } }, '✕')),
+        el('div', { class: 'row', style: 'align-items:baseline;gap:10px' },
+          el('div', { class: 'sp-vleft', style: 'font-size:2.4em;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1' }, ''),
+          el('div', { class: 'muted sp-vnote' }, '')),
+        el('div', { class: 'muted', style: 'font-size:.85em;margin:4px 0 6px' }, onAir ? (c.videoBack !== false && back ? `On the stream · fades to “${getShot(back).name}” when it ends` : 'On the stream') : 'Playing on SoftProjector — not on the stream'),
+        !onAir && shot ? el('button', { class: 'btn small primary', onclick: () => takeShot(shot.id, 'auto', show.transition.ms || 0) }, `Show it: take “${shot.name}”`) : null);
+      SPV.box.__sig = sig;
+    }
+    if (SPV.box.parentNode !== popHost()) popHost().append(SPV.box);
+    const t = SPV.box.querySelector('.sp-vleft'), n = SPV.box.querySelector('.sp-vnote');
+    t.textContent = '−' + fmtShort(Math.ceil(left));
+    t.style.color = v.paused ? '#9ca3af' : left <= 10 ? '#f87171' : left <= 30 ? '#fbbf24' : '#e5e7eb';
+    n.textContent = v.paused ? 'paused' : `of ${fmtShort(+v.dur)}`;
+    // the words reminder moves up while the countdown is there
+    if (SPW.box) SPW.box.style.bottom = (16 + SPV.box.offsetHeight + 10) + 'px';
+  }
+  setInterval(() => {
+    try { spVideoTick(); } catch (e) { /* */ }
+    try { spVideoBox(); } catch (e) { /* */ }
+  }, 250);
   setInterval(() => {
     try { spAutoTick(); } catch (e) { /* */ }
     const c = spCfg(), now = Date.now();
@@ -7399,6 +7457,8 @@
       el('div', { class: 'muted', style: 'font-size:.85em;margin-bottom:8px' }, 'Live Studio and SoftProjector Pro (the projection program) on the same network tell each other what they show: SoftProjector’s stage display shows LIVE IN … / LIVE ON AIR by itself from the opening video, its “Words on stream” light shows whether the words are on the stream, and a pop-up here says when SoftProjector shows words that are not on the stream. The first time, allow Live Studio when Windows Firewall asks.'),
       el('div', { class: 'field' }, el('span', null, 'Its words come in on'), select([['', '— choose the input —'], ...show.cameras.map(c2 => [c2.id, c2.name || c2.id])], spSource(), v => { spCfg().source = v; changed(); })),
       check(' Pop up when SoftProjector shows words that are not on the stream (while streaming or recording)', spCfg().popup !== false, v => { spCfg().popup = v; changed(); }),
+      check(' Count down SoftProjector’s video (time left) in a pop-up here', spCfg().videoPop !== false, v => { spCfg().videoPop = v; changed(); }),
+      check(' When SoftProjector’s video ends while its input is on the stream, fade back to the camera', spCfg().videoBack !== false, v => { spCfg().videoBack = v; changed(); }),
       el('div', { style: 'margin-top:8px;font-weight:600' }, 'AUTO WORDS (the button next to FADE TO BLACK)'),
       el('div', { class: 'muted', style: 'font-size:.85em;margin-bottom:4px' }, 'While a camera shot is live (not during the opening or closing video), the shot with SoftProjector’s input goes on air by itself. Never from a slide, video or picture or while the ticker runs (e.g. the offering), never while black. If you take another shot while the words are up, that stays until the next song or chapter.'),
       check(' AUTO WORDS on', spAuto().on, v => { spAuto().on = v; changed(); awPaint(); }),
