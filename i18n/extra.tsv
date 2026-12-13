@@ -875,8 +875,17 @@ AUTO WORDS on: songs and confirmed Bible verses go on the stream by themselves.	
 AUTO WORDS off: switch to the words by hand.	АВТО СЛОВА выключены: переключайте на слова вручную.
 Not switched by itself: the listener has not heard the pastor say or read this verse.	Не переключено само: слушатель не слышал, чтобы пастор назвал или читал этот стих.
 AUTO WORDS (the button next to FADE TO BLACK)	АВТО СЛОВА (кнопка рядом с FADE TO BLACK)
-While the service is on air on a camera shot, the shot with SoftProjector’s input goes on air by itself. Never from a slide, video or picture or while the ticker runs (e.g. the offering), never while black. If you take another shot while the words are up, that stays until the next song or chapter.	Пока служение в эфире на кадре камеры, кадр со входом SoftProjector сам выходит в эфир. Никогда со слайда, видео или картинки, во время бегущей строки (например, пожертвования) и при затемнении. Если во время слов вы возьмёте другой кадр, он останется до следующей песни или главы.
+While a camera shot is live (not during the opening or closing video), the shot with SoftProjector’s input goes on air by itself. Never from a slide, video or picture or while the ticker runs (e.g. the offering), never while black. If you take another shot while the words are up, that stays until the next song or chapter.	Пока в эфире кадр камеры (не во время вступительного или заключительного видео), кадр со входом SoftProjector сам выходит в эфир. Никогда со слайда, видео или картинки, во время бегущей строки (например, пожертвования) и при затемнении. Если во время слов вы возьмёте другой кадр, он останется до следующей песни или главы.
  AUTO WORDS on	 АВТО СЛОВА включены
  Songs	 Песни
  Bible verses — only when SoftProjector’s listener heard the pastor say or read that verse	 Стихи из Библии — только когда слушатель SoftProjector слышал, что пастор назвал или читает этот стих
  Back to the camera when the words are gone (when SoftProjector goes to the translation: as soon as its Live Output lets the words go; when the words are cleared: 3 s later)	 Назад к камере, когда слов больше нет (когда SoftProjector переходит на перевод — как только его Live Output убирает слова; когда слова убраны — через 3 с)
+AUTO WORDS did not switch:	АВТО-СЛОВА не переключили:
+choose SoftProjector’s input in Settings → SoftProjector Pro.	выберите вход SoftProjector в Настройки → SoftProjector Pro.
+no shot has SoftProjector’s input “{0}” as its main picture — make one.	нет кадра, где вход SoftProjector «{0}» — основная картинка. Создайте такой кадр.
+the opening or closing video is playing.	идёт вступительное или заключительное видео.
+the picture is black.	в эфире затемнение.
+the ticker is running.	идёт бегущая строка.
+the live shot “{0}” is not a camera shot (slide, video or picture).	кадр в эфире «{0}» — не камера (слайд, видео или картинка).
+SoftProjector Pro found on {0}	SoftProjector Pro найден: {0}
+SoftProjector Pro not heard — it needs 3.0.92 or newer with “Work together with Live Studio” on, and Live Studio allowed in Windows Firewall.	SoftProjector Pro не слышно — нужна версия 3.0.92 или новее с включённым «Work together with Live Studio», и Live Studio должен быть разрешён в брандмауэре Windows.

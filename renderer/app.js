@@ -3492,7 +3492,7 @@
         el('button', { class: 'btn take-btn', onclick: () => take('auto') }, 'TAKE ➜', keyChip('take')),
         el('span', { class: 'trans-gap' }),
         el('button', { class: 'btn ftb-btn', id: 'ftbBtn', onclick: () => setBlack(!engine.isBlack) }, 'FADE TO BLACK', keyChip('ftb')),
-        el('button', { class: 'btn aw-btn' + (spAuto().on ? ' on' : ''), id: 'awBtn', title: 'AUTO WORDS: when SoftProjector Pro shows a song, or a Bible verse the pastor said or is reading, the shot with its input goes on air by itself — and back to the camera when the words are gone (after SoftProjector’s Live Output timer when it goes to the translation). Not from slides, videos or the ticker.', onclick: awToggle }, 'AUTO WORDS'),
+        el('button', { class: 'btn aw-btn' + (spAuto().on ? ' on' : ''), id: 'awBtn', title: 'AUTO WORDS: when SoftProjector Pro shows a song, or a Bible verse the pastor said or is reading, the shot with its input goes on air by itself — and back to the camera when the words are gone (after SoftProjector’s Live Output timer when it goes to the translation). Not from slides, videos or the ticker.', onclick: awToggle }, el('span', { class: 'aw-dot', id: 'awDot' }), 'AUTO WORDS'),
         el('button', { class: 'btn small ghost', onclick: openShortcuts, title: 'Keyboard shortcuts' }, '⌨'),
         // with the Audio panel hidden (big-monitor layout), its buttons and the loudness sit here
         curLayout().some(x => x.id === 'audio' && !x.hidden) ? null : el('div', { class: 'mini-audio' }, ...audioButtons(), miniLufs)),
@@ -4984,7 +4984,7 @@
     return !engine.isBlack && shotHas(getShot(engine.trans ? engine.trans.to : engine.programId), src);
   }
   const SPW = { at: 0, host: '', words: null, key: '', since: 0, dismissed: '', box: null };
-  /* AUTO WORDS: while the service is on air on a camera shot, Live Studio takes the shot with SoftProjector's input by
+  /* AUTO WORDS: while a camera shot is live (not during the opening / closing video), Live Studio takes the shot with SoftProjector's input by
      itself when it shows a song, or a Bible verse its listener confirmed (the pastor said it or is reading it), and goes
      back to that camera 3 s after the words are gone. Never from a slide, video or picture shot or while the ticker
      runs (e.g. the offering script), never while black; a shot the operator takes while the words are up is kept
@@ -5018,10 +5018,24 @@
         else { if (grp) SPA.off = grp; SPA.to = ''; }
       }
     }
-    if (!wordsShot) return;
+    // why AUTO WORDS did not switch — said once per song / chapter (toast + log), so the operator knows what to change
+    const why = msg => {
+      const k = grp + '|' + msg;
+      if (SPA.said === k) return;
+      SPA.said = k; logEvent('AUTO WORDS', 'not switched: ' + msg); toast(T('AUTO WORDS did not switch:') + ' ' + T(msg), 'warn');
+    };
+    if (!wordsShot) {
+      if (spAutoWants(w)) why(!src ? 'choose SoftProjector’s input in Settings → SoftProjector Pro.' : `no shot has SoftProjector’s input “${(show.cameras.find(c2 => c2.id === src) || {}).name || src}” as its main picture — make one.`);
+      return;
+    }
     if (spAutoWants(w)) {
       SPA.goneAt = 0;
-      if (rt.service !== 'running' || engine.isBlack || SPA.off === grp || shotHas(prog, src) || !isCamShot(prog, src) || rt.tkOn || engine.tickerOn()) return;
+      if (SPA.off === grp || shotHas(prog, src)) return;
+      // (before START SERVICE too, as long as a camera is live: the holding screen is not a camera shot anyway)
+      if (rt.service === 'opening' || rt.service === 'closing') return why('the opening or closing video is playing.');
+      if (engine.isBlack) return why('the picture is black.');
+      if (rt.tkOn || engine.tickerOn()) return why('the ticker is running.');
+      if (!isCamShot(prog, src)) return why(`the live shot “${(prog && prog.name) || '—'}” is not a camera shot (slide, video or picture).`);
       SPA.from = progId; SPA.to = wordsShot.id;
       logEvent('AUTO WORDS', `${w.kind === 'bible' ? `${w.title} (the pastor ${w.how === 'read' ? 'is reading it' : 'said it'})` : `“${w.title}”`} → ${wordsShot.name}`);
       autoTake(wordsShot.id);
@@ -5038,6 +5052,13 @@
     } else SPA.goneAt = 0;
   }
   const awPaint = () => { const b = $('#awBtn'); if (b) b.classList.toggle('on', !!spAuto().on); };
+  // the dot on the AUTO WORDS button: green = SoftProjector Pro heard on the network, grey = not heard
+  setInterval(() => {
+    const d = $('#awDot'); if (!d) return;
+    const heard = Date.now() - SPW.at < 6000;
+    d.classList.toggle('ok', heard);
+    d.title = heard ? T(`SoftProjector Pro found on ${SPW.host || '?'}`) : T('SoftProjector Pro not heard — it needs 3.0.92 or newer with “Work together with Live Studio” on, and Live Studio allowed in Windows Firewall.');
+  }, 1000);
   function awToggle() { const a = spAuto(); a.on = !a.on; changed(); awPaint(); toast(a.on ? 'AUTO WORDS on: songs and confirmed Bible verses go on the stream by themselves.' : 'AUTO WORDS off: switch to the words by hand.', a.on ? 'ok' : ''); }
   if (S.onSoftProjector) S.onSoftProjector(m => {
     SPW.at = Date.now(); SPW.host = m.host || m.from || '';
@@ -7379,7 +7400,7 @@
       el('div', { class: 'field' }, el('span', null, 'Its words come in on'), select([['', '— choose the input —'], ...show.cameras.map(c2 => [c2.id, c2.name || c2.id])], spSource(), v => { spCfg().source = v; changed(); })),
       check(' Pop up when SoftProjector shows words that are not on the stream (while streaming or recording)', spCfg().popup !== false, v => { spCfg().popup = v; changed(); }),
       el('div', { style: 'margin-top:8px;font-weight:600' }, 'AUTO WORDS (the button next to FADE TO BLACK)'),
-      el('div', { class: 'muted', style: 'font-size:.85em;margin-bottom:4px' }, 'While the service is on air on a camera shot, the shot with SoftProjector’s input goes on air by itself. Never from a slide, video or picture or while the ticker runs (e.g. the offering), never while black. If you take another shot while the words are up, that stays until the next song or chapter.'),
+      el('div', { class: 'muted', style: 'font-size:.85em;margin-bottom:4px' }, 'While a camera shot is live (not during the opening or closing video), the shot with SoftProjector’s input goes on air by itself. Never from a slide, video or picture or while the ticker runs (e.g. the offering), never while black. If you take another shot while the words are up, that stays until the next song or chapter.'),
       check(' AUTO WORDS on', spAuto().on, v => { spAuto().on = v; changed(); awPaint(); }),
       check(' Songs', spAuto().songs, v => { spAuto().songs = v; changed(); }),
       check(' Bible verses — only when SoftProjector’s listener heard the pastor say or read that verse', spAuto().bible, v => { spAuto().bible = v; changed(); }),

@@ -115,6 +115,8 @@ body.is-live .monitor.program .screen { border-color: var(--red); box-shadow: 0 
 .ftb-btn.on { background: #000; border-color: #fff; color: #fff; }
 .aw-btn { font-size: .8em; letter-spacing: .02em; opacity: .75; }
 .aw-btn.on { opacity: 1; background: #3b2a06; border-color: #f0a020; color: #f6b73c; }
+.aw-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #666; margin-right: 6px; vertical-align: middle; }
+.aw-dot.ok { background: #3ecf6e; box-shadow: 0 0 6px #3ecf6e; }
 .switcher select { width: 100%; }
 
 /* ---------- shots ---------- */
@@ -215,6 +217,7 @@ body { --card: 1; }
 .toast { background: color-mix(in srgb, #1e293b, var(--tint) var(--tint-k)); border: 1px solid var(--line); border-left: 4px solid var(--accent); padding: 10px 14px; border-radius: 8px; max-width: 420px; box-shadow: 0 10px 30px rgba(0,0,0,.4); }
 .toast.error { border-left-color: var(--red); }
 .toast.ok { border-left-color: var(--green); }
+.toast.warn { border-left-color: #f0a020; }
 .update-bar { background: #1e3a8a; padding: 8px 14px; display: flex; gap: 12px; align-items: center; }
 .wake { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); background: var(--amber); color: color-mix(in srgb, #111, var(--tint) var(--tint-k)); padding: 8px 16px; border-radius: 8px; font-weight: 700; z-index: 40; cursor: pointer; }
 /* hidden-but-"visible" holder for camera/video elements, so the browser keeps decoding them */
