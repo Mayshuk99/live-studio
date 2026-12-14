@@ -1706,7 +1706,17 @@ window.I18N_RU = {
     "Playing on SoftProjector — not on the stream": "Идёт в SoftProjector — не в трансляции",
     "Count down SoftProjector’s video (time left) in a pop-up here": "Показывать здесь, сколько осталось до конца видео в SoftProjector",
     "When SoftProjector’s video ends while its input is on the stream, fade back to the camera": "Когда видео в SoftProjector заканчивается, а его вход в трансляции, — плавно вернуться к камере",
-    "paused": "пауза"
+    "paused": "пауза",
+    "AUTO WORDS on / off (SoftProjector’s words on the stream by themselves)": "AUTO WORDS вкл / выкл (слова из SoftProjector в трансляции сами)",
+    "Control from the projector computer": "Управление с компьютера проектора",
+    "SoftProjector Pro (3.0.97 or newer) can show what goes out on the stream and press Live Studio’s buttons: shots, TAKE / CUT, GO LIVE, REC, FADE TO BLACK, AUTO WORDS, START / END SERVICE, names and titles. Only a computer paired once with the code below; every press shows here (📡) and goes into the log.": "SoftProjector Pro (3.0.97 или новее) может показывать, что идёт в трансляцию, и нажимать кнопки Live Studio: планы, TAKE / CUT, GO LIVE, REC, FADE TO BLACK, AUTO WORDS, НАЧАТЬ / ЗАВЕРШИТЬ СЛУЖЕНИЕ, имена и титры. Только компьютер, один раз подключённый с кодом ниже; каждое нажатие видно здесь (📡) и записывается в журнал.",
+    "Let SoftProjector Pro on the projector computer see and control Live Studio": "Разрешить SoftProjector Pro на компьютере проектора видеть и управлять Live Studio",
+    "Pairing code": "Код подключения",
+    "New code": "Новый код",
+    "A new code: every computer paired before has to pair again": "Новый код: все подключённые раньше компьютеры должны подключиться снова",
+    "In SoftProjector Pro on the projector computer: the 🎥 tab on the right — type this code there once. The first time, Windows may ask whether Live Studio may use the network: allow it (private networks).": "В SoftProjector Pro на компьютере проектора: вкладка 🎥 справа — один раз введите там этот код. В первый раз Windows может спросить, можно ли Live Studio пользоваться сетью: разрешите (частные сети).",
+    "No computer paired yet.": "Ни один компьютер ещё не подключён.",
+    "Only in the installed program.": "Только в установленной программе."
   },
   tpl: [
     ["“{0}” not found — using the Windows default for now", "«{0}» не найдено — пока используется устройство Windows по умолчанию"],
@@ -1948,6 +1958,9 @@ window.I18N_RU = {
     ["the live shot “{0}” is not a camera shot (slide, video or picture).", "кадр в эфире «{0}» — не камера (слайд, видео или картинка)."],
     ["SoftProjector Pro found on {0}", "SoftProjector Pro найден: {0}"],
     ["On the stream · fades to “{0}” when it ends", "В трансляции · в конце переход на «{0}»"],
-    ["Show it: take “{0}”", "Показать: взять «{0}»"]
+    ["Show it: take “{0}”", "Показать: взять «{0}»"],
+    ["Connected: {0}", "Подключён: {0}"],
+    ["Paired: {0} — not connected right now (it connects while its 🎥 tab is open)", "Подключён раньше: {0} — сейчас не на связи (связывается, пока открыта его вкладка 🎥)"],
+    ["📡 {0} ({1}) paired", "📡 {0} ({1}) подключён"]
   ]
 };

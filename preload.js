@@ -92,6 +92,14 @@ contextBridge.exposeInMainWorld('studio', {
   deckInfo: () => ipcRenderer.invoke('deck:info'),
   deckPlugin: () => ipcRenderer.invoke('deck:plugin'),
   onDeckRun: cb => ipcRenderer.on('deck:run', (e, id) => cb(id)),
+  // remote control from SoftProjector Pro on the projector computer (remote-server.js)
+  remoteInfo: () => ipcRenderer.invoke('remote:info'),
+  remoteSet: on => ipcRenderer.invoke('remote:set', !!on),
+  remoteNewCode: () => ipcRenderer.invoke('remote:newcode'),
+  remoteFrame: buf => ipcRenderer.send('remote:frame', buf),
+  onRemoteRun: cb => ipcRenderer.on('remote:run', (e, id, who) => cb(id, who)),
+  onRemoteWant: cb => ipcRenderer.on('remote:want', (e, ms) => cb(ms)),
+  onRemoteEvent: cb => ipcRenderer.on('remote:event', (e, kind, text) => cb(kind, text)),
   globalKeys: list => ipcRenderer.invoke('keys:global', list),
   onGlobalKey: cb => ipcRenderer.on('key:global', (e, id) => cb(id)),
   yt: {

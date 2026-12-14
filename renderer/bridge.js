@@ -145,6 +145,17 @@
     // SoftProjector Pro on the network (tests: window.__svc is the last status sent, window.__spEmit(m) pretends a message)
     serviceStatus: st => { window.__svc = st; },
     onSoftProjector: cb => { window.__spEmit = cb; },
+    // remote control from SoftProjector (tests: window.__rc holds the state; __rcRun(id, who) pretends a press)
+    remoteInfo: async () => (window.__rc = window.__rc || { on: false, code: '482913', port: 47392, listening: false, err: '', paired: [], clients: [] }),
+    remoteSet: async on => { const r = window.__rc || (window.__rc = { code: '482913', port: 47392, err: '', paired: [], clients: [] }); r.on = !!on; r.listening = !!on; return r; },
+    remoteNewCode: async () => { const r = window.__rc; r.code = String(Math.floor(Math.random() * 1e6)).padStart(6, '0'); r.paired = []; return r; },
+    remoteFrame: buf => { window.__rcFrames = (window.__rcFrames || 0) + 1; window.__rcLast = buf; },
+    onRemoteRun: cb => { window.__rcRun = cb; },
+    onRemoteWant: cb => { window.__rcWant = cb; },
+    onRemoteEvent: cb => { window.__rcEvent = cb; },
+    // the actions and their state, as the Stream Deck plug-in and SoftProjector's remote control get them (tests: window.__deck)
+    deckState: json => { window.__deck = json; },
+    deckEnable: () => {},
     // the direct line: a worker stands in for the host program (its own thread, like the real one)
     vstPortSink: (port, chain) => {
       const L = vstL(); chain = chain || '';

@@ -7466,6 +7466,9 @@
       check(' Bible verses — only when SoftProjector’s listener heard the pastor say or read that verse', spAuto().bible, v => { spAuto().bible = v; changed(); }),
       check(' Back to the camera when the words are gone (when SoftProjector goes to the translation: as soon as its Live Output lets the words go; when the words are cleared: 3 s later)', spAuto().back, v => { spAuto().back = v; changed(); }),
       el('div', { class: 'muted', style: 'font-size:.85em;margin-top:4px' }, Date.now() - SPW.at < 6000 ? `SoftProjector Pro found on ${SPW.host}.` : 'SoftProjector Pro not heard yet — it needs version 3.0.92 or newer, running on this network.'),
+      el('div', { style: 'margin-top:10px;font-weight:600' }, 'Control from the projector computer'),
+      el('div', { class: 'muted', style: 'font-size:.85em;margin-bottom:4px' }, 'SoftProjector Pro (3.0.97 or newer) can show what goes out on the stream and press Live Studio’s buttons: shots, TAKE / CUT, GO LIVE, REC, FADE TO BLACK, AUTO WORDS, START / END SERVICE, names and titles. Only a computer paired once with the code below; every press shows here (📡) and goes into the log.'),
+      rcBlock(),
 
       el('h3', { id: 'set-keys' }, 'Keyboard shortcuts & MIDI'),
       el('div', { class: 'row' }, el('span', { class: 'muted grow' }, 'Choose your own key — or a button on a MIDI controller (Behringer, Korg, Akai, Stream Deck MIDI) — for every action, shot, label and speaker; MIDI faders for the volumes. F11 = full screen.'),
@@ -7557,6 +7560,7 @@
     A('take', 'Switching', 'Take — fade Preview to air', 'Ctrl+KeyG', () => take('auto'));
     A('cut', 'Switching', 'Cut — instant switch', 'Ctrl+KeyC', () => take('cut'));
     A('ftb', 'Switching', 'Fade to black / back', 'KeyB', () => setBlack(!engine.isBlack));
+    A('autoWords', 'Switching', 'AUTO WORDS on / off (SoftProjector’s words on the stream by themselves)', '', awToggle);
     A('nextShot', 'Switching', 'Next shot into Preview', 'ArrowRight', () => stepPreview(1));
     A('prevShot', 'Switching', 'Previous shot into Preview', 'ArrowLeft', () => stepPreview(-1));
     A('startService', 'Service', 'START SERVICE', 'Ctrl+KeyS', startService);
@@ -7650,7 +7654,7 @@
   const gkOn = () => settings.globalKeys && typeof settings.globalKeys === 'object' ? settings.globalKeys : (settings.globalKeys = {});
   const deckOn = () => settings.deck !== false;
   // what a key says: the shot's / person's / title's own name, or a short name for the action
-  const DECK_SHORT = { deckAuto: 'Slide show', take: 'TAKE', cut: 'CUT', ftb: 'Fade to black', nextShot: 'Next shot', prevShot: 'Previous shot', startService: 'START SERVICE', endService: 'END SERVICE', hold: 'Holding screen', hideAll: 'Hide all', ticker: 'Ticker', deckNext: 'Next slide', deckPrev: 'Previous slide', goLive: 'Go live', endLive: 'End stream', rec: 'Recording' };
+  const DECK_SHORT = { autoWords: 'AUTO WORDS', deckAuto: 'Slide show', take: 'TAKE', cut: 'CUT', ftb: 'Fade to black', nextShot: 'Next shot', prevShot: 'Previous shot', startService: 'START SERVICE', endService: 'END SERVICE', hold: 'Holding screen', hideAll: 'Hide all', ticker: 'Ticker', deckNext: 'Next slide', deckPrev: 'Previous slide', goLive: 'Go live', endLive: 'End stream', rec: 'Recording' };
   function deckPublish() {
     if (!S || !S.deckState) return;
     let list;
@@ -7665,7 +7669,7 @@
       if (want.length) logEvent('KEYS', `global shortcuts: ${want.map(w => w.acc).join(', ')}`);
     }
     if (rt.deckWas !== deckOn()) { rt.deckWas = deckOn(); S.deckEnable(rt.deckWas); }
-    if (!rt.deckWas) return;
+    if (!rt.deckWas && !rt.rcOn) return;   // (also for SoftProjector's remote control)
     const on = {}, gfx = new Map(gfxItems().map(it => [it.id, it])), Tk = ensureTicker();
     const pg = engine.programId, pv = rt.previewId, cued = !!(rt.armedSpk || rt.armedGfx || rt.armedTk);
     const out = list.map(a => {
@@ -7679,6 +7683,7 @@
         case 'tkmsg': { const m = Tk.messages.find(x => x.id === id); const same = m && Tk.text === m.text; st = rt.tkOn && same ? 'on' : rt.armedTk && same ? 'cue' : ''; short = m ? m.name : ''; break; }
         case 'ticker': st = rt.tkOn ? 'on' : rt.armedTk ? 'cue' : ''; break;
         case 'ftb': st = engine.isBlack ? 'on' : ''; break;
+        case 'autoWords': st = spAuto().on ? 'on' : ''; break;
         case 'goLive': case 'endLive': st = rt.live ? 'on' : ''; break;
         case 'rec': st = rt.rec ? 'on' : ''; break;
         case 'deckAuto': { const f = deckNow(); st = f && f.auto && f.auto.on ? 'on' : ''; break; }
@@ -7690,7 +7695,7 @@
       if (st) on[a.id] = st;
       return { id: a.id, group: T(a.group), label: T(a.label), short: short || T(DECK_SHORT[a.id] || a.label) };
     });
-    const json = JSON.stringify({ app: 'Live Studio', lang: settings.lang || 'en', live: !!rt.live, rec: !!rt.rec, actions: out, on });
+    const json = JSON.stringify({ app: 'Live Studio', lang: settings.lang || 'en', live: !!rt.live, rec: !!rt.rec, liveAt: rt.live ? rt.liveStart : 0, recAt: rt.rec ? rt.recStart : 0, actions: out, on });
     if (json !== rt.deckJson) { rt.deckJson = json; S.deckState(json); }
   }
   function deckRun(id, via) {
@@ -7703,6 +7708,74 @@
   if (S && S.onDeckRun) S.onDeckRun(id => deckRun(id, 'Stream Deck'));
   if (S && S.onGlobalKey) S.onGlobalKey(id => deckRun(id, 'global key'));
   setInterval(deckPublish, 250);
+
+  /* ---- remote control from SoftProjector Pro on the projector computer (main.js, remote-server.js) ----
+     Its presses come here like Stream Deck's and say so on screen; while it watches, the Program picture goes to it
+     small, 5 times a second (only then). Off until switched on in Settings → SoftProjector Pro. */
+  rt.rcOn = false;
+  if (S && S.remoteInfo) S.remoteInfo().then(i => { rt.rcOn = !!(i && i.on); }).catch(() => {});
+  if (S && S.onRemoteRun) S.onRemoteRun((id, who) => {
+    const a = actions().find(x => x.id === id);
+    deckRun(id, `SoftProjector (${who})`);
+    if (a) toast(`📡 ${who} → ${T(a.label)}`);
+  });
+  if (S && S.onRemoteEvent) S.onRemoteEvent((kind, text) => { logEvent('REMOTE', text); if (kind === 'paired') toast('📡 ' + text, 'ok'); });
+  let rcLoop = null;
+  const rcCv = document.createElement('canvas');
+  if (S && S.onRemoteWant) S.onRemoteWant(ms => {
+    rt.rcWant = Date.now() + (ms || 3000);
+    if (rcLoop) return;
+    const tick = () => {
+      if (Date.now() > rt.rcWant) { clearInterval(rcLoop); rcLoop = null; return; }
+      const src = engine.canvas;
+      if (rt.rcBusy || !src || !src.width || !src.height) return;
+      const w = 640, h = Math.round(w * src.height / src.width / 2) * 2;
+      if (rcCv.width !== w || rcCv.height !== h) { rcCv.width = w; rcCv.height = h; }
+      rcCv.getContext('2d').drawImage(src, 0, 0, w, h);
+      rt.rcBusy = true;
+      rcCv.toBlob(b => {
+        if (!b) { rt.rcBusy = false; return; }
+        b.arrayBuffer().then(ab => S.remoteFrame(new Uint8Array(ab))).catch(() => {}).finally(() => { rt.rcBusy = false; });
+      }, 'image/jpeg', 0.72);
+    };
+    rcLoop = setInterval(tick, 200);
+    tick();
+  });
+  // Settings → SoftProjector Pro: on / off, the pairing code, who is paired and connected
+  function rcBlock() {
+    const box = el('div', { class: 'rc-box' });
+    const st = el('div', { class: 'muted', style: 'font-size:.85em;margin-top:4px' });
+    const ago = ms => ms < 5000 ? T('now') : `${Math.round(ms / 1000)} s`;
+    const status = i => {
+      if (!i.on) return '';
+      if (i.err) return '⚠ ' + i.err;
+      if (i.clients.length) return T('Connected: {0}').replace('{0}', i.clients.map(c => `${c.name} (${c.ip}, ${ago(c.ago)})`).join(', '));
+      if (i.paired.length) return T('Paired: {0} — not connected right now (it connects while its 🎥 tab is open)').replace('{0}', i.paired.map(p => p.name).join(', '));
+      return T('No computer paired yet.');
+    };
+    const draw = i => {
+      box.innerHTML = '';
+      box.append(check(' Let SoftProjector Pro on the projector computer see and control Live Studio', i.on, async v => {
+        const r = await S.remoteSet(v); rt.rcOn = !!r.on; logEvent('REMOTE', `control from SoftProjector ${r.on ? 'on' : 'off'}`); draw(r);
+      }));
+      if (i.on) {
+        box.append(
+          el('div', { class: 'row', style: 'gap:10px;margin:6px 0 2px' },
+            el('span', null, 'Pairing code'),
+            el('b', { class: 'mono', translate: 'no', style: 'font-size:1.35em;letter-spacing:.12em' }, i.code.slice(0, 3) + ' ' + i.code.slice(3)),
+            el('button', { class: 'btn small', title: 'A new code: every computer paired before has to pair again', onclick: async () => { const r = await S.remoteNewCode(); logEvent('REMOTE', 'new pairing code'); draw(r); } }, 'New code')),
+          el('div', { class: 'muted', style: 'font-size:.85em' }, 'In SoftProjector Pro on the projector computer: the 🎥 tab on the right — type this code there once. The first time, Windows may ask whether Live Studio may use the network: allow it (private networks).'),
+          st);
+        st.textContent = status(i);
+      }
+    };
+    draw({ on: rt.rcOn, code: '······', paired: [], clients: [] });
+    if (S && S.remoteInfo) {
+      S.remoteInfo().then(draw).catch(() => {});
+      const t = setInterval(() => { if (!box.isConnected) { clearInterval(t); return; } S.remoteInfo().then(i => { if (i.on) st.textContent = status(i); }).catch(() => {}); }, 1000);
+    } else box.append(el('div', { class: 'muted', style: 'font-size:.85em' }, 'Only in the installed program.'));
+    return box;
+  }
   // the Stream Deck part of the shortcuts window
   function deckBlock(draw) {
     const box = el('div', { class: 'midi-status row wrap deck-status' }, el('b', null, '🎛 Stream Deck'), el('span', { class: 'muted deck-st' }, '…'), el('span', { class: 'grow' }),

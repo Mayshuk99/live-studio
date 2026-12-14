@@ -664,6 +664,33 @@ function deckServe(on) {
   deck.server = srv;
 }
 ipcMain.on('deck:enable', (e, on) => deckServe(on));
+
+/* ---------- Remote control from SoftProjector Pro on the projector computer (Dec 2026): remote-server.js ----------
+   The same actions as the keyboard shortcuts and Stream Deck (the window's deckPublish keeps them up to date), plus a
+   small Program picture, for a SoftProjector that was paired once with the code shown in Settings → SoftProjector Pro.
+   Off until it is switched on there. */
+const RS = require('./remote-server');
+const rcPic = { buf: null, at: 0, wantSent: 0 };
+let rcSvc = null;   // the service phase etc. (svc:status) — sent along with the actions
+const remote = RS.createRemoteServer({
+  file: () => path.join(userDir(), 'remote-control.json'),
+  state: () => {
+    let d = {};
+    try { d = JSON.parse(deck.state); } catch (e) { d = { actions: [], on: {} }; }
+    d.name = require('os').hostname(); d.version = app.getVersion(); d.service = rcSvc;
+    const now = Date.now(); d.liveFor = d.liveAt ? now - d.liveAt : 0; d.recFor = d.recAt ? now - d.recAt : 0;   // (this computer's clock)
+    return JSON.stringify(d);
+  },
+  run: (id, who) => { if (!win || win.isDestroyed()) return false; win.webContents.send('remote:run', id, who); return true; },
+  frame: () => (rcPic.buf && Date.now() - rcPic.at < 2500 ? rcPic : null),
+  want: () => { const now = Date.now(); if (now - rcPic.wantSent > 800 && win && !win.isDestroyed()) { rcPic.wantSent = now; win.webContents.send('remote:want', 3000); } },
+  event: (kind, text) => { if (win && !win.isDestroyed()) win.webContents.send('remote:event', kind, text); },
+});
+ipcMain.handle('remote:info', () => remote.info());
+ipcMain.handle('remote:set', (e, on) => remote.set(!!on));
+ipcMain.handle('remote:newcode', () => remote.renew());
+ipcMain.on('remote:frame', (e, buf) => { if (buf && buf.length && buf.length < 4e6) { rcPic.buf = Buffer.from(buf); rcPic.at = Date.now(); } });
+app.on('before-quit', () => remote.close());
 /* Installing the plug-in: straight into the Stream Deck app's plug-in folder (no file to open — on some computers Windows
    does not know which program opens a .streamDeckPlugin file), then the Stream Deck app is restarted so it loads it.
    The Microsoft Store copy of the Stream Deck app keeps its folder elsewhere: both are looked for. */
@@ -779,8 +806,10 @@ ipcMain.on('svc:status', (e, st) => {
   const phase = String(st.phase || 'hold').slice(0, 20), now = Date.now();
   const msg = { app: 'live-studio', v: 1, id: svc.id, host: require('os').hostname(), phase,
     left: typeof st.left === 'number' && isFinite(st.left) ? Math.round(st.left * 10) / 10 : null, paused: !!st.paused, live: !!st.live, rec: !!st.rec,
-    words: typeof st.words === 'boolean' ? st.words : null };
-  const key = JSON.stringify([phase, msg.paused, msg.live, msg.rec, msg.words]);
+    words: typeof st.words === 'boolean' ? st.words : null,
+    rc: remote.on ? remote.port : undefined };   // remote control from SoftProjector is on: its port
+  rcSvc = { phase, left: msg.left, paused: msg.paused, live: msg.live, rec: msg.rec, words: msg.words };
+  const key = JSON.stringify([phase, msg.paused, msg.live, msg.rec, msg.words, msg.rc]);
   spListen();
   if (key === svc.last && phase !== 'opening' && phase !== 'closing' && now - svc.lastAt < 2000) return;
   svc.last = key; svc.lastAt = now; msg.seq = ++svc.seq;
