@@ -5415,19 +5415,6 @@
         el('button', { class: 'btn small', title: 'Delete', onclick: () => { live.items = live.items.filter(x => x !== it); chSave(); } }, '✕')));
     }
   }
-  // optional: a chapter when the shot on air changes and stays at least N seconds (like OBS's marker per scene)
-  const CHS = { id: null, at: 0, done: true };
-  setInterval(() => {
-    const prog = engine.trans ? engine.trans.to : engine.programId;
-    if (prog !== CHS.id) { CHS.id = prog; CHS.at = Date.now(); CHS.done = false; }
-    const secs = +settings.chOnShotSecs || 60;
-    if (CHS.done || !settings.chOnShot || !['opening', 'running'].includes(rt.service) || Date.now() - CHS.at < secs * 1000) return;
-    CHS.done = true;
-    const sh = getShot(prog), c = chLast();
-    if (!sh || sh.role) return;                                                     // the holding screen, opening, closing: not chapters
-    if (c && c.items.some(i => Math.abs(i.at - CHS.at) < 20000)) return;           // a song / verse / caption already marks this moment
-    chAdd('shot', sh.name, CHS.at);
-  }, 1000);
   function openChapters(c) {
     c = c || chLast();
     if (!c) { toast(T('No timecodes yet: they are made during the service (START SERVICE, songs and verses from SoftProjector, name captions, Space).')); return; }
@@ -5460,11 +5447,6 @@
           el('button', { class: 'btn small', onclick: () => { shift -= 5; draw(); } }, '−5'), sh, el('button', { class: 'btn small', onclick: () => { shift += 5; draw(); } }, '+5')),
         list, warn,
         el('div', { class: 'muted', style: 'font-size:.85em;margin-top:6px' }, T('Press Space during the service to add a mark (next press, next mark); name the marks here.')),
-        el('label', { class: 'row', style: 'gap:6px;align-items:center;font-size:.85em;margin-top:6px' },
-          (() => { const x = el('input', { type: 'checkbox' }); x.checked = !!settings.chOnShot; x.onchange = () => { settings.chOnShot = x.checked; saveSettings(); }; return x; })(),
-          el('span', null, T('Also a chapter when the shot on air changes and stays at least')),
-          (() => { const x = el('input', { type: 'number', min: '10', max: '600', step: '10', value: String(+settings.chOnShotSecs || 60), style: 'width:64px' }); x.onchange = () => { settings.chOnShotSecs = Math.max(10, Math.min(600, Math.round(+x.value || 60))); saveSettings(); }; return x; })(),
-          el('span', null, T('seconds'))),
         el('div', { class: 'row', style: 'gap:8px;margin-top:10px;align-items:center' }, copy, el('span', { class: 'grow' }),
           el('label', { class: 'row', style: 'gap:6px;align-items:center;font-size:.85em' }, (() => { const x = el('input', { type: 'checkbox' }); x.checked = settings.chaptersAfter !== false; x.onchange = () => { settings.chaptersAfter = x.checked; saveSettings(); }; return x; })(), el('span', null, T('Open after END SERVICE'))),
           el('button', { class: 'btn', onclick: closeModal }, T('Close'))));

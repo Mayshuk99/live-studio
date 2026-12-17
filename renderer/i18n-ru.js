@@ -1742,7 +1742,6 @@ window.I18N_RU = {
     "All…": "Все…",
     "A YouTube chapter here (Space)": "Глава YouTube здесь (Пробел)",
     "Songs, verses, name captions and your marks (Space) appear here during the service.": "Во время служения здесь появляются песни, стихи, подписи с именами и ваши метки (Пробел).",
-    "Also a chapter when the shot on air changes and stays at least": "Также глава, когда кадр в эфире сменился и простоял не меньше",
     "seconds": "секунд",
     "YouTube — the stream video": "YouTube — видео трансляции",
     "This recording file": "Этот файл записи",
