@@ -5,7 +5,10 @@ const os = require('os');
 const path = require('path');
 const PI = require('../program-import');
 const [ffmpeg = 'ffmpeg', pdftoppm = 'pdftoppm', pdftotext = 'pdftotext'] = process.argv.slice(2);
-const opt = { ffmpeg, pdftoppm, pdftotext, resourcesPath: '', appDir: path.join(__dirname, '..') };
+// LS_RESOURCES: try the files as the installer has them (dist/win-unpacked/resources), not the build folder's
+const packed = process.env.LS_RESOURCES || '';
+const opt = { ffmpeg, pdftoppm, pdftotext, resourcesPath: packed, appDir: packed ? os.tmpdir() : path.join(__dirname, '..') };
+if (packed) console.log(`(the installed program's files: ${packed})`);
 let bad = 0;
 const want = (name, lines, must) => {
   const miss = must.filter(m => !lines.some(l => l.includes(m)));

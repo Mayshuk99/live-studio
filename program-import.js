@@ -114,7 +114,16 @@ function ocrDir(resourcesPath, appDir) {
   return null;
 }
 async function ocrFiles(dir, files, onPct) {
-  if (!tesseract) tesseract = require(path.join(dir, 'node_modules', 'tesseract.js'));
+  if (!tesseract) {
+    // the installer leaves out folders called node_modules, so tesseract.js and its helpers are shipped in "modules":
+    // that folder is put on Node's search path (the worker thread it starts reads the same setting)
+    const mods = ['modules', 'node_modules'].map(m => path.join(dir, m)).find(m => fs.existsSync(path.join(m, 'tesseract.js')));
+    if (!mods) throw new Error('the text reader for photos is incomplete — reinstall Live Studio');
+    const Module = require('module');
+    const np = (process.env.NODE_PATH || '').split(path.delimiter).filter(Boolean);
+    if (!np.includes(mods)) { process.env.NODE_PATH = [mods, ...np].join(path.delimiter); Module._initPaths(); }
+    tesseract = require(path.join(mods, 'tesseract.js'));
+  }
   const worker = await tesseract.createWorker(['rus', 'eng'], 1, { langPath: path.join(dir, 'lang'), cacheMethod: 'none', gzip: true });
   const lines = [];
   try {

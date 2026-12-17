@@ -143,6 +143,8 @@ jobs:
           mkdir -p lang
           cp node_modules/@tesseract.js-data/rus/4.0.0_best_int/rus.traineddata.gz node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz lang/
           rm -rf node_modules/@tesseract.js-data package-lock.json
+          # (the installer leaves out any folder called node_modules: shipped as "modules", found through NODE_PATH)
+          mv node_modules modules
           du -sh .
 
       - name: "Test the service program import (phone photo read by OCR, Word)"
@@ -216,6 +218,12 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npx electron-builder --win --publish always
+
+      # the installer leaves some folders out (node_modules was): the photo reader tried as it was packed
+      - name: "Test the service program import with the installer's own files"
+        env:
+          LS_RESOURCES: dist/win-unpacked/resources
+        run: node scripts/program-selftest.js dist/win-unpacked/resources/ffmpeg/ffmpeg.exe dist/win-unpacked/resources/poppler/pdftoppm.exe dist/win-unpacked/resources/poppler/pdftotext.exe
 
       - name: Publish the release
         shell: pwsh
