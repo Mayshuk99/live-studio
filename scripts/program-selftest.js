@@ -18,6 +18,7 @@ const want = (name, lines, must) => {
 (async () => {
   const t0 = Date.now();
   const photo = await PI.importProgram([path.join(__dirname, 'program-sample.jpg')], opt);
+  if (photo.notes.length) console.log('notes:', photo.notes.join(' · '));
   want(`photo (OCR, ${Date.now() - t0} ms)`, photo.lines, ['Начало служения / Молитва', 'Хор - Born on Christmas Day', 'Once in Royal David', 'Склонилась ночь на Вифлеем']);
   // a Word file
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ls-prog-test-'));

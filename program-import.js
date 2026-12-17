@@ -9,7 +9,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawn } = require('child_process');
+const { spawn, fork } = require('child_process');
 const MI = require('./media-import');
 
 const IMG = ['jpg', 'jpeg', 'jfif', 'png', 'bmp', 'gif', 'webp', 'tif', 'tiff', 'heic', 'heif', 'avif'];
@@ -108,32 +108,55 @@ function cleanLines(lines) {
   return fixAlphabets(out);
 }
 
-let tesseract = null;
 function ocrDir(resourcesPath, appDir) {
-  for (const d of [path.join(resourcesPath || '', 'ocr'), path.join(appDir, 'resources', 'ocr')]) if (fs.existsSync(path.join(d, 'lang'))) return d;
+  for (const d of [path.resolve(resourcesPath || '', 'ocr'), path.resolve(appDir, 'resources', 'ocr')]) if (fs.existsSync(path.join(d, 'lang'))) return d; // (absolute: require() takes a relative path for a package name)
   return null;
 }
-async function ocrFiles(dir, files, onPct) {
-  if (!tesseract) {
-    // the installer leaves out folders called node_modules, so tesseract.js and its helpers are shipped in "modules":
-    // that folder is put on Node's search path (the worker thread it starts reads the same setting)
-    const mods = ['modules', 'node_modules'].map(m => path.join(dir, m)).find(m => fs.existsSync(path.join(m, 'tesseract.js')));
-    if (!mods) throw new Error('the text reader for photos is incomplete — reinstall Live Studio');
-    const Module = require('module');
-    const np = (process.env.NODE_PATH || '').split(path.delimiter).filter(Boolean);
-    if (!np.includes(mods)) { process.env.NODE_PATH = [mods, ...np].join(path.delimiter); Module._initPaths(); }
-    tesseract = require(path.join(mods, 'tesseract.js'));
-  }
-  const worker = await tesseract.createWorker(['rus', 'eng'], 1, { langPath: path.join(dir, 'lang'), cacheMethod: 'none', gzip: true });
-  const lines = [];
+/* the reading runs in a child process (Electron as plain Node): tesseract.js's worker thread inside Electron's main
+   process held the whole app up. The child's little script is written to the temp folder (a real file to start). */
+const CHILD = `
+const path = require('path');
+const [dir] = process.argv.slice(2);
+const T = require(path.join(process.env.LS_OCR_MODS, 'tesseract.js'));
+process.on('message', async m => {
+  let w;
   try {
-    for (let i = 0; i < files.length; i++) {
-      if (onPct) onPct(Math.round(i / files.length * 100));
-      const { data } = await worker.recognize(files[i]);
-      lines.push(...String(data.text || '').split(/\r?\n/));
+    w = await T.createWorker(['rus', 'eng'], 1, { langPath: path.join(dir, 'lang'), cacheMethod: 'none', gzip: true });
+    const lines = [];
+    for (let i = 0; i < m.files.length; i++) {
+      process.send({ pct: Math.round(i / m.files.length * 100) });
+      const r = await w.recognize(m.files[i]);
+      lines.push(...String(r.data.text || '').split(/\\r?\\n/));
     }
-  } finally { await worker.terminate().catch(() => {}); }
-  return lines;
+    process.send({ lines });
+  } catch (e) { process.send({ error: String(e && (e.message || e)) }); }
+  try { if (w) await w.terminate(); } catch (e) { /* */ }
+  process.exit(0);
+});
+`;
+function ocrFiles(dir, files, onPct) {
+  // the installer leaves out folders called node_modules: tesseract.js and its helpers are shipped in "modules",
+  // found through NODE_PATH (in the child and in tesseract's own worker thread)
+  const mods = ['modules', 'node_modules'].map(m => path.join(dir, m)).find(m => fs.existsSync(path.join(m, 'tesseract.js')));
+  if (!mods) return Promise.reject(new Error('the text reader for photos is incomplete — reinstall Live Studio'));
+  const script = path.join(os.tmpdir(), 'live-studio-ocr-child.js');
+  try { if (!fs.existsSync(script) || fs.readFileSync(script, 'utf8') !== CHILD) fs.writeFileSync(script, CHILD); } catch (e) { return Promise.reject(e); }
+  return new Promise((resolve, reject) => {
+    const env = Object.assign({}, process.env, { ELECTRON_RUN_AS_NODE: '1', NODE_PATH: mods, LS_OCR_MODS: mods });
+    delete env.NODE_OPTIONS;
+    const ch = fork(script, [dir], { env, execPath: process.execPath, stdio: ['ignore', 'ignore', 'pipe', 'ipc'], windowsHide: true });
+    let err = '', done = false;
+    const t = setTimeout(() => { if (!done) { done = true; try { ch.kill(); } catch (e) { /* */ } reject(new Error('reading the photo took too long')); } }, 10 * 60000);
+    ch.stderr.on('data', d => { err = (err + d).slice(-2000); });
+    ch.on('message', m => {
+      if (m.pct !== undefined) { if (onPct) onPct(m.pct); return; }
+      done = true; clearTimeout(t);
+      if (m.error) reject(new Error(m.error)); else resolve(m.lines || []);
+    });
+    ch.on('exit', code => { if (!done) { done = true; clearTimeout(t); reject(new Error(`the text reader stopped (${code})${err ? ': ' + err.trim().split('\n').pop() : ''}`)); } });
+    ch.on('error', e => { if (!done) { done = true; clearTimeout(t); reject(e); } });
+    ch.send({ files });
+  });
 }
 
 /* files → { lines: [...], notes: [...] } */
