@@ -1556,7 +1556,13 @@
     const c = roleShot('close');
     if (c) c.onEnd = { action: 'serviceEnded' };
   }
-  function setServiceState(st) { rt.service = st; refreshServiceState(); }
+  function setServiceState(st) {
+    const was = rt.service; rt.service = st; refreshServiceState();
+    // YouTube timecodes: where the service starts and where the closing starts; the list after it ends
+    if ((st === 'opening' || st === 'running') && was !== 'opening' && was !== 'running') chAdd('service');
+    if (st === 'closing' && was !== 'closing') chAdd('end');
+    if (st === 'ended' && chLast() && chLast().items.length && settings.chaptersAfter !== false) setTimeout(() => openChapters(), 1500);
+  }
   async function startService() {
     syncRoleShots();
     const st = SV().start;
@@ -1918,6 +1924,7 @@
     if (!p) return;
     clearTimeout(rt.speakerTimer); clearTimeout(rt.speakerSwap);
     const go = () => {
+      if (['opening', 'running'].includes(rt.service)) chAdd('speaker', p.title ? `${p.name} — ${p.title}` : p.name);
       rt.speakerObj = speakerLabel(p);
       engine.setLabel(rt.speakerObj, true);
       rt.speakerId = id;
@@ -2189,6 +2196,7 @@
       rt.live = new Output('stream');
       await rt.live.start();
       rt.liveStart = Date.now(); rt.liveStats = null; rt.reconnects = 0; resetFrameStats();
+      { const c = chCur(true); if (!c.liveAt) { c.liveAt = rt.liveStart; chSave(); } }
       S.setLive(true);
       document.body.classList.add('is-live');
       if (settings.autoRecord && !rt.rec) startRec();
@@ -2228,6 +2236,7 @@
       const out = new Output('record');
       if (iso.length) { out.group = uid('g'); out.groupSize = iso.length + 1; out.tc = timecodeNow(settings.output.fps); }
       rt.rec = out; await out.start(); rt.recStart = Date.now(); S.setLive(true);
+      { const c = chCur(true); if (!c.recAt) { c.recAt = rt.recStart; chSave(); } }
       if (iso.length) await startIso(iso, out.group, out.groupSize, out.tc);
     } catch (e) { rt.rec = null; toast(`Could not record: ${e.message}`, 'error'); }
     renderHeader();
@@ -4934,9 +4943,10 @@
       el('div', { class: 'row wrap', style: 'margin-top:8px;gap:8px' }, // (wraps when the panel is made narrow)
         el('button', { class: 'btn small', onclick: showHold }, '🕘 Holding screen', keyChip('hold')),
         el('button', { class: 'btn small', onclick: openHoldDesigner }, '🎨 Design slide'),
+        el('button', { class: 'btn small', id: 'chBtn', title: 'YouTube timecodes of this service (Space: a mark here)', onclick: () => openChapters() }, '⏱ Timecodes', el('span', { class: 'ch-n' }), keyChip('chapterMark')),
         el('span', { class: 'grow' }),
         el('button', { class: 'btn small primary', onclick: openServiceEdit }, '⚙ Edit')));
-    refreshServiceState();
+    refreshServiceState(); chPaint();
   };
   function refreshServiceState() {
     const n = $('#svcState'); if (!n) return;
@@ -5074,7 +5084,11 @@
     const v = m.video && typeof m.video === 'object' && !m.video.loop && +m.video.dur > 0 ? m.video : null;
     if (v) { const vk = `${v.title}|${v.dur}`; if (vk !== SPV.key) { SPV.key = vk; SPV.dismissed = false; logEvent('SOFTPROJECTOR', `video: ${v.title || 'video'} (${fmtShort(+v.dur)})`); } SPV.v = v; SPV.at = Date.now(); }
     else if (SPV.v) { SPV.gone = SPV.key; SPV.goneAt = Date.now(); SPV.v = null; }
-    if (key !== SPW.key) { SPW.key = key; SPW.since = Date.now(); if (w) logEvent('SOFTPROJECTOR', `words on its screen: ${w.title || w.kind}`); }
+    if (key !== SPW.key) {
+      SPW.key = key; SPW.since = Date.now(); if (w) logEvent('SOFTPROJECTOR', `words on its screen: ${w.title || w.kind}`);
+      // a song or a Bible passage during the service: a YouTube chapter
+      if (w && (w.kind === 'song' || w.kind === 'bible') && ['opening', 'running'].includes(rt.service)) chAdd(w.kind, w.title);
+    }
     SPW.words = w;
   });
   // SoftProjector's video on the stream: when it ends, fade back to the camera that was on before
@@ -5289,6 +5303,125 @@
   function keepAwake() { const S = sched(); if (S$.keepAwake) S$.keepAwake(!!(S.on && S.items.some(i => i.on))); }
   const S$ = window.studio || {};
   setTimeout(keepAwake, 2000);
+  /* ================= YouTube timecodes (chapters) — Dec 2026 =================
+     While the service runs, Live Studio notes where each part starts: the service itself, every song and Bible
+     passage SoftProjector Pro shows (verses in a row become one chapter: “Луки 19:1–10”), each speaker's name
+     caption, the closing — and a mark wherever the operator presses Space (or the key / Stream Deck button set for
+     it). After END SERVICE a window shows the list ready for the YouTube description: times from the start of the
+     stream (the YouTube video) or of the recording file, a shift, names to edit, rows to delete, Copy.
+     Kept in this computer's storage: the last 10 services. */
+  const CH = (() => { let a = []; try { a = JSON.parse(localStorage.getItem('ls.chapters') || '[]'); } catch (e) { a = []; } return { list: Array.isArray(a) ? a : [] }; })();
+  const chSave = () => { try { CH.list = CH.list.slice(-10); localStorage.setItem('ls.chapters', JSON.stringify(CH.list)); } catch (e) { /* storage full: keep in memory */ } chPaint(); };
+  const chLast = () => CH.list[CH.list.length - 1] || null;
+  // the list being written: a new one when the last is closed (service over, nothing live or recording)
+  function chCur(create) {
+    const c = chLast();
+    if (c && !c.closed) return c;
+    if (!create) return null;
+    const n = { id: Date.now(), name: new Date().toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), liveAt: rt.live ? rt.liveStart || 0 : 0, recAt: rt.rec ? rt.recStart || 0 : 0, items: [], closed: false };
+    CH.list.push(n); return n;
+  }
+  const BIBLE_REF = /^(.*?)\s+(\d+):(\d+)(?:\s*[-–]\s*(\d+))?\s*$/;
+  // the names Live Studio gives (start, closing, marks) are shown in the interface's language until you rename them
+  const chName = i => i.title || (i.kind === 'service' ? T('Start of the service') : i.kind === 'end' ? T('Closing') : i.kind === 'mark' ? `${T('Mark')} ${i.n || ''}`.trim() : '');
+  function chAdd(kind, title, at = Date.now(), extra) {
+    title = String(title || '').replace(/[\s,.;:—-]+$/, '').trim();
+    const auto = kind === 'service' || kind === 'end' || kind === 'mark';
+    if (!title && !auto) return;
+    const c = chCur(true), prev = c.items[c.items.length - 1];
+    if (auto) { const it = Object.assign({ at, kind, title: '' }, extra); c.items.push(it); logEvent('TIMECODE', chName(it)); return chSave(); }
+    // Bible verses in a row from the same chapter: one chapter "Book 19:1–10"
+    if (kind === 'bible') {
+      const m = title.match(BIBLE_REF);
+      if (m && prev && prev.kind === 'bible' && prev.book === `${m[1]} ${m[2]}`) {
+        const v = +m[4] || +m[3];
+        prev.v2 = Math.max(prev.v2 || prev.v1, v); prev.title = `${prev.book}:${prev.v1}${prev.v2 > prev.v1 ? '–' + prev.v2 : ''}`;
+        return chSave();
+      }
+      if (m) { const it = { at, kind, book: `${m[1]} ${m[2]}`, v1: +m[3], v2: +m[4] || +m[3] }; it.title = `${it.book}:${it.v1}${it.v2 > it.v1 ? '–' + it.v2 : ''}`; c.items.push(it); logEvent('TIMECODE', it.title); return chSave(); }
+    }
+    // the same song shown again straight after (cleared and put back): still one chapter
+    if (prev && prev.title === title && at - prev.at < 10 * 60000) return;
+    c.items.push({ at, kind, title });
+    logEvent('TIMECODE', title);
+    chSave();
+  }
+  // Space (by default): a mark here; named later in the window
+  function chMark() {
+    const c = chCur(true), n = c.items.filter(i => i.kind === 'mark').length + 1;
+    chAdd('mark', '', Date.now(), { n });
+    const base = c.liveAt || c.recAt;
+    toast(`⏱ ${T('Mark')} ${n}${base ? ' · ' + chFmt(Math.round((Date.now() - base) / 1000)) : ''}`, 'ok');
+  }
+  const chFmt = t => { t = Math.max(0, Math.round(t)); const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), x = String(t % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
+  // the rows as YouTube wants them: the first at 0:00, ascending, each at least 10 s long, no name twice in a row
+  function chRows(c, mode, shift) {
+    const base = mode === 'rec' ? c.recAt : c.liveAt;
+    if (!base) return [];
+    let rows = c.items.map(i => ({ t: Math.round((i.at - base) / 1000) + shift, title: chName(i), item: i })).sort((a, b) => a.t - b.t);
+    // what happened before the start counts from 0:00 (only the latest such row)
+    const before = rows.filter(r => r.t <= 0); rows = rows.filter(r => r.t > 0);
+    if (before.length) rows.unshift(Object.assign(before[before.length - 1], { t: 0 }));
+    if (!rows.length || rows[0].t > 0) rows.unshift({ t: 0, title: mode === 'rec' ? T('Start') : T('Before the service'), item: null });
+    const out = [];
+    for (const r of rows) {
+      const last = out[out.length - 1];
+      if (last && r.title === last.title) continue;
+      if (last && r.t - last.t < 10) { if (out.length === 1) { last.title = r.title; last.item = r.item; } else out[out.length - 1] = r; continue; }
+      out.push(r);
+    }
+    return out;
+  }
+  const chText = rows => rows.map(r => `${chFmt(r.t)} ${r.title}`).join('\n');
+  function chPaint() {
+    const b = $('#chBtn'); if (!b) return;
+    const c = chLast(), n = c ? c.items.length : 0;
+    b.querySelector('.ch-n').textContent = n ? ` (${n})` : '';
+  }
+  function openChapters(c) {
+    c = c || chLast();
+    if (!c) { toast(T('No timecodes yet: they are made during the service (START SERVICE, songs and verses from SoftProjector, name captions, Space).')); return; }
+    let mode = c.liveAt ? 'live' : 'rec', shift = 0;
+    const body = el('div', { class: 'ch-win' });
+    const draw = () => {
+      body.innerHTML = '';
+      // which service (the last 10)
+      const pick = el('select', null, CH.list.slice().reverse().map(x => { const o = el('option', { value: String(x.id) }, `${x.name} · ${x.items.length}`); if (x === c) o.selected = true; return o; }));
+      pick.onchange = () => { c = CH.list.find(x => String(x.id) === pick.value) || c; mode = c.liveAt ? 'live' : 'rec'; shift = 0; draw(); };
+      const modeBtn = (m, label, ok) => el('button', { class: 'btn small' + (mode === m ? ' on' : ''), disabled: !ok, onclick: () => { mode = m; draw(); } }, label);
+      const sh = el('input', { type: 'number', value: String(shift), step: '1', style: 'width:70px' }); sh.onchange = () => { shift = Math.round(+sh.value || 0); draw(); };
+      const rows = chRows(c, mode, shift), text = chText(rows);
+      const list = el('div', { class: 'ch-list' }, rows.map((r, i) => {
+        const name = el('input', { type: 'text', value: r.title, translate: 'no' });
+        name.onchange = () => { if (r.item) r.item.title = name.value.trim() || (['service', 'end', 'mark'].includes(r.item.kind) ? '' : r.item.title); else if (i === 0) { c.items.unshift({ at: (mode === 'rec' ? c.recAt : c.liveAt) - shift * 1000, kind: 'start', title: name.value.trim() }); } chSave(); draw(); };
+        return el('div', { class: 'ch-row' }, el('span', { class: 'ch-t mono' }, chFmt(r.t)), name,
+          r.item ? el('button', { class: 'btn small', title: 'Delete', onclick: () => { c.items = c.items.filter(x => x !== r.item); chSave(); draw(); } }, '✕') : el('span', { class: 'ch-x' }));
+      }));
+      const warn = rows.length < 3 ? el('div', { class: 'ch-warn' }, T('YouTube shows chapters only with at least 3 of them (and each at least 10 seconds long).')) : null;
+      const copy = el('button', { class: 'btn primary', onclick: async () => {
+        try { await navigator.clipboard.writeText(text); } catch (e) { const ta = el('textarea'); ta.value = text; document.body.append(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+        toast(T('Timecodes copied: paste them into the video’s description on YouTube.'), 'ok');
+      } }, `📋 ${T('Copy')}`);
+      put(body,
+        el('div', { class: 'row wrap', style: 'gap:8px;align-items:center' }, pick, el('span', { class: 'grow' }),
+          modeBtn('live', T('For the stream video'), !!c.liveAt), modeBtn('rec', T('For the recording file'), !!c.recAt)),
+        el('div', { class: 'muted', style: 'font-size:.85em;margin:6px 0' }, mode === 'rec' ? T('Times from the start of the recording file.') : T('Times from the start of the stream — the YouTube video starts there. If the chapters are a little early or late, shift them.')),
+        el('div', { class: 'row', style: 'gap:6px;align-items:center;margin-bottom:6px' }, el('span', null, T('Shift (seconds)')),
+          el('button', { class: 'btn small', onclick: () => { shift -= 5; draw(); } }, '−5'), sh, el('button', { class: 'btn small', onclick: () => { shift += 5; draw(); } }, '+5')),
+        list, warn,
+        el('div', { class: 'muted', style: 'font-size:.85em;margin-top:6px' }, T('Press Space during the service to add a mark (next press, next mark); name the marks here.')),
+        el('div', { class: 'row', style: 'gap:8px;margin-top:10px;align-items:center' }, copy, el('span', { class: 'grow' }),
+          el('label', { class: 'row', style: 'gap:6px;align-items:center;font-size:.85em' }, (() => { const x = el('input', { type: 'checkbox' }); x.checked = settings.chaptersAfter !== false; x.onchange = () => { settings.chaptersAfter = x.checked; saveSettings(); }; return x; })(), el('span', null, T('Open after END SERVICE'))),
+          el('button', { class: 'btn', onclick: closeModal }, T('Close'))));
+    };
+    draw();
+    openModal(T('YouTube timecodes'), body);
+  }
+  // the list closes when the service is over and nothing is live or recording; after END SERVICE the window opens
+  setInterval(() => {
+    const c = chLast();
+    if (c && !c.closed && !rt.live && !rt.rec && !['opening', 'running', 'closing'].includes(rt.service)) { c.closed = true; chSave(); }
+  }, 2000);
   function openSchedEdit() {
     const S = sched(), body = el('div');
     const draw = () => {
@@ -7566,6 +7699,8 @@
     A('startService', 'Service', 'START SERVICE', 'Ctrl+KeyS', startService);
     A('endService', 'Service', 'END SERVICE', 'Ctrl+KeyE', endService);
     A('hold', 'Service', 'Show the holding screen (clock)', '', showHold); // no default key, so it can't be hit by accident mid-service
+    A('chapterMark', 'Service', 'YouTube timecode: a mark here (each press, the next mark)', 'Space', chMark);
+    A('chapters', 'Service', 'YouTube timecodes: show the list', '', () => openChapters());
     show.pics.forEach(p2 => A('pic:' + p2.id, 'Pictures — logo / decorations (show / hide)', p2.name || 'Picture', '', () => togglePic(p2.id)));
     show.webs.forEach(w => A('web:' + w.id, 'Web page overlays (show / hide)', w.name || 'Web page', '', () => toggleWeb(w.id)));
     A('hideAll', 'Labels & speakers', 'Hide all labels and name captions', 'KeyH', hideAllGraphics);
@@ -8200,5 +8335,5 @@
   function markGlitch() { logEvent('MARK', '>>> F9 pressed: glitch seen on screen / YouTube <<<'); logFlush(); toast('Marked in the log ✓ (F9)', 'ok'); }
   document.addEventListener('keydown', e => { if (e.key === 'F9') { e.preventDefault(); markGlitch(); } });
   startServiceLog();
-  window.__live = { Feed, engine, mixer, get show() { return show; }, settings, rt, take, takeShot, setPreview, addFiles, deckStep, refreshAll, startService, endService, showHold, toggleLabel, setBlack, toggleWeb, markGlitch, logFlush, switchEngine, NAT, goLive, togglePic, VSTR, vstSync, openDynamics, openSettings, openServiceEdit, openHoldDesigner, openMixer, openShortcuts, inputSettings, openYouTube, setLanguage, MIDI, midiMessage, tickerAir };
+  window.__live = { Feed, engine, mixer, get show() { return show; }, settings, rt, take, takeShot, setPreview, addFiles, deckStep, refreshAll, startService, endService, showHold, toggleLabel, setBlack, toggleWeb, markGlitch, logFlush, switchEngine, NAT, goLive, togglePic, VSTR, vstSync, openDynamics, openSettings, openServiceEdit, openHoldDesigner, openMixer, openShortcuts, inputSettings, openYouTube, setLanguage, MIDI, midiMessage, tickerAir, CH, openChapters, chMark };
 })();

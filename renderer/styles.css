@@ -971,3 +971,12 @@ body.pop-body .modal { position: fixed; }
 .sched-edit-row input[type=text] { width: 150px; }
 .sched-days { display: flex; gap: 3px; }
 .sched-days .btn.on, .sched-ab .btn.on { background: var(--accent, #2563eb); color: #fff; }
+
+/* YouTube timecodes window */
+.ch-win { min-width: 560px; max-width: 760px; }
+.ch-list { max-height: 52vh; overflow: auto; border: 1px solid var(--line, #333); border-radius: 8px; padding: 4px; }
+.ch-row { display: flex; align-items: center; gap: 8px; padding: 3px 4px; }
+.ch-row input[type=text] { flex: 1; }
+.ch-t { width: 64px; text-align: right; color: var(--muted, #aaa); }
+.ch-x { width: 30px; }
+.ch-warn { color: #f0a020; font-size: .85em; margin-top: 6px; }

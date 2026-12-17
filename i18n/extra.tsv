@@ -911,3 +911,24 @@ Paired: {0} — not connected right now (it connects while its 🎥 tab is open)
 No computer paired yet.	Ни один компьютер ещё не подключён.
 📡 {0} ({1}) paired	📡 {0} ({1}) подключён
 Only in the installed program.	Только в установленной программе.
+Copy	Копировать
+Start	Начало
+Closing	Завершение
+Mark	Метка
+Before the service	Перед служением
+Start of the service	Начало служения
+⏱ Timecodes	⏱ Таймкоды
+YouTube timecodes	Таймкоды YouTube
+YouTube timecodes of this service (Space: a mark here)	Таймкоды YouTube этого служения (Пробел — метка здесь)
+YouTube timecode: a mark here (each press, the next mark)	Таймкод YouTube: метка здесь (каждое нажатие — следующая метка)
+YouTube timecodes: show the list	Таймкоды YouTube: показать список
+No timecodes yet: they are made during the service (START SERVICE, songs and verses from SoftProjector, name captions, Space).	Таймкодов пока нет: они собираются во время служения (Начать служение, песни и стихи из SoftProjector, подписи с именами, Пробел).
+For the stream video	Для видео трансляции
+For the recording file	Для файла записи
+Times from the start of the recording file.	Время от начала файла записи.
+Times from the start of the stream — the YouTube video starts there. If the chapters are a little early or late, shift them.	Время от начала трансляции — с него начинается видео на YouTube. Если главы чуть раньше или позже, сдвиньте их.
+Shift (seconds)	Сдвиг (секунды)
+YouTube shows chapters only with at least 3 of them (and each at least 10 seconds long).	YouTube показывает главы, только если их не меньше 3 (и каждая не короче 10 секунд).
+Timecodes copied: paste them into the video’s description on YouTube.	Таймкоды скопированы: вставьте их в описание видео на YouTube.
+Press Space during the service to add a mark (next press, next mark); name the marks here.	Во время служения нажмите Пробел — будет метка (следующее нажатие — следующая метка); назовите метки здесь.
+Open after END SERVICE	Открывать после «Завершить служение»
