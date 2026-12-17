@@ -122,15 +122,31 @@ jobs:
           $bin = Get-ChildItem poppler-tmp -Recurse -Filter pdftoppm.exe | Select-Object -First 1
           if (-not $bin) { throw 'pdftoppm.exe not in the Poppler download' }
           New-Item -ItemType Directory -Force -Path resources/poppler | Out-Null
-          Copy-Item (Join-Path $bin.DirectoryName 'pdftoppm.exe'), (Join-Path $bin.DirectoryName 'pdfinfo.exe') resources/poppler -Force
+          Copy-Item (Join-Path $bin.DirectoryName 'pdftoppm.exe'), (Join-Path $bin.DirectoryName 'pdfinfo.exe'), (Join-Path $bin.DirectoryName 'pdftotext.exe') resources/poppler -Force
           # only the DLLs these two programs load (the download has many more)
-          $dlls = node scripts/pe-deps.js $bin.DirectoryName pdftoppm.exe pdfinfo.exe
+          $dlls = node scripts/pe-deps.js $bin.DirectoryName pdftoppm.exe pdfinfo.exe pdftotext.exe
           foreach ($d in $dlls) { Copy-Item (Join-Path $bin.DirectoryName $d) resources/poppler -Force }
           Write-Host "DLLs: $($dlls -join ', ')"
           & resources/poppler/pdftoppm.exe -v
           if ($LASTEXITCODE -ne 0) { throw 'pdftoppm does not start' }
           $mb = [Math]::Round(((Get-ChildItem resources/poppler | Measure-Object Length -Sum).Sum) / 1MB, 1)
           Write-Host "resources/poppler: $mb MB"
+
+      # the service program from a phone photo: tesseract.js (Apache-2.0) with the Russian and English language data,
+      # kept outside the app archive (resources/ocr) so its worker thread loads from ordinary folders
+      - name: Get the text reader for program photos (tesseract.js, Russian + English)
+        shell: bash
+        run: |
+          mkdir -p resources/ocr && cd resources/ocr
+          echo '{"name":"ls-ocr","private":true}' > package.json
+          npm install --no-audit --no-fund tesseract.js@7 @tesseract.js-data/rus @tesseract.js-data/eng
+          mkdir -p lang
+          cp node_modules/@tesseract.js-data/rus/4.0.0_best_int/rus.traineddata.gz node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz lang/
+          rm -rf node_modules/@tesseract.js-data package-lock.json
+          du -sh .
+
+      - name: "Test the service program import (phone photo read by OCR, Word)"
+        run: node scripts/program-selftest.js resources/ffmpeg/ffmpeg.exe resources/poppler/pdftoppm.exe resources/poppler/pdftotext.exe
 
       - name: "Test bringing files in (video, sound, pictures, PDF, text, PowerPoint message)"
         run: node scripts/media-selftest.js resources/ffmpeg/ffmpeg.exe resources/poppler/pdftoppm.exe

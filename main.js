@@ -224,6 +224,7 @@ const UI_RU = {
   'Cancel': 'Отмена', 'Close without saving': 'Закрыть без сохранения', 'Could not save': 'Не удалось сохранить',
   'Your changes could not be saved.': 'Не удалось сохранить изменения.',
   'Add video, picture or music': 'Добавить видео, картинку или музыку', 'Video, pictures & music': 'Видео, картинки и музыка', 'All files': 'Все файлы',
+  'Import the service program': 'Импорт программы служения', 'Photo, PDF, Word or text': 'Фото, PDF, Word или текст',
   'Add video, picture, music or slides': 'Добавить видео, картинку, музыку или слайды', 'Everything Live Studio opens': 'Всё, что открывает Live Studio',
   'Video': 'Видео', 'Pictures and photos': 'Картинки и фото', 'Music and sound': 'Музыка и звук', 'Slides: PDF, PowerPoint, text': 'Слайды: PDF, PowerPoint, текст',
   'Save show': 'Сохранить шоу', 'Open show': 'Открыть шоу', 'Live Studio show': 'Шоу Live Studio',
@@ -530,6 +531,24 @@ function pdftoppmPath() {
   return exe;
 }
 const mediaDir = () => path.join(userDir(), 'media');
+/* the service program from a photo, PDF or Word file (program-import.js): its lines name the YouTube timecode marks */
+const PI = require('./program-import');
+ipcMain.handle('program:import', async (e, given) => {
+  let files = Array.isArray(given) && given.length ? given : null;
+  if (!files) {
+    const r = await dialog.showOpenDialog(win, {
+      title: T('Import the service program'), properties: ['openFile', 'multiSelections'],
+      filters: [{ name: T('Photo, PDF, Word or text'), extensions: [...PI.IMG, ...PI.DOC, 'doc'] }, { name: T('All files'), extensions: ['*'] }]
+    });
+    if (r.canceled || !r.filePaths.length) return { canceled: true };
+    files = r.filePaths;
+  }
+  const pdftotext = pdftoppmPath().replace(/pdftoppm(\.exe)?$/i, m => m.replace('pdftoppm', 'pdftotext'));
+  try {
+    return await PI.importProgram(files, { ffmpeg: ffmpegPath(), pdftoppm: pdftoppmPath(), pdftotext, resourcesPath: process.resourcesPath, appDir: __dirname,
+      onPct: p => { try { win.webContents.send('program:progress', p); } catch (err) { /* window gone */ } } });
+  } catch (err) { return { error: err.message }; }
+});
 ipcMain.handle('media:pick', async () => {
   const E = MI.EXT;
   const r = await dialog.showOpenDialog(win, {

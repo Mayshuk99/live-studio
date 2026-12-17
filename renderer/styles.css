@@ -983,3 +983,17 @@ body.pop-body .modal { position: fixed; }
 .ch-box .ch-row { padding: 2px 0; }
 .ch-box .ch-t { width: 58px; font-size: .9em; }
 .ch-empty { font-size: .85em; }
+/* service program and the name of a mark */
+.prog-win { min-width: 560px; }
+.prog-text { width: 100%; box-sizing: border-box; font-size: 14px; line-height: 1.5; resize: vertical; }
+.prog-note { font-size: .85em; margin-top: 6px; }
+.mark-win { min-width: 520px; }
+.mark-inp { width: 100%; box-sizing: border-box; font-size: 16px; padding: 8px 10px; }
+.mark-list { max-height: 46vh; overflow: auto; margin-top: 8px; border: 1px solid var(--line, #333); border-radius: 8px; padding: 4px; }
+.mark-item { padding: 6px 8px; border-radius: 6px; cursor: pointer; display: flex; gap: 8px; }
+.mark-item:hover { background: rgba(255,255,255,.06); }
+.mark-item.on { background: #1d4ed8; color: #fff; }
+.mark-item.used { opacity: .55; }
+.mark-item.used.on { opacity: 1; }
+.mark-tick { width: 14px; color: #3ecf6e; }
+.ch-box .sched-head { flex-wrap: wrap; row-gap: 4px; }

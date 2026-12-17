@@ -5354,7 +5354,10 @@
   function chMark() {
     const c = chCur(true), n = c.items.filter(i => i.kind === 'mark').length + 1;
     chAdd('mark', '', Date.now(), { n });
-    const base = c.liveAt || c.recAt;
+    const it = c.items[c.items.length - 1];
+    const base = c.liveAt || c.recAt || (c.items[0] && c.items[0].at);
+    // the name: picked from the imported service program or typed (the time is already taken: now)
+    if (settings.chAsk !== false && $('#modal').classList.contains('hidden')) { openMarkName(c, it, base); return; }
     toast(`⏱ ${T('Mark')} ${n}${base ? ' · ' + chFmt(Math.round((Date.now() - base) / 1000)) : ''}`, 'ok');
   }
   const chFmt = t => { t = Math.max(0, Math.round(t)); const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), x = String(t % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
@@ -5378,6 +5381,90 @@
   }
   const chText = rows => rows.map(r => `${chFmt(r.t)} ${r.title}`).join('\n');
   function chPaint() { chFill(); }
+  /* ---- the service program (Dec 2026): a photo of the paper program, a PDF or a Word file → its lines, offered as
+     the names of the marks. Kept in the settings until another one is imported. ---- */
+  const progLines = () => (settings.program && Array.isArray(settings.program.lines) ? settings.program.lines : []);
+  function openProgram(after) {
+    const body = el('div', { class: 'prog-win' });
+    const ta = el('textarea', { class: 'prog-text', rows: '16', spellcheck: 'false', translate: 'no', placeholder: T('One part of the service per line — or import a photo, PDF or Word file of the program.') });
+    ta.value = progLines().join('\n');
+    const note = el('div', { class: 'muted prog-note' }, settings.program && settings.program.name ? `${T('Imported')}: ${settings.program.name}` : '');
+    const busy = el('span', { class: 'muted' });
+    const imp = el('button', { class: 'btn primary', onclick: async () => {
+      if (!S.programImport) { toast(T('Importing works in the Live Studio program (not in a browser).'), 'error'); return; }
+      imp.disabled = true; busy.textContent = T('Reading…');
+      if (S.onProgramProgress && !rt.progHooked) { rt.progHooked = true; S.onProgramProgress(p2 => { const b = $('.prog-win .prog-busy'); if (b) b.textContent = `${T('Reading…')} ${p2}%`; }); }
+      try {
+        const r = await S.programImport();
+        if (r && r.canceled) return;
+        if (r && r.error) { toast(r.error, 'error'); return; }
+        if (r && r.lines) {
+          ta.value = r.lines.join('\n');
+          note.textContent = (r.lines.length ? T('Check the lines (a photo can be read with mistakes), fix them, then Save.') : T('No text found.')) + (r.notes && r.notes.length ? ' · ' + r.notes.join(' · ') : '');
+          rt.progName = r.files ? r.files.join(', ') : '';
+        }
+      } finally { imp.disabled = false; busy.textContent = ''; }
+    } }, `📷 ${T('Photo / PDF / Word…')}`);
+    busy.classList.add('prog-busy');
+    put(body,
+      el('div', { class: 'row wrap', style: 'gap:8px;align-items:center;margin-bottom:6px' }, imp, busy),
+      el('div', { class: 'muted', style: 'font-size:.85em;margin-bottom:6px' }, T('Take a photo of the paper program (or use its PDF / Word file). Each line becomes a name you can pick when you press Space for a mark.')),
+      ta, note,
+      el('div', { class: 'row', style: 'gap:8px;margin-top:10px' },
+        el('button', { class: 'btn primary', onclick: () => {
+          const lines = ta.value.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+          settings.program = { name: new Date().toLocaleDateString(), lines, at: Date.now() }; saveSettings();
+          logEvent('TIMECODE', `service program: ${lines.length} lines`); toast(`${T('Program saved')}: ${lines.length}`, 'ok');
+          closeModal(); chPaint(); if (after) after();
+        } }, T('Save')),
+        el('button', { class: 'btn', onclick: () => { ta.value = ''; } }, T('Clear')),
+        el('span', { class: 'grow' }),
+        el('button', { class: 'btn', onclick: () => { closeModal(); if (after) after(); } }, T('Close'))));
+    openModal(T('Service program'), body);
+    setTimeout(() => ta.focus(), 50);
+  }
+  // Space: the mark's name — the next part of the program is ready (Enter takes it), or pick another, or type
+  function openMarkName(c, it, base) {
+    const lines = progLines();
+    const used = new Set(c.items.map(i => chName(i)));
+    // the next part: after the last program line already used in this service
+    let lastUsed = -1; lines.forEach((l, i) => { if (used.has(l)) lastUsed = i; });
+    let sel = lines.findIndex((l, i) => i > lastUsed && !used.has(l));
+    const body = el('div', { class: 'mark-win' });
+    const inp = el('input', { type: 'text', class: 'mark-inp', placeholder: lines.length ? T('Type a name, or pick from the program (↑ ↓, Enter)') : T('Type a name (Enter)'), translate: 'no' });
+    const list = el('div', { class: 'mark-list' });
+    let shown = [];
+    const done = name => { it.title = String(name || '').trim(); chSave(); closeModal(); toast(`⏱ ${chName(it)}${base ? ' · ' + chFmt(Math.round((it.at - base) / 1000)) : ''}`, 'ok'); };
+    const draw = () => {
+      const q = inp.value.trim().toLowerCase();
+      shown = lines.map((l, i) => ({ l, i })).filter(x => !q || x.l.toLowerCase().includes(q));
+      if (q) sel = shown.length ? shown[0].i : -1;
+      list.innerHTML = '';
+      for (const x of shown) list.append(el('div', { class: 'mark-item' + (x.i === sel ? ' on' : '') + (used.has(x.l) ? ' used' : ''), onclick: () => done(x.l) },
+        el('span', { class: 'mark-tick' }, used.has(x.l) ? '✓' : ''), x.l));
+      const on = list.querySelector('.mark-item.on'); if (on) on.scrollIntoView({ block: 'nearest' });
+    };
+    inp.oninput = draw;
+    inp.onkeydown = e => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault(); const k = shown.findIndex(x => x.i === sel), n2 = Math.max(0, Math.min(shown.length - 1, k + (e.key === 'ArrowDown' ? 1 : -1)));
+        if (shown[n2]) sel = shown[n2].i; draw();
+      } else if (e.key === 'Enter') { e.preventDefault(); const typed = inp.value.trim(); done(sel >= 0 && (!typed || shown.some(x => x.i === sel)) ? lines[sel] : typed); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(''); }
+    };
+    put(body,
+      el('div', { class: 'muted', style: 'margin-bottom:6px' }, `${T('Mark')} ${it.n || ''}${base ? ' · ' + chFmt(Math.round((it.at - base) / 1000)) : ''} — ${T('the time is already noted; the name can wait.')}`),
+      inp,
+      lines.length ? list : el('div', { class: 'muted', style: 'font-size:.85em;margin-top:6px' }, T('No service program yet: import a photo of it to pick names from a list.')),
+      el('div', { class: 'row', style: 'gap:8px;margin-top:10px;align-items:center' },
+        el('button', { class: 'btn', onclick: () => done('') }, `${T('Keep')} “${T('Mark')} ${it.n || ''}” (Esc)`),
+        el('button', { class: 'btn', onclick: () => openProgram(() => openMarkName(c, it, base)) }, `📄 ${T('Program…')}`),
+        el('span', { class: 'grow' }),
+        el('label', { class: 'row', style: 'gap:6px;align-items:center;font-size:.85em' }, (() => { const x = el('input', { type: 'checkbox' }); x.checked = settings.chAsk !== false; x.onchange = () => { settings.chAsk = x.checked; saveSettings(); }; return x; })(), el('span', null, T('Ask for the name at each mark')))));
+    draw();
+    openModal(T('Name of the mark'), body);
+    setTimeout(() => inp.focus(), 30);
+  }
   // the chapters go with the recording: into its final MP4 (players and YouTube show them) and a .txt beside it
   async function chToRecording(id, recAt) {
     const c = chLast();
@@ -5404,6 +5491,7 @@
       el('b', null, 'TIMECODES'), el('span', { class: 'muted' }, live && live.items.length ? String(live.items.length) : ''),
       el('span', { class: 'grow' }),
       el('button', { class: 'btn small', title: 'A YouTube chapter here (Space)', onclick: chMark }, `+ ${T('Mark')}`, keyChip('chapterMark')),
+      el('button', { class: 'btn small', title: 'Import the service program (a photo, PDF or Word file): its lines name the marks', onclick: () => openProgram() }, `📄 ${T('Program')}${progLines().length ? ` ${progLines().length}` : ''}`),
       el('button', { class: 'btn small', onclick: () => openChapters() }, T('All…'))));
     if (!live || !live.items.length) { box.append(el('div', { class: 'muted ch-empty' }, T('Songs, verses, name captions and your marks (Space) appear here during the service.'))); return; }
     for (const it of live.items.slice(-5)) {
@@ -7738,6 +7826,7 @@
     A('hold', 'Service', 'Show the holding screen (clock)', '', showHold); // no default key, so it can't be hit by accident mid-service
     A('chapterMark', 'Service', 'YouTube timecode: a mark here (each press, the next mark)', 'Space', chMark);
     A('chapters', 'Service', 'YouTube timecodes: show the list', '', () => openChapters());
+    A('program', 'Service', 'Service program: import / edit (names for the marks)', '', () => openProgram());
     show.pics.forEach(p2 => A('pic:' + p2.id, 'Pictures — logo / decorations (show / hide)', p2.name || 'Picture', '', () => togglePic(p2.id)));
     show.webs.forEach(w => A('web:' + w.id, 'Web page overlays (show / hide)', w.name || 'Web page', '', () => toggleWeb(w.id)));
     A('hideAll', 'Labels & speakers', 'Hide all labels and name captions', 'KeyH', hideAllGraphics);
