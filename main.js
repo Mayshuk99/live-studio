@@ -767,6 +767,7 @@ app.whenReady().then(() => setTimeout(() => {
 }, 6000));
 ipcMain.handle('native:devices', async () => { try { return await require('./streamer').listCaptureDevices(outputs.ffmpegPath); } catch (e) { return { video: [], audio: [], error: e.message }; } });
 ipcMain.handle('out:stop', (e, id) => outputs.stop(id));
+ipcMain.handle('out:chapters', (e, id, data) => outputs.setChapters(id, data));
 ipcMain.on('app:live', (e, live) => { isLive = !!live; });
 
 // ---- the service state for SoftProjector Pro (the projection program) on the local network, UDP 47390: it shows

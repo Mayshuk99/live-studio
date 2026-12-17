@@ -428,7 +428,9 @@ class OutputManager extends EventEmitter {
         const t0 = Date.now();
         this.finishing++;
         this.emit('event', { id, kind: o.kind, type: 'log', line: `saving the recording: making the final MP4 (${gb.toFixed(1)} GB) — do not close the program until it says “Recording saved”` });
-        file = await this._finalize(partFile, finalFile).catch(() => partFile);
+        file = await this._finalize(partFile, finalFile, out.chapters).catch(() => this._finalize(partFile, finalFile).catch(() => partFile));
+        // the timecodes beside the recording, ready to paste into the YouTube description
+        if (out.chapters && out.chapters.txt && file) { try { fs.writeFileSync(file.replace(/\.[^.\\/]+$/, '') + '.txt', '\ufeff' + out.chapters.txt.replace(/\r?\n/g, '\r\n')); } catch (e) { /* not essential */ } }
         this.finishing--;
         this.emit('event', { id, kind: o.kind, type: 'log', line: file === finalFile ? `final MP4 ready in ${((Date.now() - t0) / 1000).toFixed(1)} s` : `could not make the final MP4 — the recording is kept as it was recorded: ${partFile}` });
       } else if (out.kind === 'iso' && finalFile && fs.existsSync(finalFile)) file = finalFile;
@@ -449,10 +451,23 @@ class OutputManager extends EventEmitter {
   /* turn the crash-safe fragmented recording into a normal MP4 (fast, no re-encode). Dec 2026: without “faststart”, which
      wrote the whole file a second time to put its index first — minutes for a 2-hour service, and nothing needs it
      (players and YouTube uploads read the index at the end just as well) */
-  _finalize(part, final) {
+  _finalize(part, final, chapters) {
     return new Promise((resolve, reject) => {
-      const p = spawn(this.ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-i', part, '-map', '0', '-c', 'copy', '-y', final], { windowsHide: true });
+      // chapters (Dec 2026): an FFMETADATA file as the second input — players (VLC, MPC) and YouTube uploads show them
+      let meta = null;
+      const list = chapters && Array.isArray(chapters.list) ? chapters.list.filter(c => c && isFinite(c.ms) && c.ms >= 0 && c.title).sort((a, b) => a.ms - b.ms) : [];
+      if (list.length) {
+        const esc = t => String(t).replace(/[=;#\\\n]/g, m => '\\' + m);
+        const end = Math.max(list[list.length - 1].ms + 1000, Math.round(+chapters.endMs || 0));
+        const lines = [';FFMETADATA1'];
+        list.forEach((c, i) => lines.push('[CHAPTER]', 'TIMEBASE=1/1000', `START=${Math.round(c.ms)}`, `END=${Math.round(i + 1 < list.length ? list[i + 1].ms : end)}`, `title=${esc(c.title)}`));
+        meta = part + '.chapters.txt';
+        try { fs.writeFileSync(meta, lines.join('\n') + '\n'); } catch (e) { meta = null; }
+      }
+      const args = ['-hide_banner', '-loglevel', 'error', '-i', part, ...(meta ? ['-f', 'ffmetadata', '-i', meta, '-map_chapters', '1'] : []), '-map', '0', '-c', 'copy', '-y', final];
+      const p = spawn(this.ffmpegPath, args, { windowsHide: true });
       p.on('exit', code => {
+        if (meta) { try { fs.unlinkSync(meta); } catch (e) { /* */ } }
         if (code === 0 && fs.existsSync(final)) { try { fs.unlinkSync(part); } catch (e) { /* keep */ } resolve(final); }
         else reject(new Error('remux failed'));
       });
@@ -509,6 +524,13 @@ class OutputManager extends EventEmitter {
   engineGone() { for (const [id, out] of this.outs) if (out.viaEngine) this._engineExit(id, -1, 'the native engine stopped'); }
 
   stopAll() { return Promise.all([...this.outs.keys()].map(id => this.stop(id))); }
+
+  /* the service's chapters for a recording (from the window, just before it stops): { list: [{ ms, title }], endMs, txt } */
+  setChapters(id, data) {
+    const out = this.outs.get(id);
+    if (!out || !data || !Array.isArray(data.list)) return false;
+    out.chapters = data; return true;
+  }
   get active() { return this.outs.size > 0; }
 }
 

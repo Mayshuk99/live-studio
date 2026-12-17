@@ -73,6 +73,8 @@ contextBridge.exposeInMainWorld('studio', {
   outStart: opts => ipcRenderer.invoke('out:start', opts),
   outWrite: (id, buf) => ipcRenderer.send('out:data', id, new Uint8Array(buf)),
   outStop: id => ipcRenderer.invoke('out:stop', id),
+  // the YouTube timecodes of a recording: written into its final MP4 as chapters, and as a .txt beside it
+  outChapters: (id, data) => ipcRenderer.invoke('out:chapters', id, data),
   onOutEvent: cb => ipcRenderer.on('out:event', (e, ev) => cb(ev)),
   setLive: live => ipcRenderer.send('app:live', live),
   onUpdate: cb => ipcRenderer.on('update:status', (e, s) => cb(s)),

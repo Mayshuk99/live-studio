@@ -2235,13 +2235,17 @@
       if (C.on && !rt.eng) toast('ISO recording needs the native engine — only the program is recorded.', 'error');
       const out = new Output('record');
       if (iso.length) { out.group = uid('g'); out.groupSize = iso.length + 1; out.tc = timecodeNow(settings.output.fps); }
-      rt.rec = out; await out.start(); rt.recStart = Date.now(); S.setLive(true);
+      rt.rec = out; await out.start(); rt.recStart = Date.now(); out.startAt = rt.recStart; S.setLive(true);
       { const c = chCur(true); if (!c.recAt) { c.recAt = rt.recStart; chSave(); } }
       if (iso.length) await startIso(iso, out.group, out.groupSize, out.tc);
     } catch (e) { rt.rec = null; toast(`Could not record: ${e.message}`, 'error'); }
     renderHeader();
   }
-  async function stopRec() { const o = rt.rec; rt.rec = null; await Promise.all([o ? o.stop() : null, stopIso()]); S.setLive(!!rt.live); renderHeader(); }
+  async function stopRec() {
+    const o = rt.rec; rt.rec = null;
+    if (o && o.id) await chToRecording(o.id, o.startAt || rt.recStart).catch(() => {});
+    await Promise.all([o ? o.stop() : null, stopIso()]); S.setLive(!!rt.live); renderHeader();
+  }
 
   /* ---------- ISO recording: each camera in its own file as well (native engine). Every file has the program sound,
      starts on the same frame as the recording and carries the same timecode, so editors line them up by themselves. */
@@ -4940,10 +4944,10 @@
         el('button', { class: 'btn svc-start', onclick: startService }, el('div', { class: 'svc-big' }, '▶ START SERVICE'), el('div', { class: 'svc-sum' }, sumA), keyChip('startService')),
         el('button', { class: 'btn svc-end', onclick: endService }, el('div', { class: 'svc-big' }, '■ END SERVICE'), el('div', { class: 'svc-sum' }, sumB), keyChip('endService'))),
       schedBox(),
+      chBox(),
       el('div', { class: 'row wrap', style: 'margin-top:8px;gap:8px' }, // (wraps when the panel is made narrow)
         el('button', { class: 'btn small', onclick: showHold }, '🕘 Holding screen', keyChip('hold')),
         el('button', { class: 'btn small', onclick: openHoldDesigner }, '🎨 Design slide'),
-        el('button', { class: 'btn small', id: 'chBtn', title: 'YouTube timecodes of this service (Space: a mark here)', onclick: () => openChapters() }, '⏱ Timecodes', el('span', { class: 'ch-n' }), keyChip('chapterMark')),
         el('span', { class: 'grow' }),
         el('button', { class: 'btn small primary', onclick: openServiceEdit }, '⚙ Edit')));
     refreshServiceState(); chPaint();
@@ -5373,11 +5377,57 @@
     return out;
   }
   const chText = rows => rows.map(r => `${chFmt(r.t)} ${r.title}`).join('\n');
-  function chPaint() {
-    const b = $('#chBtn'); if (!b) return;
-    const c = chLast(), n = c ? c.items.length : 0;
-    b.querySelector('.ch-n').textContent = n ? ` (${n})` : '';
+  function chPaint() { chFill(); }
+  // the chapters go with the recording: into its final MP4 (players and YouTube show them) and a .txt beside it
+  async function chToRecording(id, recAt) {
+    const c = chLast();
+    if (!c || !c.items.length || !recAt || !S.outChapters) return;
+    const rows = chRows(Object.assign({}, c, { recAt }), 'rec', 0);
+    const live = c.liveAt ? chRows(c, 'live', 0) : [];
+    const txt = (live.length ? `${T('YouTube — the stream video')}:\n${chText(live)}\n\n` : '') + `${T('This recording file')}:\n${chText(rows)}\n`;
+    await S.outChapters(id, { list: rows.map(r => ({ ms: r.t * 1000, title: r.title })), endMs: Date.now() - recAt, txt });
   }
+  // the timecodes during the service, in the Service panel: the latest ones, names to type straight away
+  function chBox() {
+    const box = el('div', { class: 'sched ch-box', id: 'chBox' });
+    chFill(box);
+    return box;
+  }
+  function chFill(box) {
+    box = box || $('#chBox'); if (!box) return;
+    if (box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') { box.dataset.stale = '1'; return; } // not while a name is being typed
+    box.dataset.stale = '';
+    const c = chLast(), live = c && !c.closed ? c : null;
+    const base = live && (live.liveAt || live.recAt || (live.items[0] && live.items[0].at)); // (not live nor recording: from the start of the service)
+    box.innerHTML = '';
+    box.append(el('div', { class: 'sched-head' },
+      el('b', null, 'TIMECODES'), el('span', { class: 'muted' }, live && live.items.length ? String(live.items.length) : ''),
+      el('span', { class: 'grow' }),
+      el('button', { class: 'btn small', title: 'A YouTube chapter here (Space)', onclick: chMark }, `+ ${T('Mark')}`, keyChip('chapterMark')),
+      el('button', { class: 'btn small', onclick: () => openChapters() }, T('All…'))));
+    if (!live || !live.items.length) { box.append(el('div', { class: 'muted ch-empty' }, T('Songs, verses, name captions and your marks (Space) appear here during the service.'))); return; }
+    for (const it of live.items.slice(-5)) {
+      const name = el('input', { type: 'text', value: chName(it), translate: 'no' });
+      name.onchange = () => { it.title = name.value.trim() || (['service', 'end', 'mark'].includes(it.kind) ? '' : it.title); chSave(); };
+      name.onkeydown = e => { if (e.key === 'Enter') name.blur(); };
+      name.onblur = () => { if (box.dataset.stale) setTimeout(() => chFill(box), 0); };
+      box.append(el('div', { class: 'ch-row' }, el('span', { class: 'ch-t mono' }, base ? chFmt((it.at - base) / 1000) : '—'), name,
+        el('button', { class: 'btn small', title: 'Delete', onclick: () => { live.items = live.items.filter(x => x !== it); chSave(); } }, '✕')));
+    }
+  }
+  // optional: a chapter when the shot on air changes and stays at least N seconds (like OBS's marker per scene)
+  const CHS = { id: null, at: 0, done: true };
+  setInterval(() => {
+    const prog = engine.trans ? engine.trans.to : engine.programId;
+    if (prog !== CHS.id) { CHS.id = prog; CHS.at = Date.now(); CHS.done = false; }
+    const secs = +settings.chOnShotSecs || 60;
+    if (CHS.done || !settings.chOnShot || !['opening', 'running'].includes(rt.service) || Date.now() - CHS.at < secs * 1000) return;
+    CHS.done = true;
+    const sh = getShot(prog), c = chLast();
+    if (!sh || sh.role) return;                                                     // the holding screen, opening, closing: not chapters
+    if (c && c.items.some(i => Math.abs(i.at - CHS.at) < 20000)) return;           // a song / verse / caption already marks this moment
+    chAdd('shot', sh.name, CHS.at);
+  }, 1000);
   function openChapters(c) {
     c = c || chLast();
     if (!c) { toast(T('No timecodes yet: they are made during the service (START SERVICE, songs and verses from SoftProjector, name captions, Space).')); return; }
@@ -5410,6 +5460,11 @@
           el('button', { class: 'btn small', onclick: () => { shift -= 5; draw(); } }, '−5'), sh, el('button', { class: 'btn small', onclick: () => { shift += 5; draw(); } }, '+5')),
         list, warn,
         el('div', { class: 'muted', style: 'font-size:.85em;margin-top:6px' }, T('Press Space during the service to add a mark (next press, next mark); name the marks here.')),
+        el('label', { class: 'row', style: 'gap:6px;align-items:center;font-size:.85em;margin-top:6px' },
+          (() => { const x = el('input', { type: 'checkbox' }); x.checked = !!settings.chOnShot; x.onchange = () => { settings.chOnShot = x.checked; saveSettings(); }; return x; })(),
+          el('span', null, T('Also a chapter when the shot on air changes and stays at least')),
+          (() => { const x = el('input', { type: 'number', min: '10', max: '600', step: '10', value: String(+settings.chOnShotSecs || 60), style: 'width:64px' }); x.onchange = () => { settings.chOnShotSecs = Math.max(10, Math.min(600, Math.round(+x.value || 60))); saveSettings(); }; return x; })(),
+          el('span', null, T('seconds'))),
         el('div', { class: 'row', style: 'gap:8px;margin-top:10px;align-items:center' }, copy, el('span', { class: 'grow' }),
           el('label', { class: 'row', style: 'gap:6px;align-items:center;font-size:.85em' }, (() => { const x = el('input', { type: 'checkbox' }); x.checked = settings.chaptersAfter !== false; x.onchange = () => { settings.chaptersAfter = x.checked; saveSettings(); }; return x; })(), el('span', null, T('Open after END SERVICE'))),
           el('button', { class: 'btn', onclick: closeModal }, T('Close'))));

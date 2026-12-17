@@ -980,3 +980,6 @@ body.pop-body .modal { position: fixed; }
 .ch-t { width: 64px; text-align: right; color: var(--muted, #aaa); }
 .ch-x { width: 30px; }
 .ch-warn { color: #f0a020; font-size: .85em; margin-top: 6px; }
+.ch-box .ch-row { padding: 2px 0; }
+.ch-box .ch-t { width: 58px; font-size: .9em; }
+.ch-empty { font-size: .85em; }
