@@ -106,7 +106,8 @@
     ticker: { title: 'Ticker', hint: 'running text along the picture' },
     inputs: { title: 'Cameras & Files' },
     editor: { title: 'Shot Framing', hint: 'zoom and move the picture' },
-    color: { title: 'Color & Exposure' }
+    color: { title: 'Color & Exposure' },
+    timecodes: { title: 'Timecodes', hint: 'YouTube chapters · Space = a mark' }
   };
   // Two screens: "Run Show" has only what you touch during a service; "Setup" has the things you prepare beforehand.
   const LAYOUTS = {
@@ -2667,6 +2668,7 @@
   // closing the window with unsaved changes: the program asks, and if you choose Save it saves here first
   if (S.onSaveRequest) S.onSaveRequest(async () => { const ok = await saveAll(true); S.saved(ok); });
   $('#btnLayout').addEventListener('click', () => setEditing(!rt.editing));
+  $('#btnTimecodes').addEventListener('click', () => chOwnWindow()); // YouTube timecodes straight in their own window
   const showNameInput = $('#showName');
   showNameInput.value = show.showName;
   showNameInput.addEventListener('input', () => { show.showName = showNameInput.value; changed(); });
@@ -3043,7 +3045,7 @@
     if (w && !w.closed) { try { w.focus(); } catch (e) { /* */ } return true; }
     const b = popBounds()[id];
     const src = qs0(`.panel[data-id="${id}"]`), r = src && src.getBoundingClientRect();
-    const W = b ? b.w : Math.max(480, Math.round(r ? r.width : 900)), H = b ? b.h : Math.max(320, Math.round(r ? r.height + 40 : 600));
+    const W = b ? b.w : id === 'timecodes' ? 560 : Math.max(480, Math.round(r ? r.width : 900)), H = b ? b.h : id === 'timecodes' ? 720 : Math.max(320, Math.round(r ? r.height + 40 : 600));
     const X = b ? b.x : Math.round(window.screenX + (r ? r.left : 80) + 40), Y = b ? b.y : Math.round(window.screenY + (r ? r.top : 80) + 40);
     try { w = window.open('', 'lspop-' + id, `left=${X},top=${Y},width=${W},height=${H}`); } catch (e) { w = null; }
     if (!w) {
@@ -4944,7 +4946,7 @@
         el('button', { class: 'btn svc-start', onclick: startService }, el('div', { class: 'svc-big' }, '▶ START SERVICE'), el('div', { class: 'svc-sum' }, sumA), keyChip('startService')),
         el('button', { class: 'btn svc-end', onclick: endService }, el('div', { class: 'svc-big' }, '■ END SERVICE'), el('div', { class: 'svc-sum' }, sumB), keyChip('endService'))),
       schedBox(),
-      chBox(),
+      chShownApart() ? null : chBox(),
       el('div', { class: 'row wrap', style: 'margin-top:8px;gap:8px' }, // (wraps when the panel is made narrow)
         el('button', { class: 'btn small', onclick: showHold }, '🕘 Holding screen', keyChip('hold')),
         el('button', { class: 'btn small', onclick: openHoldDesigner }, '🎨 Design slide'),
@@ -5475,8 +5477,13 @@
     await S.outChapters(id, { list: rows.map(r => ({ ms: r.t * 1000, title: r.title })), endMs: Date.now() - recAt, txt });
   }
   // the timecodes during the service, in the Service panel: the latest ones, names to type straight away
-  function chBox() {
-    const box = el('div', { class: 'sched ch-box', id: 'chBox' });
+  // the timecodes can be a panel of their own — in a window of their own (⧉, or ⏱ at the top): then not in Service
+  const chShownApart = () => POP.has('timecodes') || curLayout().some(p => p.id === 'timecodes' && !p.hidden);
+  function chOwnWindow() { if (popOpen('timecodes')) { renderGrid(); refresh('media'); } }
+  RENDER.timecodes = body => { body.innerHTML = ''; put(body, chBox(true)); };
+  function chBox(full) {
+    const box = el('div', { class: 'sched ch-box' + (full ? ' ch-full' : ''), id: 'chBox' });
+    if (full) box.dataset.full = '1';
     chFill(box);
     return box;
   }
@@ -5492,9 +5499,10 @@
       el('span', { class: 'grow' }),
       el('button', { class: 'btn small', title: 'A YouTube chapter here (Space)', onclick: chMark }, `+ ${T('Mark')}`, keyChip('chapterMark')),
       el('button', { class: 'btn small', title: 'Import the service program (a photo, PDF or Word file): its lines name the marks', onclick: () => openProgram() }, `📄 ${T('Program')}${progLines().length ? ` ${progLines().length}` : ''}`),
-      el('button', { class: 'btn small', onclick: () => openChapters() }, T('All…'))));
+      el('button', { class: 'btn small', onclick: () => openChapters() }, T('All…')),
+      box.dataset.full ? null : el('button', { class: 'btn small', title: 'Open the timecodes in a window of their own — drag it to another monitor', onclick: chOwnWindow }, '⧉')));
     if (!live || !live.items.length) { box.append(el('div', { class: 'muted ch-empty' }, T('Songs, verses, name captions and your marks (Space) appear here during the service.'))); return; }
-    for (const it of live.items.slice(-5)) {
+    for (const it of box.dataset.full ? live.items : live.items.slice(-5)) {
       const name = el('input', { type: 'text', value: chName(it), translate: 'no' });
       name.onchange = () => { it.title = name.value.trim() || (['service', 'end', 'mark'].includes(it.kind) ? '' : it.title); chSave(); };
       name.onkeydown = e => { if (e.key === 'Enter') name.blur(); };

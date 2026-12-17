@@ -1766,7 +1766,10 @@ window.I18N_RU = {
     "Ask for the name at each mark": "Спрашивать название при каждой метке",
     "Name of the mark": "Название метки",
     "Import the service program (a photo, PDF or Word file): its lines name the marks": "Импорт программы служения (фото, PDF или Word): её строки — названия меток",
-    "Service program: import / edit (names for the marks)": "Программа служения: импорт / правка (названия меток)"
+    "Service program: import / edit (names for the marks)": "Программа служения: импорт / правка (названия меток)",
+    "YouTube chapters · Space = a mark": "главы YouTube · Пробел — метка",
+    "YouTube timecodes in a window of their own (drag it to another monitor)": "Таймкоды YouTube в отдельном окне (перетащите его на другой экран)",
+    "Open the timecodes in a window of their own — drag it to another monitor": "Открыть таймкоды в отдельном окне — перетащите его на другой экран"
   },
   tpl: [
     ["“{0}” not found — using the Windows default for now", "«{0}» не найдено — пока используется устройство Windows по умолчанию"],
