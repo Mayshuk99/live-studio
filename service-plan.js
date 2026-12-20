@@ -4,8 +4,8 @@
  *   plan   { id, rev, title, date, verse, items: [{ id, text, kind, title, who, time }], from, cleared }
  *   state  { now: an item's id or null, done: [item ids] } (+ the change counters that set them: seq, nowSeq, marks)
  *
- * Bring the plan in on any of the three computers (SoftProjector: its PDF; Live Studio: a photo, PDF or Word file;
- * Church Cameras: typed or pasted) and the other two have it within a second. Make a part NOW or tick it off on any of
+ * Bring the plan in on any of the three computers (SoftProjector: its PDF or Word file; Live Studio: a photo, PDF or
+ * Word file; Church Cameras: a Word or text file, or typed / pasted — wordLines() below reads .docx and old .doc) and the other two have it within a second. Make a part NOW or tick it off on any of
  * them and it changes on all of them: the newest change wins (a counter, as in Church Cameras' play bar). A newer
  * plan replaces an older one everywhere.
  *
@@ -19,6 +19,7 @@ const dgram = require('dgram');
 const os = require('os');
 const fs = require('fs');
 const crypto = require('crypto');
+const zlib = require('zlib');
 
 const PORT = 47394;
 const KINDS = ['song', 'sermon', 'prayer', 'reading', 'video', 'news', 'offering', 'communion', 'part', 'other'];
@@ -44,6 +45,28 @@ const NUM_RE = /^\s*\d{1,2}\s*[.)]\s+/;
 const TIME_RE = /^\s*(\d{1,2}[:.]\d{2})\s*(am|pm|a\.m\.|p\.m\.)?\s*[-–—:]?\s*/i;
 const HEAD_RE = /^(план\s+(богослужени|служени|служінн|вечера|собрани)\p{L}*|порядок\s+(богослужени|служени)\p{L}*|программа|програма|order\s+of\s+(the\s+)?service|service\s+(plan|order)|program(me)?|run\s+sheet|set\s*list)[\s:.]*$/iu;
 const DATE_RE = /(\d{1,2})\s*([/.])\s*(\d{1,2})\s*\2\s*(\d{2,4})/;
+// dates with the month's name: "December 20, 2026", "Dec 20", "20 December 2026", "20 декабря 2026", "20 грудня"
+const MONTHS = [['jan(?:uary)?', 'январ[ья]', 'січ(?:ня|ень)'], ['feb(?:ruary)?', 'феврал[ья]', 'лют(?:ого|ий)'], ['mar(?:ch)?', 'марта?', 'берез(?:ня|ень)'],
+  ['apr(?:il)?', 'апрел[ья]', 'квіт(?:ня|ень)'], ['may', 'ма[йя]', 'трав(?:ня|ень)'], ['june?', 'июн[ья]', 'черв(?:ня|ень)'], ['july?', 'июл[ья]', 'лип(?:ня|ень)'],
+  ['aug(?:ust)?', 'августа?', 'серп(?:ня|ень)'], ['sep(?:t|tember)?', 'сентябр[ья]', 'верес(?:ня|ень)'], ['oct(?:ober)?', 'октябр[ья]', 'жовт(?:ня|ень)'],
+  ['nov(?:ember)?', 'ноябр[ья]', 'листопада?'], ['dec(?:ember)?', 'декабр[ья]', 'груд(?:ня|ень)']];
+const MON_SRC = MONTHS.map(m => m.join('|')).join('|');
+// (not "Mark 3:16": no ":" or "." and a number after the day)
+const DATE_MD = W(`\\b(${MON_SRC})\\b\\.?\\s+(\\d{1,2})(?!\\d)(?:st|nd|rd|th)?\\b(?!\\s*[:.]\\d)(?:,?\\s+(\\d{4})(?!\\d))?`);
+const DATE_DM = W(`(?<!\\d)(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?(${MON_SRC})\\b\\.?(?:,?\\s+(\\d{4})(?!\\d))?`);
+const monthOf = w => { const x = w.toLowerCase(); return MONTHS.findIndex(m => m.some(k => new RegExp('^(?:' + k + ')$', 'u').test(x))) + 1; };
+/** a date in a line → { iso, at, len } (the numbers first, then a month's name) */
+function findDate(line) {
+  const ymd = (y, mo, d) => (mo >= 1 && mo <= 12 && d >= 1 && d <= 31 ? `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}` : '');
+  let m = DATE_RE.exec(line);
+  if (m) { const iso = isoDate(m); if (iso) return { iso, at: m.index, len: m[0].length }; }
+  const year = y => (y ? +y : new Date().getFullYear());
+  m = DATE_DM.exec(line);
+  if (m) { const iso = ymd(year(m[3]), monthOf(m[2]), +m[1]); if (iso) return { iso, at: m.index, len: m[0].length }; }
+  m = DATE_MD.exec(line);
+  if (m) { const iso = ymd(year(m[3]), monthOf(m[1]), +m[2]); if (iso) return { iso, at: m.index, len: m[0].length }; }
+  return null;
+}
 
 function classify(text) {
   for (const [kind, re] of RULES) if (re.test(text)) return kind;
@@ -54,7 +77,13 @@ function classify(text) {
 function splitItem(text, kind) {
   const m = /^(.*?)\s+[–—-]\s+(.+)$/.exec(text) || /^(.*?):\s+(.+)$/.exec(text);
   const head = m ? m[1].trim() : text, tail = m ? m[2].trim().replace(/[.;]+$/, '') : '';
-  if (kind === 'song' || kind === 'video' || kind === 'reading') return { title: tail || '', who: '' };
+  if (kind === 'song' || kind === 'video' || kind === 'reading') {
+    // "Worship: Great Are You Lord – Band" (a table row: the leader last) / "Scripture reading – John 3:16-21 – Mark"
+    const hc = m && /^(.*?):\s+(.+)$/.exec(head), tt = /^(.*?)\s+[–—]\s+(.+)$/.exec(tail);
+    if (hc && tail) return { title: hc[2].trim(), who: tail };
+    if (tt) return { title: tt[1].trim(), who: tt[2].trim() };
+    return { title: tail || '', who: '' };
+  }
   if (kind === 'sermon' || kind === 'prayer' || kind === 'part') {
     // "молитва Пастора" / "пастора": the pastor
     const past = /пастор|pastor/i.test(head) && !tail ? 'Pastor' : '';
@@ -70,7 +99,8 @@ function isoDate(m) {
   return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
 /** lines of text → { title, date, verse, verseText, items: [{ text, kind, title, who, time }] } */
-function parsePlanText(input) {
+function parsePlanText(input, opts) {
+  opts = opts || {};
   const raw = (Array.isArray(input) ? input : String(input || '').split(/\r?\n/)).map(l => String(l || '').replace(/\s+/g, ' ').trim());
   let lines = raw.filter(Boolean);
   let title = '', date = '', verse = '', verseText = '';
@@ -78,11 +108,11 @@ function parsePlanText(input) {
   // the heading of the list ("План Богослужения", "Order of service" …): the parts come after it
   const head = lines.findIndex(l => HEAD_RE.test(l.replace(BULLET_RE, '')));
   // the title: the line with the date (or the line before the heading, or the first line)
-  const dIdx = lines.findIndex((l, i) => (head < 0 || i < head) && DATE_RE.test(l));
+  const dIdx = lines.findIndex((l, i) => (head < 0 || i < head) && i < 8 && findDate(l));
   if (dIdx >= 0) {
-    const m = DATE_RE.exec(lines[dIdx]);
-    date = isoDate(m);
-    title = lines[dIdx].replace(m[0], '').replace(/[\s,–—-]+$/, '').trim();
+    const f = findDate(lines[dIdx]), l = lines[dIdx];
+    date = f.iso;
+    title = (l.slice(0, f.at) + ' ' + l.slice(f.at + f.len)).replace(/\s+/g, ' ').replace(/^[\s,–—-]+|[\s,–—-]+$/g, '').trim();
   }
   // a Bible verse at the top (an epigraph): "Исаии 9:6. “Ибо младенец …”"
   const top = head >= 0 ? head : Math.min(lines.length, dIdx >= 0 ? dIdx + 1 : 2);
@@ -106,7 +136,8 @@ function parsePlanText(input) {
   const body = lines.slice(start);
   // bullets or numbers in front of most lines: a line without one continues the part before it
   const marked = body.filter(l => BULLET_RE.test(l) || NUM_RE.test(l)).length;
-  const useMarks = marked >= Math.max(2, Math.ceil(body.length * 0.5));
+  // (a Word file: each paragraph is whole — none of them continues the one before)
+  const useMarks = !opts.paragraphs && marked >= Math.max(2, Math.ceil(body.length * 0.5));
   const items = [];
   for (const l of body) {
     const isNew = !useMarks || BULLET_RE.test(l) || NUM_RE.test(l) || TIME_RE.test(l);
@@ -124,6 +155,135 @@ function parsePlanText(input) {
     Object.assign(it, splitItem(it.text, it.kind));
   }
   return { title, date, verse, verseText, items };
+}
+
+// ------------------------------------------------------------------ Word files → lines (Dec 2026)
+// .docx: word/document.xml — one line a paragraph; a paragraph in a bulleted / numbered list gets "• " (as the PDF of
+// the same file has); a table row is one line ("10:00 Welcome – Pastor"); text boxes too. Old .doc (Word 97–2003):
+// the text through its piece table. No outside programs.
+const XML_ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+const xmlText = t => t.replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (m, e) => e[0] === '#' ? String.fromCodePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : +e.slice(1)) : (XML_ENT[e] != null ? XML_ENT[e] : m));
+function unzipOne(buf, name) {
+  let e = -1;
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 70000); i--) if (buf.readUInt32LE(i) === 0x06054b50) { e = i; break; }
+  if (e < 0) throw new Error('not a Word file (.docx)');
+  const n = buf.readUInt16LE(e + 10);
+  let p = buf.readUInt32LE(e + 16);
+  for (let k = 0; k < n && p + 46 <= buf.length; k++) {
+    if (buf.readUInt32LE(p) !== 0x02014b50) break;
+    const method = buf.readUInt16LE(p + 10), csize = buf.readUInt32LE(p + 20), nl = buf.readUInt16LE(p + 28), xl = buf.readUInt16LE(p + 30), cl = buf.readUInt16LE(p + 32), off = buf.readUInt32LE(p + 42);
+    if (buf.toString('utf8', p + 46, p + 46 + nl) === name) {
+      const d = off + 30 + buf.readUInt16LE(off + 26) + buf.readUInt16LE(off + 28), data = buf.subarray(d, d + csize);
+      return method === 0 ? data : method === 8 ? zlib.inflateRawSync(data) : null;
+    }
+    p += 46 + nl + xl + cl;
+  }
+  return null;
+}
+const TIME_CELL = /^\d{1,2}[:.]\d{2}(\s*[ap]\.?m\.?)?$/i;
+const rowLine = cells => {
+  const c = cells.map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  if (!c.length || /^(time|время|час|#|№)$/i.test(c[0])) return '';
+  return TIME_CELL.test(c[0]) && c.length > 1 ? c[0] + ' ' + c.slice(1).join(' – ') : c.join(' – ');
+};
+function docxLines(buf) {
+  const x = unzipOne(buf, 'word/document.xml');
+  if (!x) throw new Error('no text in this Word file');
+  const xml = x.toString('utf8').replace(/<mc:Fallback>[\s\S]*?<\/mc:Fallback>/g, '');   // (a text box is there twice)
+  const lines = [], paras = [], rows = [], cells = [];
+  const TOK = /<(\/?)w:(p|tbl|tr|tc|t|tab|br|cr|numPr|pStyle|noBreakHyphen)\b([^>]*?)(\/?)>|([^<]+)/g;
+  let inT = false, m;
+  while ((m = TOK.exec(xml))) {
+    if (m[5] != null) { if (inT && paras.length) paras[paras.length - 1].t += xmlText(m[5]); continue; }
+    const close = m[1] === '/', tag = m[2], self = m[4] === '/', attrs = m[3] || '', P = paras[paras.length - 1];
+    if (tag === 't') { inT = !close && !self; continue; }
+    if (tag === 'p') {
+      if (!close && !self) paras.push({ t: '', list: false });
+      else if (close && paras.length) {
+        const q = paras.pop();
+        if (cells.length) { cells[cells.length - 1] += (cells[cells.length - 1] ? ' ' : '') + q.t.replace(/\n/g, ' '); continue; }
+        for (const l of q.t.split('\n')) if (l.trim()) lines.push((q.list ? '• ' : '') + l.replace(/\s+/g, ' ').trim());
+      }
+      continue;
+    }
+    if (!P && !['tr', 'tc', 'tbl'].includes(tag)) continue;
+    if (tag === 'tab' && !close) P.t += ' ';
+    else if ((tag === 'br' || tag === 'cr') && !close) P.t += '\n';
+    else if (tag === 'noBreakHyphen') P.t += '-';
+    else if (tag === 'numPr' && !close) P.list = true;
+    else if (tag === 'pStyle' && /w:val="(List|Спис)/i.test(attrs)) P.list = true;
+    else if (tag === 'tr') { if (!close) rows.push([]); else { const r = rows.pop(); const l = r ? rowLine(r) : ''; if (l) lines.push(l); } }
+    else if (tag === 'tc') { if (!close && !self) cells.push(''); else if (close) { const c = cells.pop(); if (rows.length) rows[rows.length - 1].push(c || ''); } }
+  }
+  return lines;
+}
+// old Word (.doc): a compound file; the text is in WordDocument, where the piece table (in 0Table / 1Table) says
+function docLines(buf) {
+  if (buf.length < 512 || buf.readUInt32LE(0) !== 0xe011cfd0) throw new Error('not an old Word file (.doc)');
+  const ss = 1 << buf.readUInt16LE(30), mss = 1 << buf.readUInt16LE(32), dirStart = buf.readInt32LE(48), miniCut = buf.readUInt32LE(56);
+  const sec = n => 512 + n * ss;
+  const fatSecs = []; for (let i = 0; i < 109; i++) { const v = buf.readInt32LE(76 + i * 4); if (v >= 0) fatSecs.push(v); }
+  for (let d = buf.readInt32LE(68), k = 0; d >= 0 && k < 1000 && sec(d) + ss <= buf.length; k++) {
+    for (let i = 0; i < ss / 4 - 1; i++) { const v = buf.readInt32LE(sec(d) + i * 4); if (v >= 0) fatSecs.push(v); }
+    d = buf.readInt32LE(sec(d) + ss - 4);
+  }
+  const fat = []; for (const f of fatSecs) for (let i = 0; i < ss / 4 && sec(f) + i * 4 + 4 <= buf.length; i++) fat.push(buf.readInt32LE(sec(f) + i * 4));
+  const chain = (start, from, size, unit, next) => {
+    const out = []; let n = start, k = 0;
+    while (n >= 0 && k++ < 200000 && out.length * unit < size + unit) { out.push(from(n)); n = next[n]; if (n === undefined) break; }
+    return Buffer.concat(out).subarray(0, size);
+  };
+  const big = (start, size) => chain(start, n => buf.subarray(sec(n), sec(n) + ss), size, ss, fat);
+  const dir = big(dirStart, 1 << 24 > buf.length ? buf.length : 1 << 24);
+  const ents = [];
+  for (let o = 0; o + 128 <= dir.length; o += 128) {
+    const nl = dir.readUInt16LE(o + 64); if (!nl) continue;
+    ents.push({ name: dir.toString('utf16le', o, o + Math.max(0, nl - 2)), type: dir[o + 66], start: dir.readInt32LE(o + 116), size: dir.readUInt32LE(o + 120) });
+  }
+  const root = ents.find(e => e.type === 5);
+  let mini = null, minifat = null;
+  const stream = (nm) => {
+    const e = ents.find(x => x.name === nm && x.type === 2); if (!e) return null;
+    if (e.size >= miniCut) return big(e.start, e.size);
+    if (!mini) {
+      mini = root ? big(root.start, root.size) : Buffer.alloc(0);
+      const mf = big(buf.readInt32LE(60), buf.readUInt32LE(64) * ss); minifat = []; for (let i = 0; i + 4 <= mf.length; i += 4) minifat.push(mf.readInt32LE(i));
+    }
+    return chain(e.start, n => mini.subarray(n * mss, n * mss + mss), e.size, mss, minifat);
+  };
+  const wd = stream('WordDocument');
+  if (!wd || wd.length < 0x1a2 + 8 || wd.readUInt16LE(0) !== 0xa5ec) throw new Error('no text in this Word file');
+  const tbl = stream(wd.readUInt16LE(0x0a) & 0x0200 ? '1Table' : '0Table');
+  const fcClx = wd.readUInt32LE(0x1a2), lcbClx = wd.readUInt32LE(0x1a6);
+  if (!tbl || !lcbClx || fcClx + lcbClx > tbl.length) throw new Error('no text in this Word file');
+  let i = fcClx;
+  while (tbl[i] === 0x01) i += 3 + tbl.readUInt16LE(i + 1);        // (formatting first)
+  if (tbl[i] !== 0x02) throw new Error('no text in this Word file');
+  const lcb = tbl.readUInt32LE(i + 1), plc = i + 5, n = (lcb - 4) / 12;
+  let text = '';
+  for (let k = 0; k < n && text.length < 400000; k++) {
+    const cp0 = tbl.readUInt32LE(plc + k * 4), cp1 = tbl.readUInt32LE(plc + (k + 1) * 4), fcv = tbl.readUInt32LE(plc + (n + 1) * 4 + k * 8 + 2);
+    const len = cp1 - cp0; if (len <= 0) continue;
+    if (fcv & 0x40000000) { const o = (fcv & 0x3fffffff) / 2; text += Buffer.from(wd.subarray(o, o + len)).toString('latin1').replace(/[\x80-\x9f]/g, c => ({ '\x91': "'", '\x92': "'", '\x93': '“', '\x94': '”', '\x96': '–', '\x97': '—', '\x95': '•', '\x85': '…' }[c] || ' ')); }
+    else text += wd.toString('utf16le', fcv, fcv + len * 2);
+  }
+  // only the main text (not headers, footnotes …); fields: keep what they show, not their codes
+  text = text.slice(0, wd.readUInt32LE(0x4c) || text.length).replace(/\x13[^\x13\x14\x15]*\x14([^\x15]*)\x15/g, '$1').replace(/\x13[^\x15]*\x15/g, '');
+  const lines = [];
+  for (const para of text.split(/\r/)) {
+    if (para.includes('\x07')) {             // table rows: each cell ends with \x07, a row with one more
+      for (const row of para.split(/\x07\x07/)) { const l = rowLine(row.split('\x07').map(c => c.replace(/[\x00-\x1f]/g, ' '))); if (l) lines.push(l); }
+      continue;
+    }
+    for (const l of para.split('\x0b')) { const t = l.replace(/[\x00-\x08\x0c-\x1f]/g, ' ').replace(/\s+/g, ' ').trim(); if (t) lines.push(t); }
+  }
+  return lines;
+}
+/** the lines of a Word file (.docx, .docm or old .doc), by what is in it rather than its name */
+function wordLines(buf) {
+  if (buf.length > 4 && buf.readUInt32LE(0) === 0x04034b50) return docxLines(buf);
+  if (buf.length > 4 && buf.readUInt32LE(0) === 0xe011cfd0) return docLines(buf);
+  throw new Error('not a Word file');
 }
 
 // ------------------------------------------------------------------ checking what comes in
@@ -305,4 +465,4 @@ function createPlanLink(o) {
   return { get: () => doc, setPlan, clear, setNow, setDone, start, peers: peerList, me, get on() { return on; } };
 }
 
-module.exports = { createPlanLink, parsePlanText, classify, KINDS, PORT };
+module.exports = { createPlanLink, parsePlanText, classify, wordLines, docxLines, docLines, KINDS, PORT };

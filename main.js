@@ -538,7 +538,7 @@ ipcMain.handle('program:import', async (e, given) => {
   if (!files) {
     const r = await dialog.showOpenDialog(win, {
       title: T('Import the service program'), properties: ['openFile', 'multiSelections'],
-      filters: [{ name: T('Photo, PDF, Word or text'), extensions: [...PI.IMG, ...PI.DOC, 'doc'] }, { name: T('All files'), extensions: ['*'] }]
+      filters: [{ name: T('Photo, PDF, Word or text'), extensions: [...PI.IMG, ...PI.DOC] }, { name: T('All files'), extensions: ['*'] }]
     });
     if (r.canceled || !r.filePaths.length) return { canceled: true };
     files = r.filePaths;

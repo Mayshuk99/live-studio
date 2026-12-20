@@ -3,7 +3,7 @@
    - Photos (JPG / PNG / HEIC … from a phone): read with tesseract.js (Russian + English), offline. The phone's
      EXIF turn is applied first, big photos are made smaller (faster, just as readable).
    - PDF: its own text (Poppler's pdftotext); a scanned PDF (pictures only) is drawn page by page and read like photos.
-   - Word (DOCX), ODT, RTF, TXT: the text as it is. Old .doc: asked to be saved as .docx or PDF.
+   - Word (DOCX, and old .doc since 1.72.1 — service-plan.js reads both; a table row is one line), ODT, RTF, TXT.
    tesseract.js and its language files sit outside the app archive (resources/ocr), so its worker thread loads them
    from ordinary folders. */
 const fs = require('fs');
@@ -11,9 +11,10 @@ const os = require('os');
 const path = require('path');
 const { spawn, fork } = require('child_process');
 const MI = require('./media-import');
+const SPL = require('./service-plan');
 
 const IMG = ['jpg', 'jpeg', 'jfif', 'png', 'bmp', 'gif', 'webp', 'tif', 'tiff', 'heic', 'heif', 'avif'];
-const DOC = ['pdf', 'docx', 'docm', 'odt', 'rtf', 'txt', 'text', 'md'];
+const DOC = ['pdf', 'docx', 'docm', 'doc', 'odt', 'rtf', 'txt', 'text', 'md'];
 const extOf = f => path.extname(f).slice(1).toLowerCase();
 
 function run(cmd, args, timeoutMs = 120000) {
@@ -186,10 +187,9 @@ async function importProgram(files, opt) {
           }
           // -layout keeps columns apart with many spaces: each column part as its own line
           all.push(...text.split(/\r?\n/).flatMap(l => l.split(/\s{4,}/)));
-        } else if (e === 'docx' || e === 'docm') all.push(...MI.docxLines(fs.readFileSync(f)));
+        } else if (e === 'docx' || e === 'docm' || e === 'doc') all.push(...SPL.wordLines(fs.readFileSync(f)));
         else if (e === 'odt') all.push(...MI.odtLines(fs.readFileSync(f)));
         else if (e === 'rtf') all.push(...MI.rtfLines(fs.readFileSync(f)));
-        else if (e === 'doc') notes.push(`${name}: an old Word file (.doc) — save it as .docx or PDF in Word and import that`);
         else all.push(...MI.plainText(fs.readFileSync(f)).split(/\r?\n/));
       } catch (err) { notes.push(`${name}: ${err.message}`); }
     }

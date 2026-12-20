@@ -1,0 +1,69 @@
+# The photo reader for SoftProjector Pro's service plan (SoftProjector 3.1.1+): the same tesseract.js (Apache-2.0)
+# with the Russian and English language data as Live Studio's resources/ocr, as one zip that SoftProjector downloads
+# once, the first time a photo of the service plan is read. Published as the prerelease "ocr-pack-v1" — never the
+# latest release, so Live Studio's own updates do not see it.
+name: Photo reader pack for SoftProjector
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/ocr-pack.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: tesseract.js with the Russian and English data
+        run: |
+          mkdir -p ocr && cd ocr
+          echo '{"name":"sp-ocr","private":true}' > package.json
+          npm install --no-audit --no-fund tesseract.js@7 @tesseract.js-data/rus @tesseract.js-data/eng
+          mkdir -p lang
+          cp node_modules/@tesseract.js-data/rus/4.0.0_best_int/rus.traineddata.gz node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz lang/
+          rm -rf node_modules/@tesseract.js-data node_modules/.bin package-lock.json package.json
+          mv node_modules modules
+          node -e "console.log('tesseract.js', require('./modules/tesseract.js/package.json').version)"
+          du -sh modules lang
+
+      - name: Read a picture with it (Russian and English), as SoftProjector will
+        run: |
+          cd ocr
+          sudo apt-get install -y -q imagemagick fonts-dejavu-core > /dev/null
+          convert -size 1400x420 xc:white -font DejaVu-Sans -pointsize 46 -fill black \
+            -annotate +60+110 'Общее пение – О Боже мой' -annotate +60+220 'Проповедь – Марк Ш' -annotate +60+330 'Indescribable' test.png
+          cat > t.js <<'JS'
+          const path = require('path');
+          const T = require(path.join(__dirname, 'modules', 'tesseract.js'));
+          (async () => {
+            const w = await T.createWorker(['rus', 'eng'], 1, { langPath: path.join(__dirname, 'lang'), cacheMethod: 'none', gzip: true });
+            const r = await w.recognize(path.join(__dirname, 'test.png'));
+            console.log(r.data.text);
+            await w.terminate();
+            if (!/Боже/.test(r.data.text) || !/Indescribable/i.test(r.data.text)) { console.log('NOT READ'); process.exit(1); }
+          })();
+          JS
+          NODE_PATH="$PWD/modules" node t.js
+          rm t.js test.png
+
+      - name: Zip it
+        run: |
+          cd ocr && zip -qr -X ../ocr-pack.zip modules lang && cd ..
+          ls -la ocr-pack.zip
+          sha256sum ocr-pack.zip | cut -d' ' -f1 > ocr-pack.zip.sha256
+
+      - name: Publish (prerelease, not the latest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete ocr-pack-v1 -R "$GITHUB_REPOSITORY" -y --cleanup-tag || true
+          gh release create ocr-pack-v1 ocr-pack.zip ocr-pack.zip.sha256 -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --prerelease --latest=false --title "Photo reader for SoftProjector Pro" \
+            --notes "tesseract.js (Apache-2.0) with the Russian and English language data, for reading a photo of the service plan in SoftProjector Pro 3.1.1+. Downloaded by SoftProjector itself; not an update of Live Studio."
