@@ -630,6 +630,7 @@ function evText(e) {
     case 'words-off': return 'words off the screens';
     case 'stage-only': return `🎤 stage only: ${e.title || ''}${e.part ? ' · ' + e.part : ''}${e.line ? ' — ' + e.line : ''}`;
     case 'video': return e.on ? `🎬 video ${q(e.title)}${e.dur ? ` (${Math.floor(e.dur / 60)}:${String(Math.round(e.dur % 60)).padStart(2, '0')})` : ''}` : `🎬 video ended ${q(e.title)}${e.played ? ` after ${Math.round(e.played)} s` : ''}`;
+    case 'screen-video': return e.on ? '🎬 video on the screens (their own ATEM — Esc in “Esc = video”)' : `🎬 video off the screens${e.played ? ` after ${Math.round(e.played)} s` : ''}`;
     case 'picture': return `🖼 ${e.kind || 'picture'} ${q(e.title)}${e.i ? ` ${e.i}${e.n ? '/' + e.n : ''}` : ''}`;
     case 'translation': return `🌐 translation ${e.on ? 'on' + (e.split ? ' (with the words)' : '') : 'off'}`;
     case 'black': return e.on ? '⬛ screens black' : 'screens back from black';
@@ -664,10 +665,11 @@ function logHtml(evs, day) {
     if (e.app === 'softprojector') {
       if (e.type === 'words') startBlock(0, e.at, e.title || e.kind, e.kind === 'bible' ? '#3d7be0' : '#8a63d2');
       else if (e.type === 'video' && e.on) startBlock(0, e.at, '🎬 ' + (e.title || 'video'), '#d9534f');
+      else if (e.type === 'screen-video' && e.on) startBlock(0, e.at, '🎬 video (screens ATEM)', '#d9534f');
       else if (e.type === 'picture') startBlock(0, e.at, e.title || 'picture', '#2f9e8f');
       else if (e.type === 'translation' && e.on) startBlock(0, e.at, '🌐 translation', '#c48a1d');
       else if (e.type === 'stage-only') { /* (the screens kept what they had) */ }
-      else if (e.type === 'words-off' || (e.type === 'video' && !e.on) || (e.type === 'translation' && !e.on) || (e.type === 'black' && e.on)) { if (open[0]) { open[0].end = e.at; open[0] = null; } }
+      else if (e.type === 'words-off' || (e.type === 'screen-video' && !e.on) || (e.type === 'video' && !e.on) || (e.type === 'translation' && !e.on) || (e.type === 'black' && e.on)) { if (open[0]) { open[0].end = e.at; open[0] = null; } }
     } else if (e.app === 'cameras' && e.type === 'atem') startBlock(1, e.at, e.name || 'input ' + e.src, ['#4c8f3a', '#2c6fb8', '#b8742c', '#8c3ab8', '#b83a5c', '#3ab8a8', '#777'][((+e.src || 1) - 1) % 7]);
     else if (e.app === 'livestudio' && e.type === 'program') startBlock(2, e.at, String(e.text || '').replace(/\s*\((cut|fade[^)]*)\)$/, ''), '#5a6b7d');
   }
