@@ -20,6 +20,7 @@ const os = require('os');
 const fs = require('fs');
 const crypto = require('crypto');
 const zlib = require('zlib');
+const path = require('path');
 
 const PORT = 47394;
 const KINDS = ['song', 'sermon', 'prayer', 'reading', 'video', 'news', 'offering', 'communion', 'part', 'other'];
@@ -465,4 +466,232 @@ function createPlanLink(o) {
   return { get: () => doc, setPlan, clear, setNow, setDone, start, peers: peerList, me, get on() { return on; } };
 }
 
-module.exports = { createPlanLink, parsePlanText, classify, wordLines, docxLines, docLines, KINDS, PORT };
+// ------------------------------------------------------------------ the service log (Dec 2026)
+// What happens during a service, from all three computers, in one file a day: SoftProjector's screens (each slide of
+// words, verses, stage-only verses, videos, translation, black), Church Cameras' switcher (every ATEM program change —
+// to the video input too — and play-bar scenes), Live Studio's program, stream, recording, graphics and marks, and the
+// plan's NOW. Each program writes its own events and the others' as they come over the network (UDP 47395); a
+// computer that missed some (or started late) asks for them again, so each of the three has the whole service.
+// For the future "works by itself" mode: what the people did, and when.
+const LOG_PORT = 47395;
+const dayOf = t => { const d = new Date(t), p2 = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`; };
+function cleanEv(e) {
+  if (!e || typeof e !== 'object' || typeof e.id !== 'string' || typeof e.type !== 'string' || !(+e.t > 0)) return null;
+  const out = {};
+  for (const [k, v] of Object.entries(e).slice(0, 24)) {
+    if (!/^[a-zA-Z][\w-]{0,30}$/.test(k)) continue;
+    if (typeof v === 'string') out[k] = v.slice(0, 300);
+    else if (typeof v === 'number' && isFinite(v)) out[k] = v;
+    else if (typeof v === 'boolean' || v === null) out[k] = v;
+  }
+  return out;
+}
+/**
+ * o.app      'softprojector' | 'livestudio' | 'cameras'
+ * o.dir()    the folder for the day files (YYYY-MM-DD.jsonl, and YYYY-MM-DD.html to look at)
+ * o.log(s), o.onEvent(ev, mine)   (each new event, this program's or another's — e.g. Church Cameras' Watch)
+ */
+function createServiceLog(o) {
+  const port = o.port || LOG_PORT, log = o.log || (() => {});
+  const me = { app: String(o.app || 'program'), host: os.hostname(), id: crypto.randomBytes(5).toString('hex') };
+  let seq = 0, sock = null, on = false, beat = null, flushT = null, again = null;
+  const mine = [];                       // this run's events (to send again when asked), the last 4000
+  const pending = [];                    // to send now
+  const seen = new Set(), seenDay = { day: '' };
+  const peers = new Map();               // id → { app, host, addr, at, skews: [], got: Set of seq, top }
+  const file = day => path.join(o.dir(), day + '.jsonl');
+  function loadSeen(day) {
+    if (seenDay.day === day) return;
+    seenDay.day = day; seen.clear();
+    try { for (const l of fs.readFileSync(file(day), 'utf8').split('\n')) { const m = /"id":"([^"]+)"/.exec(l); if (m) seen.add(m[1]); } } catch (e) { /* a new day */ }
+  }
+  function write(ev) {
+    const day = dayOf(ev.at);
+    loadSeen(day);
+    if (seen.has(ev.id)) return false;
+    seen.add(ev.id);
+    try { fs.mkdirSync(o.dir(), { recursive: true }); fs.appendFileSync(file(day), JSON.stringify(ev) + '\n'); } catch (e) { log('service log: ' + e.message); }
+    return true;
+  }
+  function targets() {
+    const out = new Set(['127.0.0.1']);
+    for (const list of Object.values(os.networkInterfaces())) for (const a of list || []) {
+      if ((a.family !== 'IPv4' && a.family !== 4) || a.internal || !a.netmask) continue;
+      const ip = a.address.split('.').map(Number), mask = a.netmask.split('.').map(Number);
+      out.add(ip.map((b, i) => (b | (~mask[i] & 255)) & 255).join('.'));
+    }
+    return [...out];
+  }
+  function sendTo(msg, addr) {
+    if (!sock) return;
+    const buf = Buffer.from(JSON.stringify(Object.assign({ app: 'service-log', v: 1, from: me }, msg)));
+    if (buf.length > 60000) return;
+    for (const t of addr ? [addr] : targets()) { try { sock.send(buf, port, t, () => {}); } catch (e) { /* that network went away */ } }
+  }
+  function sendEvs(evs, addr, kind) { for (let i = 0; i < evs.length; i += 30) sendTo({ kind: kind || 'ev', evs: evs.slice(i, i + 30) }, addr); }
+  function flush() {
+    flushT = null;
+    if (!pending.length) return;
+    const evs = pending.splice(0);
+    sendEvs(evs);
+    clearTimeout(again); again = setTimeout(() => sendEvs(evs), 900);     // once more (a lost packet)
+  }
+  /** this program's event: type + a few small fields */
+  function add(type, data) {
+    const t = Date.now();
+    const ev = cleanEv(Object.assign({}, data || {}, { id: `${me.id}.${++seq}`, seq, t, at: t, app: me.app, host: me.host, type: String(type) }));
+    if (!ev) return null;
+    write(ev);
+    mine.push(ev); if (mine.length > 4000) mine.splice(0, 500);
+    if (on) { pending.push(ev); if (!flushT) flushT = setTimeout(flush, 30); }
+    try { if (o.onEvent) o.onEvent(ev, true); } catch (e) { /* */ }
+    return ev;
+  }
+  function peerOf(from, addr) {
+    let p = peers.get(from.id);
+    if (!p) { p = { app: str(from.app, 30), host: str(from.host, 80), addr, at: 0, skews: [], got: new Set(), top: 0, asked: 0 }; peers.set(from.id, p); }
+    p.at = Date.now(); p.addr = addr;
+    return p;
+  }
+  // the other computer's clock: how far it is from ours (the median of what live events show), so its events sit at our time
+  const skewOf = p => { if (!p.skews.length) return 0; const a = [...p.skews].sort((x, y) => x - y); return a[a.length >> 1]; };
+  function ask(p, from) {
+    const missing = [];
+    for (let s = 1; s <= p.top && missing.length < 200; s++) if (!p.got.has(s)) missing.push(s);
+    if (missing.length && Date.now() - p.asked > 1500) { p.asked = Date.now(); sendTo({ kind: 'need', to: from.id, seqs: missing }); }
+  }
+  function receive(buf, rinfo) {
+    if (buf.length > 60000) return;
+    let m; try { m = JSON.parse(buf.toString('utf8')); } catch (e) { return; }
+    if (!m || m.app !== 'service-log' || m.v !== 1 || !m.from || typeof m.from.id !== 'string' || m.from.id === me.id) return;
+    const p = peerOf(m.from, rinfo.address);
+    if (m.kind === 'need' && m.to === me.id && Array.isArray(m.seqs)) {          // send again what they missed
+      const want = new Set(m.seqs.slice(0, 400).map(Number)), old = Date.now() - 18 * 3600e3;
+      const evs = mine.filter(e => want.has(e.seq) && e.t > old), have = new Set(evs.map(e => e.seq));
+      const gone = [...want].filter(s => !have.has(s) && s >= 1 && s <= seq);
+      sendEvs(evs, null, 'again');        // (to everyone: two programs on one computer share the port)
+      if (gone.length) sendTo({ kind: 'gone', to: m.from.id, seqs: gone });
+      return;
+    }
+    if (m.kind === 'gone' && m.to === me.id) return;      // (handled below by the sender's id)
+    if (m.kind === 'have') { const top = +m.seq || 0; if (top > p.top) p.top = top; ask(p, m.from); return; }
+    if ((m.kind === 'ev' || m.kind === 'again') && Array.isArray(m.evs)) {
+      for (const raw of m.evs.slice(0, 60)) {
+        const e = cleanEv(raw); if (!e || !(e.seq > 0)) continue;
+        if (m.kind === 'ev') { p.skews.push(Date.now() - e.t); if (p.skews.length > 25) p.skews.shift(); }
+        p.got.add(e.seq); if (e.seq > p.top) p.top = e.seq;
+        e.at = Math.round(e.t + skewOf(p));
+        if (write(e)) { try { if (o.onEvent) o.onEvent(e, false); } catch (x) { /* */ } }
+      }
+      ask(p, m.from);
+    }
+  }
+  function receiveGone(buf) {       // the sender doesn't have those any more (older than today's service): stop asking
+    let m; try { m = JSON.parse(buf.toString('utf8')); } catch (e) { return; }
+    if (m && m.app === 'service-log' && m.kind === 'gone' && m.to === me.id && m.from && peers.has(m.from.id) && Array.isArray(m.seqs)) for (const s of m.seqs.slice(0, 400)) peers.get(m.from.id).got.add(+s);
+  }
+  function start(enable) {
+    enable = enable !== false;
+    if (enable === on) return;
+    on = enable;
+    if (!on) { clearInterval(beat); beat = null; if (sock) { try { sock.close(); } catch (e) { /* */ } sock = null; } return; }
+    try {
+      sock = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+      sock.on('error', e => log('service log: network ' + e.message));
+      sock.on('message', (b, r) => { try { receiveGone(b); receive(b, r); } catch (e) { log('service log: ' + e.message); } });
+      sock.bind(port, () => { try { sock.setBroadcast(true); } catch (e) { /* */ } sendTo({ kind: 'have', seq }); });
+    } catch (e) { log('service log: could not listen: ' + e.message); sock = null; }
+    beat = setInterval(() => { sendTo({ kind: 'have', seq }); for (const [id, p] of peers) if (Date.now() - p.at < 60000) ask(p, { id }); }, 5000);
+    if (beat.unref) beat.unref();
+  }
+  function events(day) {
+    const out = [];
+    try { for (const l of fs.readFileSync(file(day || dayOf(Date.now())), 'utf8').split('\n')) { if (!l.trim()) continue; try { out.push(JSON.parse(l)); } catch (e) { /* a cut line */ } } } catch (e) { /* none */ }
+    return out.sort((a, b) => a.at - b.at);
+  }
+  /** the day as a page to look at (written beside the .jsonl); returns its path */
+  function page(day) {
+    day = day || dayOf(Date.now());
+    const f = path.join(o.dir(), day + '.html');
+    fs.mkdirSync(o.dir(), { recursive: true });
+    fs.writeFileSync(f, logHtml(events(day), day));
+    return f;
+  }
+  function peerList() { const now = Date.now(); return [...peers.values()].filter(p => now - p.at < 15000).map(p => ({ app: p.app, host: p.host, addr: p.addr })); }
+  return { add, start, events, page, day: dayOf, peers: peerList, me, get on() { return on; } };
+}
+
+// ---- the day's page: a timeline (screens / switcher / stream lanes) and every event
+const APP_NAMES = { softprojector: 'SoftProjector', livestudio: 'Live Studio', cameras: 'Church Cameras' };
+function evText(e) {
+  const q = s => (s ? `“${s}”` : '');
+  switch (e.type) {
+    case 'words': return `${e.kind === 'bible' ? '📖' : e.kind === 'song' ? '♪' : '¶'} ${e.title || ''}${e.part ? ' · ' + e.part : ''}${e.line ? ' — ' + e.line : ''}`;
+    case 'words-off': return 'words off the screens';
+    case 'stage-only': return `🎤 stage only: ${e.title || ''}${e.part ? ' · ' + e.part : ''}${e.line ? ' — ' + e.line : ''}`;
+    case 'video': return e.on ? `🎬 video ${q(e.title)}${e.dur ? ` (${Math.floor(e.dur / 60)}:${String(Math.round(e.dur % 60)).padStart(2, '0')})` : ''}` : `🎬 video ended ${q(e.title)}${e.played ? ` after ${Math.round(e.played)} s` : ''}`;
+    case 'picture': return `🖼 ${e.kind || 'picture'} ${q(e.title)}${e.i ? ` ${e.i}${e.n ? '/' + e.n : ''}` : ''}`;
+    case 'translation': return `🌐 translation ${e.on ? 'on' + (e.split ? ' (with the words)' : '') : 'off'}`;
+    case 'black': return e.on ? '⬛ screens black' : 'screens back from black';
+    case 'web-page': return `🌍 web page ${e.on ? 'on' : 'off'}`;
+    case 'atem': return `🎛 ATEM program: ${e.name || 'input ' + e.src}${e.src != null ? ` (input ${e.src})` : ''}${e.held ? ` — the one before held ${Math.round(e.held)} s` : ''}`;
+    case 'scene': return `🎭 play scene ${q(e.name)}`;
+    case 'plan': return `📋 NOW: ${e.now || '—'}`;
+    case 'atem-black': return e.on ? '⬛ ATEM faded to black' : 'ATEM back from black';
+    case 'camera': return `🎥 ${e.text || ''}`;
+    case 'program': return `📺 stream picture: ${e.text || ''}`;
+    case 'stream': return `📡 ${e.text || ''}`;
+    case 'record': return `⏺ ${e.text || ''}`;
+    case 'service': return `⛪ service: ${e.text || ''}`;
+    case 'fade-black': return `⬛ stream: ${e.text || ''}`;
+    case 'graphic': return `🔤 graphic: ${e.text || ''}`;
+    case 'caption': return `🏷 caption: ${e.text || ''}`;
+    case 'auto-words': return `🤖 AUTO WORDS: ${e.text || ''}`;
+    case 'mark': return `🔖 timecode: ${e.text || ''}`;
+    case 'glitch': return '⚠ F9: a glitch was seen';
+    default: return `${e.type}${e.text ? ': ' + e.text : ''}`;
+  }
+}
+function logHtml(evs, day) {
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const hms = t => { const d = new Date(t); return [d.getHours(), d.getMinutes(), d.getSeconds()].map(n => String(n).padStart(2, '0')).join(':'); };
+  const lane = e => (e.app === 'softprojector' ? 0 : e.app === 'cameras' ? 1 : 2);
+  // lanes: what the screens / the switcher / the stream showed, block by block
+  const blocks = [[], [], []];
+  const open = [null, null, null];
+  const startBlock = (l, t, label, color) => { if (open[l]) open[l].end = t; open[l] = { start: t, end: null, label, color }; blocks[l].push(open[l]); };
+  for (const e of evs) {
+    if (e.app === 'softprojector') {
+      if (e.type === 'words') startBlock(0, e.at, e.title || e.kind, e.kind === 'bible' ? '#3d7be0' : '#8a63d2');
+      else if (e.type === 'video' && e.on) startBlock(0, e.at, '🎬 ' + (e.title || 'video'), '#d9534f');
+      else if (e.type === 'picture') startBlock(0, e.at, e.title || 'picture', '#2f9e8f');
+      else if (e.type === 'translation' && e.on) startBlock(0, e.at, '🌐 translation', '#c48a1d');
+      else if (e.type === 'stage-only') { /* (the screens kept what they had) */ }
+      else if (e.type === 'words-off' || (e.type === 'video' && !e.on) || (e.type === 'translation' && !e.on) || (e.type === 'black' && e.on)) { if (open[0]) { open[0].end = e.at; open[0] = null; } }
+    } else if (e.app === 'cameras' && e.type === 'atem') startBlock(1, e.at, e.name || 'input ' + e.src, ['#4c8f3a', '#2c6fb8', '#b8742c', '#8c3ab8', '#b83a5c', '#3ab8a8', '#777'][((+e.src || 1) - 1) % 7]);
+    else if (e.app === 'livestudio' && e.type === 'program') startBlock(2, e.at, String(e.text || '').replace(/\s*\((cut|fade[^)]*)\)$/, ''), '#5a6b7d');
+  }
+  const t0 = evs.length ? evs[0].at : Date.now(), t1 = evs.length ? evs[evs.length - 1].at : t0 + 1;
+  for (const l of open) if (l) l.end = t1;
+  const W = 1800, span = Math.max(60000, t1 - t0), x = t => Math.round(((t - t0) / span) * W);
+  let svg = `<svg viewBox="0 0 ${W + 140} 150" width="100%" style="min-width:900px">`;
+  ['Screens (SoftProjector)', 'Switcher (ATEM)', 'Stream (Live Studio)'].forEach((n, l) => {
+    svg += `<text x="0" y="${30 + l * 42}" fill="#bbb" font-size="12">${n}</text>`;
+    for (const b of blocks[l]) { const w = Math.max(1, x(b.end) - x(b.start)); svg += `<rect x="${140 + x(b.start)}" y="${16 + l * 42}" width="${w}" height="26" fill="${b.color}" rx="2"><title>${esc(hms(b.start) + ' ' + b.label + ' · ' + Math.round((b.end - b.start) / 1000) + ' s')}</title></rect>`; if (w > 60) svg += `<text x="${144 + x(b.start)}" y="${33 + l * 42}" fill="#fff" font-size="11" clip-path="inset(0)">${esc(b.label.slice(0, Math.floor(w / 7)))}</text>`; }
+  });
+  for (let m = Math.ceil(t0 / 600000) * 600000; m < t1; m += 600000) svg += `<line x1="${140 + x(m)}" x2="${140 + x(m)}" y1="10" y2="140" stroke="#444"/><text x="${142 + x(m)}" y="148" fill="#888" font-size="10">${hms(m).slice(0, 5)}</text>`;
+  svg += '</svg>';
+  const counts = {}; for (const e of evs) counts[e.app] = (counts[e.app] || 0) + 1;
+  const rows = evs.map(e => `<tr class="a-${esc(e.app)}"><td>${hms(e.at)}</td><td><span class="b b-${esc(e.app)}">${esc(APP_NAMES[e.app] || e.app)}</span></td><td>${esc(evText(e))}</td></tr>`).join('');
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Service log ${esc(day)}</title><style>
+body{background:#16181b;color:#e8e8e8;font:14px system-ui,sans-serif;margin:20px}h1{font-size:20px;margin:0 0 4px}.m{color:#999;margin-bottom:14px}
+.lanes{overflow-x:auto;background:#1e2125;border-radius:8px;padding:8px;margin-bottom:14px}table{border-collapse:collapse;width:100%}td{padding:3px 8px;border-bottom:1px solid #2a2d31;vertical-align:top}
+td:first-child,td:nth-child(2){width:1%}td:first-child{color:#999;font-variant-numeric:tabular-nums;white-space:nowrap}.b{font-size:11px;font-weight:700;padding:1px 6px;border-radius:4px;white-space:nowrap}
+.b-softprojector{background:#4b3a7a}.b-cameras{background:#2f5a2a}.b-livestudio{background:#3a4a5a}.f{margin:0 0 10px}.f label{margin-right:14px;cursor:pointer}
+</style></head><body><h1>Service log — ${esc(day)}</h1><div class="m">${evs.length} events · ${Object.entries(counts).map(([a, n]) => esc(APP_NAMES[a] || a) + ': ' + n).join(' · ')}${evs.length ? ' · ' + hms(t0) + '–' + hms(t1) : ''}</div>
+<div class="lanes">${svg}</div>
+<div class="f">${Object.keys(counts).map(a => `<label><input type="checkbox" checked onchange="document.querySelectorAll('tr.a-${esc(a)}').forEach(r=>r.style.display=this.checked?'':'none')"> ${esc(APP_NAMES[a] || a)}</label>`).join('')}</div>
+<table>${rows}</table></body></html>`;
+}
+
+module.exports = { createPlanLink, parsePlanText, classify, wordLines, docxLines, docLines, createServiceLog, logHtml, evText, KINDS, PORT, LOG_PORT };

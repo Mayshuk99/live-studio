@@ -87,6 +87,8 @@ contextBridge.exposeInMainWorld('studio', {
   planClear: () => ipcRenderer.invoke('plan:clear'),
   planShare: on => ipcRenderer.invoke('plan:share', !!on),
   onPlan: cb => ipcRenderer.on('plan:update', (e, m) => cb(m)),
+  slogAdd: (type, data) => ipcRenderer.send('slog:add', type, data),
+  slogOpen: () => ipcRenderer.invoke('slog:open'),
   onOutEvent: cb => ipcRenderer.on('out:event', (e, ev) => cb(ev)),
   setLive: live => ipcRenderer.send('app:live', live),
   onUpdate: cb => ipcRenderer.on('update:status', (e, s) => cb(s)),

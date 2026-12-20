@@ -1789,7 +1789,9 @@ window.I18N_RU = {
     "Plan": "План",
     "The service plan in a window of its own: NOW, NEXT and ticks — the same on SoftProjector and the cameras": "План служения в отдельном окне: СЕЙЧАС, ДАЛЕЕ и отметки — то же, что на SoftProjector и камерах",
     "Next part": "Дальше",
-    "📋 Plan": "📋 План"
+    "📋 Plan": "📋 План",
+    "Log": "Журнал",
+    "Today's service log: the stream's picture, SoftProjector's words and videos, every ATEM switch — opens in the browser": "Журнал служения за сегодня: картинка трансляции, слова и видео SoftProjector, каждое переключение ATEM — откроется в браузере"
   },
   tpl: [
     ["“{0}” not found — using the Windows default for now", "«{0}» не найдено — пока используется устройство Windows по умолчанию"],

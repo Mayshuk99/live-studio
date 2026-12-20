@@ -553,14 +553,29 @@ ipcMain.handle('program:import', async (e, given) => {
    network (service-plan.js, UDP 47394). The program saved in the Program window is shared as the plan; a plan read in
    on another computer comes here; NOW and the ticks show on all three. */
 const SPL = require('./service-plan');
-let SPlan = null;
+let SPlan = null, SLog = null, slogNow = null;
+// the service log (1.72.2): Live Studio's program, stream, recording, graphics and marks, with SoftProjector's screens
+// and Church Cameras' switcher, one file a day (service-log/YYYY-MM-DD.jsonl + a page to look at)
+function slogPlan(doc, from) {
+  const now = doc && doc.state ? doc.state.now || null : null;
+  if (now === slogNow) return;
+  slogNow = now;
+  if (from || !SLog) return;
+  const it = now && doc.plan ? (doc.plan.items || []).find(x => x.id === now) : null;
+  SLog.add('plan', { now: it ? it.text : '' });
+}
 function planInfo() { return { doc: SPlan ? SPlan.get() : { plan: null, state: null }, peers: SPlan ? SPlan.peers() : [], share: !!(SPlan && SPlan.on) }; }
 app.whenReady().then(() => {
   try {
     SPlan = SPL.createPlanLink({ app: 'livestudio', file: () => path.join(userDir(), 'service-plan.json'), log: l => console.log(l),
-      onChange: (doc, why, from) => { try { if (win && !win.isDestroyed()) win.webContents.send('plan:update', { doc, why, from }); } catch (e) { /* window gone */ } } });
+      onChange: (doc, why, from) => { try { if (win && !win.isDestroyed()) win.webContents.send('plan:update', { doc, why, from }); } catch (e) { /* window gone */ } slogPlan(doc, from); } });
     SPlan.start(true);
   } catch (e) { console.warn('service plan:', e.message); }
+  try {
+    SLog = SPL.createServiceLog({ app: 'livestudio', dir: () => path.join(userDir(), 'service-log'), log: l => console.log(l) });
+    SLog.start(true);
+    slogNow = ((SPlan && SPlan.get().state) || {}).now || null;
+  } catch (e) { console.warn('service log:', e.message); }
 });
 ipcMain.handle('plan:info', () => planInfo());
 ipcMain.handle('plan:parse', (e, lines) => SPL.parsePlanText(Array.isArray(lines) ? lines.slice(0, 2000).map(String) : String(lines || '')));
@@ -568,7 +583,9 @@ ipcMain.handle('plan:set', (e, parsed, name) => { if (SPlan && parsed && Array.i
 ipcMain.handle('plan:now', (e, id, check) => { if (SPlan) SPlan.setNow(id ? String(id) : null, !!check); return planInfo(); });
 ipcMain.handle('plan:done', (e, id, on) => { if (SPlan && id) SPlan.setDone(String(id), !!on); return planInfo(); });
 ipcMain.handle('plan:clear', () => { if (SPlan) SPlan.clear(); return planInfo(); });
-ipcMain.handle('plan:share', (e, on) => { if (SPlan) SPlan.start(!!on); return planInfo(); });
+ipcMain.handle('plan:share', (e, on) => { if (SPlan) SPlan.start(!!on); if (SLog) SLog.start(!!on); return planInfo(); });
+ipcMain.on('slog:add', (e, type, data) => { try { if (SLog && typeof type === 'string') SLog.add(type.slice(0, 30), data && typeof data === 'object' ? data : {}); } catch (err) { /* the log never gets in the way */ } });
+ipcMain.handle('slog:open', () => { if (!SLog) return false; try { shell.openPath(SLog.page()); return true; } catch (err) { return false; } });
 ipcMain.handle('media:pick', async () => {
   const E = MI.EXT;
   const r = await dialog.showOpenDialog(win, {

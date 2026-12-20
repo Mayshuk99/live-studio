@@ -32,7 +32,12 @@
   /* service log (see “service log” near the end): events are collected here and written to the file every 5 s */
   const LOG = { buf: [], on: !!S.logWrite };
   const logTime = () => { const d = new Date(), z = n => String(n).padStart(2, '0'); return `${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}.${Math.floor(d.getMilliseconds() / 100)}`; };
-  function logEvent(kind, msg) { if (LOG.on) { LOG.buf.push(`${logTime()}  ${kind.padEnd(8)} ${msg}`); if (LOG.buf.length > 5000) LOG.buf.splice(0, 1000); } }
+  // the service log (with SoftProjector and Church Cameras, one file a day): these kinds of events go there too
+  const SLOG_KIND = { PROGRAM: 'program', LIVE: 'stream', REC: 'record', SERVICE: 'service', BLACK: 'fade-black', GRAPHIC: 'graphic', CAPTION: 'caption', 'AUTO WORDS': 'auto-words', TIMECODE: 'mark', MARK: 'glitch' };
+  function logEvent(kind, msg) {
+    if (LOG.on) { LOG.buf.push(`${logTime()}  ${kind.padEnd(8)} ${msg}`); if (LOG.buf.length > 5000) LOG.buf.splice(0, 1000); }
+    if (SLOG_KIND[kind] && S.slogAdd) { try { S.slogAdd(SLOG_KIND[kind], { text: String(msg).slice(0, 280) }); } catch (e) { /* */ } }
+  }
   function logFlush() { if (!LOG.on || !LOG.buf.length) return; const t = LOG.buf.join('\r\n') + '\r\n'; LOG.buf = []; S.logWrite(t).catch(() => {}); }
   setInterval(logFlush, 5000);
   const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
@@ -5511,7 +5516,8 @@
       p && p.verse ? el('span', { class: 'muted pl-verse', translate: 'no', title: p.verseText || '' }, '📖 ' + p.verse) : null,
       el('span', { class: 'grow' }),
       p ? el('button', { class: 'btn small', title: 'Tick off NOW and move on to NEXT (on all computers)', onclick: plStep }, `✓ ${T('Next part')}`) : null,
-      el('button', { class: 'btn small', title: 'Import or type the service program — it goes to SoftProjector and the cameras too', onclick: () => openProgram() }, `📄 ${T('Program…')}`)));
+      el('button', { class: 'btn small', title: 'Import or type the service program — it goes to SoftProjector and the cameras too', onclick: () => openProgram() }, `📄 ${T('Program…')}`),
+      S.slogOpen ? el('button', { class: 'btn small', title: "Today's service log: the stream's picture, SoftProjector's words and videos, every ATEM switch — opens in the browser", onclick: () => S.slogOpen() }, `📜 ${T('Log')}`) : null));
     if (!p) { put(body, el('div', { class: 'muted pl-empty' }, T('Read the plan in on any computer (SoftProjector: Plan → Read a plan; here: 📄 Program…) — all of them get it.'))); }
     else {
       const list = el('div', { class: 'pl-list' });
