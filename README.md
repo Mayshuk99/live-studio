@@ -57,6 +57,7 @@ Installers built this way work fine. Automatic updates still come from the GitHu
 - **START SERVICE** (`Ctrl+S`): goes live if you aren't yet, starts recording, plays your opening video, then fades to your camera.
 - **END SERVICE** (`Ctrl+E`): plays your closing video, goes back to the holding screen (or black), stops recording, and ends the stream after a delay you choose. You can cancel that with *Keep streaming*.
 - **⚙ Edit** in the Service panel chooses the videos, fade lengths, camera and each of these steps.
+- **Service plan (1.72):** one plan for the three computers — SoftProjector Pro 3.0.99+ (projector), Live Studio and Church Cameras 1.10+. The program saved in 📄 Program… (typed, or from a photo / PDF / Word file) is shared as the plan; a plan read in on another computer becomes the program here (its parts are the names offered for the Space marks). The Service panel shows NOW / NEXT with ✓ Next part; 📋 Plan at the top opens the whole plan with ticks in a window of its own. Naming a mark with a part makes that part NOW (the one before is ticked off); a song or verse SoftProjector shows does the same there. NOW and every tick show on all three (the last change wins, part by part). UDP 47394 on the local network; `service-plan.js` (the same file in the three programs).
 
 ## YouTube connection
 

@@ -997,3 +997,28 @@ body.pop-body .modal { position: fixed; }
 .mark-item.used.on { opacity: 1; }
 .mark-tick { width: 14px; color: #3ecf6e; }
 .ch-box .sched-head { flex-wrap: wrap; row-gap: 4px; }
+
+/* ---- the service plan (Dec 2026): NOW / NEXT in the Service panel, the whole plan as a panel or a window of its own */
+.plan-strip.hidden { display: none; }
+.plan-strip { border-color: rgba(224,164,58,.45); background: rgba(224,164,58,.06); }
+.plan-strip .sched-head { margin-bottom: 4px; }
+.pl-line { display: flex; align-items: baseline; gap: 8px; min-width: 0; line-height: 1.45; }
+.pl-line .pl-txt { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-tag { flex: 0 0 auto; font-size: 10px; font-weight: 800; letter-spacing: .06em; padding: 1px 5px; border-radius: 4px; background: rgba(255,255,255,.12); color: inherit; }
+.pl-tag.now { background: #e0a43a; color: #1a1205; }
+.pl-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.pl-head .pl-verse { font-style: italic; }
+.pl-list { display: flex; flex-direction: column; }
+.pl-row { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-bottom: 1px solid var(--line); cursor: pointer; border-radius: 4px; }
+.pl-row:hover { background: rgba(255,255,255,.04); }
+.pl-row.now { background: rgba(224,164,58,.16); box-shadow: inset 3px 0 0 #e0a43a; }
+.pl-row.next { box-shadow: inset 3px 0 0 rgba(255,255,255,.35); }
+.pl-row.done .pl-txt { opacity: .45; text-decoration: line-through; }
+.pl-row .pl-txt { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-tick { flex: 0 0 auto; width: 22px; height: 22px; padding: 0; border-radius: 5px; border: 1.5px solid var(--line); background: transparent; color: #fff; font-weight: 800; cursor: pointer; }
+.pl-tick.on { background: #16a34a; border-color: #16a34a; }
+.pl-time { flex: 0 0 40px; text-align: right; opacity: .6; font-size: .85em; }
+.pl-ic { flex: 0 0 18px; text-align: center; }
+.pl-empty { padding: 14px 4px; }
+.pl-peers { margin-top: 8px; font-size: .85em; }
+.pl-peers.ok { color: #22c55e; }

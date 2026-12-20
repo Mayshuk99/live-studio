@@ -549,6 +549,26 @@ ipcMain.handle('program:import', async (e, given) => {
       onPct: p => { try { win.webContents.send('program:progress', p); } catch (err) { /* window gone */ } } });
   } catch (err) { return { error: err.message }; }
 });
+/* the service plan (Dec 2026): one plan for SoftProjector (the projector), Live Studio and Church Cameras on the
+   network (service-plan.js, UDP 47394). The program saved in the Program window is shared as the plan; a plan read in
+   on another computer comes here; NOW and the ticks show on all three. */
+const SPL = require('./service-plan');
+let SPlan = null;
+function planInfo() { return { doc: SPlan ? SPlan.get() : { plan: null, state: null }, peers: SPlan ? SPlan.peers() : [], share: !!(SPlan && SPlan.on) }; }
+app.whenReady().then(() => {
+  try {
+    SPlan = SPL.createPlanLink({ app: 'livestudio', file: () => path.join(userDir(), 'service-plan.json'), log: l => console.log(l),
+      onChange: (doc, why, from) => { try { if (win && !win.isDestroyed()) win.webContents.send('plan:update', { doc, why, from }); } catch (e) { /* window gone */ } } });
+    SPlan.start(true);
+  } catch (e) { console.warn('service plan:', e.message); }
+});
+ipcMain.handle('plan:info', () => planInfo());
+ipcMain.handle('plan:parse', (e, lines) => SPL.parsePlanText(Array.isArray(lines) ? lines.slice(0, 2000).map(String) : String(lines || '')));
+ipcMain.handle('plan:set', (e, parsed, name) => { if (SPlan && parsed && Array.isArray(parsed.items)) SPlan.setPlan(parsed, { file: String(name || '').slice(0, 200) }); return planInfo(); });
+ipcMain.handle('plan:now', (e, id, check) => { if (SPlan) SPlan.setNow(id ? String(id) : null, !!check); return planInfo(); });
+ipcMain.handle('plan:done', (e, id, on) => { if (SPlan && id) SPlan.setDone(String(id), !!on); return planInfo(); });
+ipcMain.handle('plan:clear', () => { if (SPlan) SPlan.clear(); return planInfo(); });
+ipcMain.handle('plan:share', (e, on) => { if (SPlan) SPlan.start(!!on); return planInfo(); });
 ipcMain.handle('media:pick', async () => {
   const E = MI.EXT;
   const r = await dialog.showOpenDialog(win, {

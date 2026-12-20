@@ -78,6 +78,15 @@ contextBridge.exposeInMainWorld('studio', {
   // the service program: photo (read by OCR), PDF, Word, text → its lines
   programImport: files => ipcRenderer.invoke('program:import', files || null),
   onProgramProgress: cb => ipcRenderer.on('program:progress', (e, p) => cb(p)),
+  // the service plan shared with SoftProjector and Church Cameras
+  planInfo: () => ipcRenderer.invoke('plan:info'),
+  planParse: lines => ipcRenderer.invoke('plan:parse', lines),
+  planSet: (parsed, name) => ipcRenderer.invoke('plan:set', parsed, name),
+  planNow: (id, check) => ipcRenderer.invoke('plan:now', id, !!check),
+  planDone: (id, on) => ipcRenderer.invoke('plan:done', id, !!on),
+  planClear: () => ipcRenderer.invoke('plan:clear'),
+  planShare: on => ipcRenderer.invoke('plan:share', !!on),
+  onPlan: cb => ipcRenderer.on('plan:update', (e, m) => cb(m)),
   onOutEvent: cb => ipcRenderer.on('out:event', (e, ev) => cb(ev)),
   setLive: live => ipcRenderer.send('app:live', live),
   onUpdate: cb => ipcRenderer.on('update:status', (e, s) => cb(s)),

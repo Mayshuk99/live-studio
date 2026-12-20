@@ -107,7 +107,8 @@
     inputs: { title: 'Cameras & Files' },
     editor: { title: 'Shot Framing', hint: 'zoom and move the picture' },
     color: { title: 'Color & Exposure' },
-    timecodes: { title: 'Timecodes', hint: 'YouTube chapters · Space = a mark' }
+    timecodes: { title: 'Timecodes', hint: 'YouTube chapters · Space = a mark' },
+    plan: { title: 'Service plan', hint: 'shared with SoftProjector and the cameras' }
   };
   // Two screens: "Run Show" has only what you touch during a service; "Setup" has the things you prepare beforehand.
   const LAYOUTS = {
@@ -2669,6 +2670,7 @@
   if (S.onSaveRequest) S.onSaveRequest(async () => { const ok = await saveAll(true); S.saved(ok); });
   $('#btnLayout').addEventListener('click', () => setEditing(!rt.editing));
   $('#btnTimecodes').addEventListener('click', () => chOwnWindow()); // YouTube timecodes straight in their own window
+  $('#btnPlan').addEventListener('click', () => { if (popOpen('plan')) { renderGrid(); refresh('media'); } }); // the service plan in its own window
   const showNameInput = $('#showName');
   showNameInput.value = show.showName;
   showNameInput.addEventListener('input', () => { show.showName = showNameInput.value; changed(); });
@@ -3045,7 +3047,7 @@
     if (w && !w.closed) { try { w.focus(); } catch (e) { /* */ } return true; }
     const b = popBounds()[id];
     const src = qs0(`.panel[data-id="${id}"]`), r = src && src.getBoundingClientRect();
-    const W = b ? b.w : id === 'timecodes' ? 560 : Math.max(480, Math.round(r ? r.width : 900)), H = b ? b.h : id === 'timecodes' ? 720 : Math.max(320, Math.round(r ? r.height + 40 : 600));
+    const W = b ? b.w : id === 'timecodes' || id === 'plan' ? 560 : Math.max(480, Math.round(r ? r.width : 900)), H = b ? b.h : id === 'timecodes' || id === 'plan' ? 720 : Math.max(320, Math.round(r ? r.height + 40 : 600));
     const X = b ? b.x : Math.round(window.screenX + (r ? r.left : 80) + 40), Y = b ? b.y : Math.round(window.screenY + (r ? r.top : 80) + 40);
     try { w = window.open('', 'lspop-' + id, `left=${X},top=${Y},width=${W},height=${H}`); } catch (e) { w = null; }
     if (!w) {
@@ -4945,6 +4947,7 @@
       el('div', { class: 'svc-btns' },
         el('button', { class: 'btn svc-start', onclick: startService }, el('div', { class: 'svc-big' }, '▶ START SERVICE'), el('div', { class: 'svc-sum' }, sumA), keyChip('startService')),
         el('button', { class: 'btn svc-end', onclick: endService }, el('div', { class: 'svc-big' }, '■ END SERVICE'), el('div', { class: 'svc-sum' }, sumB), keyChip('endService'))),
+      plShownApart() ? null : plStrip(),
       schedBox(),
       chShownApart() ? null : chBox(),
       el('div', { class: 'row wrap', style: 'margin-top:8px;gap:8px' }, // (wraps when the panel is made narrow)
@@ -5417,6 +5420,7 @@
           const lines = ta.value.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
           settings.program = { name: new Date().toLocaleDateString(), lines, at: Date.now() }; saveSettings();
           logEvent('TIMECODE', `service program: ${lines.length} lines`); toast(`${T('Program saved')}: ${lines.length}`, 'ok');
+          plShareProgram(lines, rt.progName || '');
           closeModal(); chPaint(); if (after) after();
         } }, T('Save')),
         el('button', { class: 'btn', onclick: () => { ta.value = ''; } }, T('Clear')),
@@ -5425,10 +5429,123 @@
     openModal(T('Service program'), body);
     setTimeout(() => ta.focus(), 50);
   }
+  /* ---- the service plan (Dec 2026): one plan for SoftProjector (projector), Live Studio and Church Cameras on the
+     network (service-plan.js in the main process). The program saved here is shared as the plan; a plan read in on
+     another computer becomes the program here; NOW and the ticks are the same everywhere (the last change wins). ---- */
+  const PL = { info: { doc: { plan: null, state: null }, peers: [], share: true } };
+  const PL_IC = { song: '♪', sermon: '🎤', prayer: '🙏', reading: '📖', video: '🎬', news: '📢', offering: '🧺', communion: '🍷', part: '👥', other: '•' };
+  const PL_APP = { softprojector: 'SoftProjector', livestudio: 'Live Studio', cameras: 'Church Cameras' };
+  const plPlan = () => { const p = PL.info.doc && PL.info.doc.plan; return p && !p.cleared && p.items && p.items.length ? p : null; };
+  const plState = () => (PL.info.doc && PL.info.doc.state) || { done: [] };
+  const plDone = id => (plState().done || []).includes(id);
+  const plNow = () => plState().now || null;
+  const plLabel = it => it.title ? it.title + (it.who ? ' — ' + it.who : '') : it.text;
+  const plShownApart = () => POP.has('plan') || curLayout().some(p => p.id === 'plan' && !p.hidden);
+  function plDate(d) {
+    const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(d || ''); if (!m) return d || '';
+    try { return new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString(document.documentElement.lang === 'ru' ? 'ru-RU' : undefined, { weekday: 'short', day: 'numeric', month: 'long' }); } catch (e) { return d; }
+  }
+  function plNext(id) {
+    const p = plPlan(); if (!p) return null;
+    const i = id ? p.items.findIndex(x => x.id === id) : -1;
+    for (let j = i + 1; j < p.items.length; j++) if (!plDone(p.items[j].id)) return p.items[j];
+    return null;
+  }
+  function plRefresh() { refresh('plan'); const st = $('#planStrip'); if (st) plStripFill(st); }
+  async function plSetNow(id, check) { if (!S.planNow) return; PL.info = await S.planNow(id, check); plRefresh(); }
+  async function plSetDone(id, on) { if (!S.planDone) return; PL.info = await S.planDone(id, on); plRefresh(); }
+  async function plStep() {
+    const n = plNext(plNow());
+    if (n) await plSetNow(n.id, true);
+    else if (plNow()) { await plSetDone(plNow(), true); await plSetNow(null); }
+  }
+  async function plShareProgram(lines, name) {
+    if (!S.planParse || !lines.length) return;
+    try {
+      const parsed = await S.planParse(lines);
+      if (parsed && parsed.items && parsed.items.length) {
+        PL.info = await S.planSet(parsed, name);
+        const p = plPlan(); if (p && settings.program) { settings.program.planId = p.id; saveSettings(); }
+        logEvent('PLAN', `shared: ${parsed.items.length} parts`); plRefresh();
+      }
+    } catch (e) { console.warn('plan', e); }
+  }
+  // a plan from another computer becomes the program here (the names offered for the marks)
+  function plToProgram(p, from) {
+    if (!p || (settings.program && settings.program.planId === p.id)) return;
+    settings.program = { name: [p.date, p.title].filter(Boolean).join(' ') || T('Service plan'), lines: p.items.map(i => i.text), at: Date.now(), planId: p.id };
+    saveSettings(); chPaint();
+    logEvent('PLAN', `from ${from ? from.app + ' ' + (from.host || '') : '?'}: ${p.items.length} parts`);
+    toast(`📋 ${T('Service plan from')} ${from ? (PL_APP[from.app] || from.app) + (from.host ? ' (' + from.host + ')' : '') : '?'}: ${p.title || p.items.length}`, 'ok');
+  }
+  // a mark named with a part of the plan: that part has started (NOW), the one before it is ticked off
+  function plFromMark(name) {
+    const p = plPlan(); if (!p || !name) return;
+    const it = p.items.find(i => i.text === name && !plDone(i.id)) || p.items.find(i => i.text === name);
+    if (it && it.id !== plNow()) plSetNow(it.id, true);
+  }
+  function plStrip() {
+    const box = el('div', { class: 'sched plan-strip', id: 'planStrip' });
+    plStripFill(box);
+    return box;
+  }
+  function plStripFill(box) {
+    const p = plPlan();
+    box.innerHTML = ''; box.classList.toggle('hidden', !p);
+    if (!p) return;
+    const now = p.items.find(x => x.id === plNow()), nx = plNext(plNow());
+    put(box,
+      el('div', { class: 'sched-head' }, el('b', null, 'PLAN'), el('span', { class: 'muted', translate: 'no' }, `${p.items.filter(x => plDone(x.id)).length} / ${p.items.length}`), el('span', { class: 'grow' }),
+        el('button', { class: 'btn small', title: 'Tick off NOW and move on to NEXT (on all computers)', onclick: plStep }, `✓ ${T('Next part')}`),
+        el('button', { class: 'btn small', title: 'The whole plan in a window of its own', onclick: () => { if (popOpen('plan')) { renderGrid(); refresh('media'); } } }, '⧉')),
+      el('div', { class: 'pl-line' }, el('span', { class: 'pl-tag now' }, 'NOW'), el('span', { class: 'pl-txt', translate: 'no' }, now ? `${PL_IC[now.kind] || '•'} ${plLabel(now)}` : '—')),
+      el('div', { class: 'pl-line' }, el('span', { class: 'pl-tag' }, 'NEXT'), el('span', { class: 'pl-txt muted', translate: 'no' }, nx ? `${PL_IC[nx.kind] || '•'} ${plLabel(nx)}` : '—')));
+  }
+  RENDER.plan = body => {
+    body.innerHTML = '';
+    const p = plPlan(), now = plNow(), nx = plNext(now);
+    const peers = PL.info.peers || [];
+    put(body, el('div', { class: 'pl-head' },
+      p ? el('b', { translate: 'no' }, p.title || '') : el('b', null, T('No service plan yet')),
+      p && p.date ? el('span', { class: 'muted', translate: 'no' }, plDate(p.date)) : null,
+      p && p.verse ? el('span', { class: 'muted pl-verse', translate: 'no', title: p.verseText || '' }, '📖 ' + p.verse) : null,
+      el('span', { class: 'grow' }),
+      p ? el('button', { class: 'btn small', title: 'Tick off NOW and move on to NEXT (on all computers)', onclick: plStep }, `✓ ${T('Next part')}`) : null,
+      el('button', { class: 'btn small', title: 'Import or type the service program — it goes to SoftProjector and the cameras too', onclick: () => openProgram() }, `📄 ${T('Program…')}`)));
+    if (!p) { put(body, el('div', { class: 'muted pl-empty' }, T('Read the plan in on any computer (SoftProjector: Plan → Read a plan; here: 📄 Program…) — all of them get it.'))); }
+    else {
+      const list = el('div', { class: 'pl-list' });
+      p.items.forEach((it, i) => {
+        const done = plDone(it.id);
+        const tick = el('button', { class: 'pl-tick' + (done ? ' on' : ''), title: done ? 'Done — click to undo' : 'Tick off as done' }, done ? '✓' : '');
+        tick.onclick = e => { e.stopPropagation(); plSetDone(it.id, !done); };
+        list.append(el('div', { class: 'pl-row' + (it.id === now ? ' now' : '') + (nx && it.id === nx.id ? ' next' : '') + (done ? ' done' : ''), title: 'Click: NOW (on all computers)', onclick: () => plSetNow(it.id, false) },
+          tick, el('span', { class: 'pl-time mono', translate: 'no' }, it.time || String(i + 1)), el('span', { class: 'pl-ic' }, PL_IC[it.kind] || '•'),
+          el('span', { class: 'pl-txt', translate: 'no' }, it.title ? el('b', null, it.title) : it.text, it.title && it.who ? el('span', { class: 'muted' }, ' — ' + it.who) : null),
+          it.id === now ? el('span', { class: 'pl-tag now' }, 'NOW') : nx && it.id === nx.id ? el('span', { class: 'pl-tag' }, 'NEXT') : null));
+      });
+      put(body, list);
+    }
+    put(body, el('div', { class: 'muted pl-peers' + (peers.length ? ' ok' : '') },
+      !PL.info.share ? T('Not shared with the other computers') : peers.length ? `${T('Shared with')}: ${peers.map(x => (PL_APP[x.app] || x.app) + (x.host ? ' (' + x.host + ')' : '')).join(', ')}` : T('Shared on the network — no other computer seen yet')));
+  };
+  function plInit() {
+    if (!S.planInfo) return;
+    const load = () => S.planInfo().then(i => { const before = JSON.stringify([PL.info.peers, PL.info.share]); PL.info = i; if (JSON.stringify([i.peers, i.share]) !== before) plRefresh(); }).catch(() => {});
+    S.planInfo().then(i => { PL.info = i; if (settings.planShare === false) S.planShare(false).then(j => { PL.info = j; plRefresh(); }); plRefresh(); }).catch(() => {});
+    S.onPlan(m => {
+      if (!m || !m.doc) return;
+      PL.info.doc = m.doc;
+      if (m.why === 'plan' && m.from) plToProgram(plPlan(), m.from);
+      plRefresh();
+    });
+    setInterval(load, 5000);
+  }
   // Space: the mark's name — the next part of the program is ready (Enter takes it), or pick another, or type
   function openMarkName(c, it, base) {
     const lines = progLines();
     const used = new Set(c.items.map(i => chName(i)));
+    { const p = plPlan(); if (p) for (const x of p.items) if (plDone(x.id)) used.add(x.text); } // (ticked off on any computer)
     // the next part: after the last program line already used in this service
     let lastUsed = -1; lines.forEach((l, i) => { if (used.has(l)) lastUsed = i; });
     let sel = lines.findIndex((l, i) => i > lastUsed && !used.has(l));
@@ -5436,7 +5553,7 @@
     const inp = el('input', { type: 'text', class: 'mark-inp', placeholder: lines.length ? T('Type a name, or pick from the program (↑ ↓, Enter)') : T('Type a name (Enter)'), translate: 'no' });
     const list = el('div', { class: 'mark-list' });
     let shown = [];
-    const done = name => { it.title = String(name || '').trim(); chSave(); closeModal(); toast(`⏱ ${chName(it)}${base ? ' · ' + chFmt(Math.round((it.at - base) / 1000)) : ''}`, 'ok'); };
+    const done = name => { it.title = String(name || '').trim(); chSave(); closeModal(); plFromMark(it.title); toast(`⏱ ${chName(it)}${base ? ' · ' + chFmt(Math.round((it.at - base) / 1000)) : ''}`, 'ok'); };
     const draw = () => {
       const q = inp.value.trim().toLowerCase();
       shown = lines.map((l, i) => ({ l, i })).filter(x => !q || x.l.toLowerCase().includes(q));
@@ -8342,6 +8459,7 @@
   renderHeader();
   checkWake();
   popRestore().catch(e => console.warn('windows', e));
+  plInit();
   if (S.pcStats) { const poll = () => S.pcStats().then(p2 => { rt.pc = p2; }).catch(() => {}); poll(); setInterval(poll, 3000); }
   setTimeout(resetFrameStats, 4000); // don't count the start-up hiccups
   ytInit().catch(e => console.warn('youtube', e));
