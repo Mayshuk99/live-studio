@@ -113,7 +113,8 @@
     editor: { title: 'Shot Framing', hint: 'zoom and move the picture' },
     color: { title: 'Color & Exposure' },
     timecodes: { title: 'Timecodes', hint: 'YouTube chapters · Space = a mark' },
-    plan: { title: 'Service plan', hint: 'shared with SoftProjector and the cameras' }
+    plan: { title: 'Service plan', hint: 'shared with SoftProjector and the cameras' },
+    planmini: { title: 'NOW / NEXT', hint: 'service plan', popOnly: true } // (a small window of its own only — never in the grid)
   };
   // Two screens: "Run Show" has only what you touch during a service; "Setup" has the things you prepare beforehand.
   const LAYOUTS = {
@@ -126,7 +127,7 @@
   };
   const layoutFrom = name => {
     const L = LAYOUTS[name].map(([id, w, h]) => ({ id, w, h, hidden: false }));
-    for (const id of Object.keys(PANEL_DEFS)) if (!L.find(x => x.id === id)) L.push({ id, w: 4, h: 4, hidden: true });
+    for (const id of Object.keys(PANEL_DEFS)) if (!PANEL_DEFS[id].popOnly && !L.find(x => x.id === id)) L.push({ id, w: 4, h: 4, hidden: true });
     return L;
   };
   const defaultLayouts = () => ({ live: layoutFrom('live'), setup: layoutFrom('setup') });
@@ -191,7 +192,7 @@
   if (settings.ui.layoutV === 4) { settings.ui.layouts.live = layoutFrom('live'); settings.ui.layoutV = 5; } // 1.25: big monitors (the Setup page is kept)
   for (const v of ['live', 'setup']) {
     if (!Array.isArray(settings.ui.layouts[v]) || !settings.ui.layouts[v].length) settings.ui.layouts[v] = layoutFrom(v);
-    for (const id of Object.keys(PANEL_DEFS)) if (!settings.ui.layouts[v].find(x => x.id === id)) settings.ui.layouts[v].push({ id, w: 4, h: 4, hidden: true });
+    for (const id of Object.keys(PANEL_DEFS)) if (!PANEL_DEFS[id].popOnly && !settings.ui.layouts[v].find(x => x.id === id)) settings.ui.layouts[v].push({ id, w: 4, h: 4, hidden: true });
   }
   // 1.4.1: slimmer audio panel — give its space to the Service panel (keeps any other changes you made)
   if (!settings.ui.audioSlim) {
@@ -2942,7 +2943,7 @@
   }
   function applyMyLayout(m) {
     const v = m.view === 'setup' ? 'setup' : 'live', L = JSON.parse(JSON.stringify(m.layout || []));
-    for (const id of Object.keys(PANEL_DEFS)) if (!L.find(x => x.id === id)) L.push({ id, w: 4, h: 4, hidden: true }); // (panels added since)
+    for (const id of Object.keys(PANEL_DEFS)) if (!PANEL_DEFS[id].popOnly && !L.find(x => x.id === id)) L.push({ id, w: 4, h: 4, hidden: true }); // (panels added since)
     settings.ui.layouts[v] = L.filter(x => PANEL_DEFS[x.id]);
     for (const k of ['mon', 'monSplit', 'svc']) {
       if (!settings.ui[k] || typeof settings.ui[k] !== 'object') settings.ui[k] = {};
@@ -3052,7 +3053,7 @@
     if (w && !w.closed) { try { w.focus(); } catch (e) { /* */ } return true; }
     const b = popBounds()[id];
     const src = qs0(`.panel[data-id="${id}"]`), r = src && src.getBoundingClientRect();
-    const W = b ? b.w : id === 'timecodes' || id === 'plan' ? 560 : Math.max(480, Math.round(r ? r.width : 900)), H = b ? b.h : id === 'timecodes' || id === 'plan' ? 720 : Math.max(320, Math.round(r ? r.height + 40 : 600));
+    const W = b ? b.w : id === 'planmini' ? 520 : id === 'timecodes' || id === 'plan' ? 560 : Math.max(480, Math.round(r ? r.width : 900)), H = b ? b.h : id === 'planmini' ? 150 : id === 'timecodes' || id === 'plan' ? 720 : Math.max(320, Math.round(r ? r.height + 40 : 600));
     const X = b ? b.x : Math.round(window.screenX + (r ? r.left : 80) + 40), Y = b ? b.y : Math.round(window.screenY + (r ? r.top : 80) + 40);
     try { w = window.open('', 'lspop-' + id, `left=${X},top=${Y},width=${W},height=${H}`); } catch (e) { w = null; }
     if (!w) {
@@ -3120,6 +3121,11 @@
     const w = POP.get(id);
     if (!w || w.closed) return;
     const d = w.document;
+    if (id === 'planmini') {   // the small NOW / NEXT window: no panel header, just the lines
+      const body = el('div', { class: 'panel-body plmini-body' });
+      rt.bodies[id] = body; d.body.replaceChildren(body); d.body.classList.add('plmini-doc'); d.title = popTitle(id); refresh(id);
+      return;
+    }
     const tools = el('div', { class: 'panel-tools pop-tools' },
       el('button', { class: 'btn small', title: 'Full screen (F11)', onclick: () => { try { if (d.fullscreenElement) d.exitFullscreen(); else d.documentElement.requestFullscreen(); } catch (e) { /* */ } } }, '⛶'),
       el('button', { class: 'btn small', title: 'Back into the main window', onclick: () => popIn(id) }, '⇱'));
@@ -4952,7 +4958,7 @@
       el('div', { class: 'svc-btns' },
         el('button', { class: 'btn svc-start', onclick: startService }, el('div', { class: 'svc-big' }, '▶ START SERVICE'), el('div', { class: 'svc-sum' }, sumA), keyChip('startService')),
         el('button', { class: 'btn svc-end', onclick: endService }, el('div', { class: 'svc-big' }, '■ END SERVICE'), el('div', { class: 'svc-sum' }, sumB), keyChip('endService'))),
-      plShownApart() ? null : plStrip(),
+      plShownApart() || plView() !== 'panel' ? null : plStrip(),
       schedBox(),
       chShownApart() ? null : chBox(),
       el('div', { class: 'row wrap', style: 'margin-top:8px;gap:8px' }, // (wraps when the panel is made narrow)
@@ -5456,7 +5462,36 @@
     for (let j = i + 1; j < p.items.length; j++) if (!plDone(p.items[j].id)) return p.items[j];
     return null;
   }
-  function plRefresh() { refresh('plan'); const st = $('#planStrip'); if (st) plStripFill(st); }
+  function plRefresh() { refresh('plan'); refresh('planmini'); const st = $('#planStrip'); if (st) plStripFill(st); }
+  /* where the plan is shown (Settings → Service plan): 'panel' — the NOW / NEXT strip in the Service panel;
+     'window' (the default) — only in a window of its own (📋 Plan at the top; closed stays closed); 'mini' — a small
+     NOW / NEXT window to put anywhere, on top of the other windows if wanted; 'off' — nowhere (the plan is still
+     shared in the background, so mark names and timecodes keep working) */
+  const plView = () => ['panel', 'window', 'mini', 'off'].includes(settings.planView) ? settings.planView : 'window';
+  function plApplyView() {
+    const v = plView(), b = $('#btnPlan');
+    if (b) b.classList.toggle('hidden', v === 'off');
+    if (v === 'off') { popIn('plan'); popIn('planmini'); }
+    if (v !== 'mini' && POP.has('planmini')) popIn('planmini');
+    if (v === 'mini') { if (S.planMiniTop) S.planMiniTop(settings.planMiniTop !== false); if (!POP.has('planmini') && popOpen('planmini', true)) renderGrid(); }
+    refresh('media');
+  }
+  RENDER.planmini = body => {
+    body.innerHTML = '';
+    const p = plPlan(), now = p && p.items.find(x => x.id === plNow()), nx = p && plNext(plNow());
+    if (!p) { put(body, el('div', { class: 'plmini-empty muted' }, T('No service plan yet'))); return; }
+    put(body,
+      el('div', { class: 'plmini-line now', title: 'Double-click: the whole plan', ondblclick: () => popOut('plan') },
+        el('span', { class: 'pl-tag now' }, 'NOW'), el('span', { class: 'plmini-txt', translate: 'no' }, now ? `${PL_IC[now.kind] || '•'} ${plLabel(now)}` : '—')),
+      el('div', { class: 'plmini-line', title: 'Double-click: the whole plan', ondblclick: () => popOut('plan') },
+        el('span', { class: 'pl-tag' }, 'NEXT'), el('span', { class: 'plmini-txt muted', translate: 'no' }, nx ? `${PL_IC[nx.kind] || '•'} ${plLabel(nx)}` : '—')),
+      el('div', { class: 'plmini-tools' },
+        el('span', { class: 'muted', translate: 'no' }, `${p.items.filter(x => plDone(x.id)).length} / ${p.items.length}`),
+        el('span', { class: 'grow' }),
+        el('button', { class: 'btn small', title: 'Tick off NOW and move on to NEXT (on all computers)', onclick: plStep }, `✓ ${T('Next part')}`),
+        el('button', { class: 'btn small', title: 'The whole plan', onclick: () => popOut('plan') }, '📋'),
+        el('button', { class: 'btn small' + (settings.planMiniTop !== false ? ' on' : ''), title: 'On top of the other windows', onclick: () => { settings.planMiniTop = settings.planMiniTop === false; saveSettings(); if (S.planMiniTop) S.planMiniTop(settings.planMiniTop !== false); refresh('planmini'); } }, '📌')));
+  };
   async function plSetNow(id, check) { if (!S.planNow) return; PL.info = await S.planNow(id, check); plRefresh(); }
   async function plSetDone(id, on) { if (!S.planDone) return; PL.info = await S.planDone(id, on); plRefresh(); }
   async function plStep() {
@@ -7859,6 +7894,16 @@
       el('div', { class: 'muted', style: 'font-size:.85em;margin-bottom:4px' }, 'SoftProjector Pro (3.0.97 or newer) can show what goes out on the stream and press Live Studio’s buttons: shots, TAKE / CUT, GO LIVE, REC, FADE TO BLACK, AUTO WORDS, START / END SERVICE, names and titles. Only a computer paired once with the code below; every press shows here (📡) and goes into the log.'),
       rcBlock(),
 
+      el('h3', { id: 'set-plan' }, 'Service plan'),
+      el('div', { class: 'muted', style: 'font-size:.85em;margin-bottom:8px' }, 'The plan shared with SoftProjector Pro, Service Player and Church Cameras: NOW / NEXT and the ticks are the same on every computer.'),
+      el('div', { class: 'field' }, el('span', null, 'Show it'), select([
+        ['window', 'Only in a window of its own (📋 Plan at the top) — move it anywhere or close it'],
+        ['mini', 'A small NOW / NEXT window — put it anywhere, on top of the other windows'],
+        ['panel', 'In the Service panel (NOW / NEXT strip)'],
+        ['off', 'Nowhere (still shared in the background: mark names and timecodes keep working)']], plView(), v => { settings.planView = v; saveSettings(); logEvent('SETTINGS', `service plan shown: ${v}`); plApplyView(); })),
+      check(' The small window stays on top of the other windows', settings.planMiniTop !== false, v => { settings.planMiniTop = v; saveSettings(); if (S.planMiniTop) S.planMiniTop(v); refresh('planmini'); }),
+      check(' Share the plan with the other computers (receive and send)', settings.planShare !== false, v => { settings.planShare = v; saveSettings(); if (S.planShare) S.planShare(v).then(j => { PL.info = j; plRefresh(); }); }),
+
       el('h3', { id: 'set-keys' }, 'Keyboard shortcuts & MIDI'),
       el('div', { class: 'row' }, el('span', { class: 'muted grow' }, 'Choose your own key — or a button on a MIDI controller (Behringer, Korg, Akai, Stream Deck MIDI) — for every action, shot, label and speaker; MIDI faders for the volumes. F11 = full screen.'),
         el('button', { class: 'btn', onclick: openShortcuts }, '⌨ Keys & 🎹 MIDI…')),
@@ -8466,6 +8511,7 @@
   checkWake();
   popRestore().catch(e => console.warn('windows', e));
   plInit();
+  setTimeout(plApplyView, 1500); // (after the windows of last time are back)
   if (S.pcStats) { const poll = () => S.pcStats().then(p2 => { rt.pc = p2; }).catch(() => {}); poll(); setInterval(poll, 3000); }
   setTimeout(resetFrameStats, 4000); // don't count the start-up hiccups
   ytInit().catch(e => console.warn('youtube', e));
@@ -8593,5 +8639,5 @@
   function markGlitch() { logEvent('MARK', '>>> F9 pressed: glitch seen on screen / YouTube <<<'); logFlush(); toast('Marked in the log ✓ (F9)', 'ok'); }
   document.addEventListener('keydown', e => { if (e.key === 'F9') { e.preventDefault(); markGlitch(); } });
   startServiceLog();
-  window.__live = { Feed, engine, mixer, get show() { return show; }, settings, rt, take, takeShot, setPreview, addFiles, deckStep, refreshAll, startService, endService, showHold, toggleLabel, setBlack, toggleWeb, markGlitch, logFlush, switchEngine, NAT, goLive, togglePic, VSTR, vstSync, openDynamics, openSettings, openServiceEdit, openHoldDesigner, openMixer, openShortcuts, inputSettings, openYouTube, setLanguage, MIDI, midiMessage, tickerAir, CH, openChapters, chMark };
+  window.__live = { Feed, engine, mixer, get show() { return show; }, settings, rt, take, takeShot, setPreview, addFiles, deckStep, refreshAll, startService, endService, showHold, toggleLabel, setBlack, toggleWeb, markGlitch, logFlush, switchEngine, NAT, goLive, togglePic, VSTR, vstSync, openDynamics, openSettings, openServiceEdit, openHoldDesigner, openMixer, openShortcuts, inputSettings, openYouTube, setLanguage, MIDI, midiMessage, tickerAir, CH, openChapters, chMark, PL, plApplyView, plRefresh };
 })();

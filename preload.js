@@ -75,6 +75,7 @@ contextBridge.exposeInMainWorld('studio', {
   outStop: id => ipcRenderer.invoke('out:stop', id),
   // the YouTube timecodes of a recording: written into its final MP4 as chapters, and as a .txt beside it
   outChapters: (id, data) => ipcRenderer.invoke('out:chapters', id, data),
+  planMiniTop: on => ipcRenderer.send('plan:mini-top', !!on),
   // the service program: photo (read by OCR), PDF, Word, text → its lines
   programImport: files => ipcRenderer.invoke('program:import', files || null),
   onProgramProgress: cb => ipcRenderer.on('program:progress', (e, p) => cb(p)),

@@ -1022,3 +1022,11 @@ body.pop-body .modal { position: fixed; }
 .pl-empty { padding: 14px 4px; }
 .pl-peers { margin-top: 8px; font-size: .85em; }
 .pl-peers.ok { color: #22c55e; }
+/* the small NOW / NEXT window */
+.plmini-doc { margin: 0; }
+.plmini-body { padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; height: 100vh; box-sizing: border-box; }
+.plmini-line { display: flex; align-items: center; gap: 8px; font-size: 18px; white-space: nowrap; overflow: hidden; cursor: default; }
+.plmini-line.now { font-size: 22px; font-weight: 700; }
+.plmini-txt { overflow: hidden; text-overflow: ellipsis; }
+.plmini-tools { display: flex; align-items: center; gap: 6px; margin-top: auto; }
+.plmini-empty { padding: 10px; }

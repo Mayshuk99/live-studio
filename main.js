@@ -362,13 +362,16 @@ function createWindow() {
   win.webContents.setWindowOpenHandler(({ url, frameName }) => {
     // a panel opened in its own window (renderer/app.js popOpen): an empty page the main window fills itself
     if (/^lspop-/.test(frameName || '') && (!url || url === 'about:blank')) {
-      return { action: 'allow', overrideBrowserWindowOptions: { backgroundColor: '#0b0e14', autoHideMenuBar: true, minWidth: 320, minHeight: 200, icon: path.join(__dirname, 'build', 'icon.png'), show: true } };
+      // the small NOW / NEXT window of the service plan: small, and on top of the other windows when wanted
+      const mini = frameName === 'lspop-planmini';
+      return { action: 'allow', overrideBrowserWindowOptions: { backgroundColor: '#0b0e14', autoHideMenuBar: true, minWidth: mini ? 260 : 320, minHeight: mini ? 90 : 200, alwaysOnTop: mini && planMiniTop, icon: path.join(__dirname, 'build', 'icon.png'), show: true } };
     }
     if (/^https:/.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
-  win.webContents.on('did-create-window', child => {
+  win.webContents.on('did-create-window', (child, details) => {
     child.setMenu(null);
+    if (details && details.frameName === 'lspop-planmini') { planMiniWin = child; child.on('closed', () => { if (planMiniWin === child) planMiniWin = null; }); }
     child.webContents.on('before-input-event', (e, input) => {
       if (input.type === 'keyDown' && input.key === 'F11') { e.preventDefault(); child.setFullScreen(!child.isFullScreen()); }
       if (input.type === 'keyDown' && input.key === 'F12') child.webContents.toggleDevTools();
@@ -824,6 +827,9 @@ app.whenReady().then(() => setTimeout(() => {
 ipcMain.handle('native:devices', async () => { try { return await require('./streamer').listCaptureDevices(outputs.ffmpegPath); } catch (e) { return { video: [], audio: [], error: e.message }; } });
 ipcMain.handle('out:stop', (e, id) => outputs.stop(id));
 ipcMain.handle('out:chapters', (e, id, data) => outputs.setChapters(id, data));
+// the service plan's small NOW / NEXT window: on top of the other windows or not (Settings → Service plan, 📌)
+let planMiniTop = true, planMiniWin = null;
+ipcMain.on('plan:mini-top', (e, on) => { planMiniTop = !!on; try { if (planMiniWin && !planMiniWin.isDestroyed()) planMiniWin.setAlwaysOnTop(planMiniTop, 'floating'); } catch (err) { /* */ } });
 ipcMain.on('app:live', (e, live) => { isLive = !!live; });
 
 // ---- the service state for SoftProjector Pro (the projection program) on the local network, UDP 47390: it shows
