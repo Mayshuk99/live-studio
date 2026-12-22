@@ -4960,7 +4960,7 @@
         el('button', { class: 'btn svc-end', onclick: endService }, el('div', { class: 'svc-big' }, '■ END SERVICE'), el('div', { class: 'svc-sum' }, sumB), keyChip('endService'))),
       plShownApart() || plView() !== 'panel' ? null : plStrip(),
       schedBox(),
-      chShownApart() ? null : chBox(),
+      chShownApart() || tcView() !== 'service' ? null : chBox(),
       el('div', { class: 'row wrap', style: 'margin-top:8px;gap:8px' }, // (wraps when the panel is made narrow)
         el('button', { class: 'btn small', onclick: showHold }, '🕘 Holding screen', keyChip('hold')),
         el('button', { class: 'btn small', onclick: openHoldDesigner }, '🎨 Design slide'),
@@ -5638,6 +5638,25 @@
   // the timecodes can be a panel of their own — in a window of their own (⧉, or ⏱ at the top): then not in Service
   const chShownApart = () => POP.has('timecodes') || curLayout().some(p => p.id === 'timecodes' && !p.hidden);
   function chOwnWindow() { if (popOpen('timecodes')) { renderGrid(); refresh('media'); } }
+  /* where the timecodes show (Settings → Timecodes): 'grid' (the default) — a panel of its own in the program's
+     window, like Cameras or Graphics: put it anywhere in the layout, resize it, hide it (✕); 'window' — only in a
+     window of its own (⏱ at the top); 'service' — the box in the Service panel; 'off' — nowhere (no box, no ⏱:
+     Space still marks, the chapters still go into the MP4 and the .txt beside it, the list after END SERVICE) */
+  const tcView = () => ['grid', 'window', 'service', 'off'].includes(settings.tcView) ? settings.tcView : 'grid';
+  function tcSetView(v, quiet) {
+    settings.tcView = v;
+    const hideAll = () => { for (const k of Object.keys(settings.ui.layouts)) for (const p of settings.ui.layouts[k] || []) if (p.id === 'timecodes') p.hidden = true; };
+    if (v === 'grid') {
+      popIn('timecodes');
+      const p = curLayout().find(x => x.id === 'timecodes');
+      if (p && p.hidden) { if (curLayout().some(q => !q.hidden && q.x !== undefined)) layPlace(p); p.hidden = false; }
+    } else {
+      hideAll();
+      if (v === 'window' && !quiet) popOpen('timecodes'); else if (v !== 'window') popIn('timecodes');
+    }
+    saveSettings(); tcApplyButton(); renderGrid(); refresh('media');
+  }
+  function tcApplyButton() { const b = $('#btnTimecodes'); if (b) b.classList.toggle('hidden', tcView() === 'off'); }
   RENDER.timecodes = body => { body.innerHTML = ''; put(body, chBox(true)); };
   function chBox(full) {
     const box = el('div', { class: 'sched ch-box' + (full ? ' ch-full' : ''), id: 'chBox' });
@@ -7894,6 +7913,15 @@
       el('div', { class: 'muted', style: 'font-size:.85em;margin-bottom:4px' }, 'SoftProjector Pro (3.0.97 or newer) can show what goes out on the stream and press Live Studio’s buttons: shots, TAKE / CUT, GO LIVE, REC, FADE TO BLACK, AUTO WORDS, START / END SERVICE, names and titles. Only a computer paired once with the code below; every press shows here (📡) and goes into the log.'),
       rcBlock(),
 
+      el('h3', { id: 'set-timecodes' }, 'Timecodes'),
+      el('div', { class: 'muted', style: 'font-size:.85em;margin-bottom:8px' }, 'YouTube chapters: START SERVICE, songs and verses from SoftProjector, name captions, Space = a mark.'),
+      el('div', { class: 'field' }, el('span', null, 'Show them'), select([
+        ['grid', 'As a panel of their own — put it anywhere in the layout, resize it or hide it (✕)'],
+        ['window', 'Only in a window of its own (⏱ at the top) — move it to any monitor or close it'],
+        ['service', 'In the Service panel (the latest timecodes)'],
+        ['off', 'Nowhere (Space still marks; the chapters still go into the MP4 and the .txt beside it)']], tcView(), v => { logEvent('SETTINGS', `timecodes shown: ${v}`); tcSetView(v); })),
+      check(' Open the list after END SERVICE', settings.chaptersAfter !== false, v => { settings.chaptersAfter = v; saveSettings(); }),
+
       el('h3', { id: 'set-plan' }, 'Service plan'),
       el('div', { class: 'muted', style: 'font-size:.85em;margin-bottom:8px' }, 'The plan shared with SoftProjector Pro, Service Player and Church Cameras: NOW / NEXT and the ticks are the same on every computer.'),
       el('div', { class: 'field' }, el('span', null, 'Show it'), select([
@@ -8512,6 +8540,8 @@
   popRestore().catch(e => console.warn('windows', e));
   plInit();
   setTimeout(plApplyView, 1500); // (after the windows of last time are back)
+  // 1.74: the timecodes become a panel of their own in the layout (once — after that, it stays where you put it or hid it)
+  setTimeout(() => { if (!settings.tcView) tcSetView('grid', true); else tcApplyButton(); }, 1600);
   if (S.pcStats) { const poll = () => S.pcStats().then(p2 => { rt.pc = p2; }).catch(() => {}); poll(); setInterval(poll, 3000); }
   setTimeout(resetFrameStats, 4000); // don't count the start-up hiccups
   ytInit().catch(e => console.warn('youtube', e));
@@ -8639,5 +8669,5 @@
   function markGlitch() { logEvent('MARK', '>>> F9 pressed: glitch seen on screen / YouTube <<<'); logFlush(); toast('Marked in the log ✓ (F9)', 'ok'); }
   document.addEventListener('keydown', e => { if (e.key === 'F9') { e.preventDefault(); markGlitch(); } });
   startServiceLog();
-  window.__live = { Feed, engine, mixer, get show() { return show; }, settings, rt, take, takeShot, setPreview, addFiles, deckStep, refreshAll, startService, endService, showHold, toggleLabel, setBlack, toggleWeb, markGlitch, logFlush, switchEngine, NAT, goLive, togglePic, VSTR, vstSync, openDynamics, openSettings, openServiceEdit, openHoldDesigner, openMixer, openShortcuts, inputSettings, openYouTube, setLanguage, MIDI, midiMessage, tickerAir, CH, openChapters, chMark, PL, plApplyView, plRefresh };
+  window.__live = { Feed, engine, mixer, get show() { return show; }, settings, rt, take, takeShot, setPreview, addFiles, deckStep, refreshAll, startService, endService, showHold, toggleLabel, setBlack, toggleWeb, markGlitch, logFlush, switchEngine, NAT, goLive, togglePic, VSTR, vstSync, openDynamics, openSettings, openServiceEdit, openHoldDesigner, openMixer, openShortcuts, inputSettings, openYouTube, setLanguage, MIDI, midiMessage, tickerAir, CH, openChapters, chMark, PL, plApplyView, plRefresh, tcSetView, curLayout };
 })();

@@ -1804,7 +1804,14 @@ window.I18N_RU = {
     "In the Service panel (NOW / NEXT strip)": "В панели «Служение» (полоска СЕЙЧАС / ДАЛЕЕ)",
     "Nowhere (still shared in the background: mark names and timecodes keep working)": "Нигде (обмен идёт в фоне: названия меток и таймкоды работают)",
     "The small window stays on top of the other windows": "Маленькое окошко поверх других окон",
-    "Share the plan with the other computers (receive and send)": "Обмениваться планом с другими компьютерами (получать и отправлять)"
+    "Share the plan with the other computers (receive and send)": "Обмениваться планом с другими компьютерами (получать и отправлять)",
+    "Show them": "Показывать",
+    "YouTube chapters: START SERVICE, songs and verses from SoftProjector, name captions, Space = a mark.": "Главы для YouTube: START SERVICE, песни и стихи из SoftProjector, титры с именами, пробел = метка.",
+    "As a panel of their own — put it anywhere in the layout, resize it or hide it (✕)": "Отдельной панелью — в любом месте раскладки, любого размера, можно скрыть (✕)",
+    "Only in a window of its own (⏱ at the top) — move it to any monitor or close it": "Только отдельным окном (⏱ вверху) — на любой экран, можно закрыть",
+    "In the Service panel (the latest timecodes)": "В панели «Служение» (последние таймкоды)",
+    "Nowhere (Space still marks; the chapters still go into the MP4 and the .txt beside it)": "Нигде (пробел всё равно ставит метки; главы записываются в MP4 и в .txt рядом)",
+    "Open the list after END SERVICE": "Открывать список после END SERVICE"
   },
   tpl: [
     ["“{0}” not found — using the Windows default for now", "«{0}» не найдено — пока используется устройство Windows по умолчанию"],
