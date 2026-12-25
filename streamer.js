@@ -280,6 +280,24 @@ function recordArgs(o, partFile) {
   ];
 }
 
+/* The sound alone in its own file (Settings → Recording → Sound recording): the program sound comes from the window as
+   32-bit float stereo, 48 kHz. WAV: 16 / 24 bit or 32-bit float (files over 4 GB get the RF64 header by themselves);
+   MP3: constant bitrate, up to 48 kHz (the format has no higher rates). */
+const AUDIO_RATES = { wav: [44100, 48000, 88200, 96000], mp3: [32000, 44100, 48000] };
+const MP3_KBPS = [96, 128, 160, 192, 224, 256, 320];
+function audioArgs(o, file) {
+  const mp3 = o.format === 'mp3', rates = AUDIO_RATES[mp3 ? 'mp3' : 'wav'], ar = rates.includes(+o.rate) ? +o.rate : 48000;
+  const bits = [16, 24, 32].includes(+o.bits) ? +o.bits : 24, kbps = MP3_KBPS.includes(+o.kbps) ? +o.kbps : 320;
+  return [
+    '-hide_banner', '-loglevel', 'error', '-stats', '-stats_period', '1',
+    '-probesize', '32', '-analyzeduration', '0', '-f', 'f32le', '-ar', String(o.inRate || 48000), '-ac', '2', '-i', 'pipe:0',
+    '-map', '0:a:0', '-ac', +o.channels === 1 ? '1' : '2',
+    ...(!mp3 && bits === 16 ? ['-af', `aresample=${ar}:osf=s16:dither_method=triangular`] : ['-ar', String(ar)]),
+    ...(mp3 ? ['-c:a', 'libmp3lame', '-b:a', `${kbps}k`, '-f', 'mp3'] : ['-c:a', bits === 16 ? 'pcm_s16le' : bits === 32 ? 'pcm_f32le' : 'pcm_s24le', '-rf64', 'auto', '-f', 'wav']),
+    '-flush_packets', '1', '-y', file
+  ];
+}
+
 // Windows refuses to "create" a folder that is a whole drive (D:\), so only create what is missing
 function ensureDir(dir) {
   if (!dir) throw new Error('No recording folder chosen (Settings → Recording).');
@@ -355,6 +373,11 @@ class OutputManager extends EventEmitter {
       // H.264 is written crash-safe and tidied into a normal MP4 at the end (small files); ProRes / MJPEG are used as written
       if (C.ext === 'mp4') partFile = path.join(o.dir, `${base}.recording.mp4`);
       args = isoArgs(o, partFile || finalFile);
+    } else if (o.kind === 'audio') {
+      ensureDir(o.dir);
+      const ext = o.format === 'mp3' ? '.mp3' : '.wav';
+      finalFile = path.join(o.dir, freeBase(o.dir, recBase(o), [ext]) + ext);
+      args = audioArgs(o, finalFile);
     } else if (o.kind === 'native') {
       if (!o.device) throw new Error('No capture card chosen.');
       if (!o.url) {
@@ -433,7 +456,7 @@ class OutputManager extends EventEmitter {
         if (out.chapters && out.chapters.txt && file) { try { fs.writeFileSync(file.replace(/\.[^.\\/]+$/, '') + '.txt', '\ufeff' + out.chapters.txt.replace(/\r?\n/g, '\r\n')); } catch (e) { /* not essential */ } }
         this.finishing--;
         this.emit('event', { id, kind: o.kind, type: 'log', line: file === finalFile ? `final MP4 ready in ${((Date.now() - t0) / 1000).toFixed(1)} s` : `could not make the final MP4 — the recording is kept as it was recorded: ${partFile}` });
-      } else if (out.kind === 'iso' && finalFile && fs.existsSync(finalFile)) file = finalFile;
+      } else if ((out.kind === 'iso' || out.kind === 'audio') && finalFile && fs.existsSync(finalFile)) file = finalFile;
       this.emit('event', {
         id, kind: o.kind, type: 'exit', code, expected: out.stopping, file,
         error: (code !== 0 && !out.stopping) ? (out.err.slice(-3).join(' | ') || `Encoder stopped (code ${code})`) : null,
@@ -607,4 +630,4 @@ async function probeDecode(ffmpegPath) {
   } finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* */ } }
 }
 
-module.exports = { OutputManager, streamArgs, recordArgs, engineEncoder, x264Opts, netArgs, isoArgs, ISO_CODECS, nativeArgs, captureArgs, parseStats, ensureDir, listCaptureDevices, probeDecode, getDecodeMode, setDecodeMode, encPriority };
+module.exports = { OutputManager, streamArgs, recordArgs, audioArgs, AUDIO_RATES, MP3_KBPS, engineEncoder, x264Opts, netArgs, isoArgs, ISO_CODECS, nativeArgs, captureArgs, parseStats, ensureDir, listCaptureDevices, probeDecode, getDecodeMode, setDecodeMode, encPriority };

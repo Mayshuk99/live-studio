@@ -1811,7 +1811,25 @@ window.I18N_RU = {
     "Only in a window of its own (⏱ at the top) — move it to any monitor or close it": "Только отдельным окном (⏱ вверху) — на любой экран, можно закрыть",
     "In the Service panel (the latest timecodes)": "В панели «Служение» (последние таймкоды)",
     "Nowhere (Space still marks; the chapters still go into the MP4 and the .txt beside it)": "Нигде (пробел всё равно ставит метки; главы записываются в MP4 и в .txt рядом)",
-    "Open the list after END SERVICE": "Открывать список после END SERVICE"
+    "Open the list after END SERVICE": "Открывать список после END SERVICE",
+    "🎙 SOUND": "🎙 ЗВУК",
+    "Record only the sound, in its own file (WAV or MP3: Settings → Recording). Works with or without the video recording.": "Записать только звук отдельным файлом (WAV или MP3: Настройки → Запись). Работает и вместе с записью видео, и без неё.",
+    "WAV — full quality, for editing": "WAV — полное качество, для монтажа",
+    "MP3 — small file, for sending": "MP3 — маленький файл, чтобы отправить",
+    "Bitrate": "Битрейт",
+    "Bit depth": "Разрядность",
+    "16 bit (as on a CD)": "16 бит (как на CD)",
+    "24 bit (studio)": "24 бита (студийное)",
+    "32 bit float": "32 бита float",
+    "Start by itself": "Включать саму",
+    "Never — only with the 🎙 SOUND button": "Нет — только кнопкой 🎙 ЗВУК",
+    "Together with the video recording": "Вместе с записью видео",
+    "With START SERVICE (stops with END SERVICE)": "С началом служения (остановится в конце служения)",
+    "Show the 🎙 SOUND button at the top": "Показывать кнопку 🎙 ЗВУК вверху",
+    "The same sound as the stream, in its own file in the recordings folder, with or without the video recording. The program works at 48 kHz: a higher rate makes a bigger file, not a better sound. Changes are used from the next sound recording.": "Тот же звук, что идёт в эфир, отдельным файлом в папке записей — вместе с записью видео или без неё. Программа работает на 48 кГц: частота выше увеличит файл, но не улучшит звук. Изменения действуют со следующей записи звука.",
+    "Sound recording — only the sound, in its own file": "Запись звука — только звук, отдельным файлом",
+    "Start / stop the sound recording (stop: press twice)": "Начать / остановить запись звука (остановить: нажать дважды)",
+    "Recording the sound. The holding screen (or black) keeps the program silent, so the file is silent too until a camera is on air.": "Звук записывается. На заставке ожидания (и в затемнении) звук программы выключен, поэтому в файле будет тишина, пока в эфире не появится камера."
   },
   tpl: [
     ["“{0}” not found — using the Windows default for now", "«{0}» не найдено — пока используется устройство Windows по умолчанию"],
@@ -2056,6 +2074,10 @@ window.I18N_RU = {
     ["Show it: take “{0}”", "Показать: взять «{0}»"],
     ["Connected: {0}", "Подключён: {0}"],
     ["Paired: {0} — not connected right now (it connects while its 🎥 tab is open)", "Подключён раньше: {0} — сейчас не на связи (связывается, пока открыта его вкладка 🎥)"],
-    ["📡 {0} ({1}) paired", "📡 {0} ({1}) подключён"]
+    ["📡 {0} ({1}) paired", "📡 {0} ({1}) подключён"],
+    ["Could not record the sound: {0}", "Не удалось записать звук: {0}"],
+    ["Sound saved: {0}", "Звук сохранён: {0}"],
+    ["Sound recording stopped: {0}", "Запись звука остановилась: {0}"],
+    ["About {0} MB per hour.", "Примерно {0} МБ в час."]
   ]
 };

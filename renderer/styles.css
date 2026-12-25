@@ -1030,3 +1030,9 @@ body.pop-body .modal { position: fixed; }
 .plmini-txt { overflow: hidden; text-overflow: ellipsis; }
 .plmini-tools { display: flex; align-items: center; gap: 6px; margin-top: auto; }
 .plmini-empty { padding: 10px; }
+/* top bar: the sound-only recording; on narrower screens some buttons keep only their icons (their names are in the
+   tips), so the status and the stream's numbers keep their place */
+.rec-audio { font-variant-numeric: tabular-nums; }
+.btn-lbl, .btn-lbl2 { margin-left: 6px; }
+@media (max-width: 2000px) { .top-actions .btn-lbl2 { display: none; } }
+@media (max-width: 1800px) { .top-actions .btn-lbl { display: none; } .top-actions { gap: 6px; } .top-actions .btn { padding-left: 10px; padding-right: 10px; } .top-actions .live-btn { min-width: 100px; } }

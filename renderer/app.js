@@ -1580,6 +1580,7 @@
     if (engine.isBlack) setBlack(false);
     if (st.goLive && !rt.live) await goLive(true);
     if (st.record && !rt.rec) startRec();
+    if (arCfg().auto === 'service' && !rt.arec) startRecAudio('service');
     const o = roleShot('open');
     if (o && rt.files.get(o.main.source) && rt.files.get(o.main.source).ok) { takeShot(o.id, 'auto', 800); setServiceState('opening'); }
     else { takeShot(cam.id, 'auto', st.fadeMs); setServiceState('running'); }
@@ -1613,6 +1614,7 @@
       }
     }
     if (e.stopRec && rt.rec) setTimeout(stopRec, e.fadeMs + 500);
+    if (rt.arec && rt.arec.by === 'service') setTimeout(stopRecAudio, e.fadeMs + 500);
     setServiceState('ended');
     if (e.endStream && rt.live) {
       rt.endAt = Date.now() + e.endAfter * 1000;
@@ -2246,13 +2248,76 @@
       rt.rec = out; await out.start(); rt.recStart = Date.now(); out.startAt = rt.recStart; S.setLive(true);
       { const c = chCur(true); if (!c.recAt) { c.recAt = rt.recStart; chSave(); } }
       if (iso.length) await startIso(iso, out.group, out.groupSize, out.tc);
+      if (arCfg().auto === 'rec' && !rt.arec) startRecAudio('rec');
     } catch (e) { rt.rec = null; toast(`Could not record: ${e.message}`, 'error'); }
     renderHeader();
   }
   async function stopRec() {
     const o = rt.rec; rt.rec = null;
+    if (rt.arec && rt.arec.by === 'rec') stopRecAudio();
     if (o && o.id) await chToRecording(o.id, o.startAt || rt.recStart).catch(() => {});
     await Promise.all([o ? o.stop() : null, stopIso()]); S.setLive(!!rt.live); renderHeader();
+  }
+
+  /* ---------- the sound alone in its own file (WAV or MP3) — Dec 2026 ----------
+     The finished program sound (what the stream hears), whichever picture engine runs, with or without the video
+     recording. rt.arec = { id, at, by, end }; by: '' the button, 'rec' started with the video recording, 'service' with
+     START SERVICE — what started by itself also stops by itself; what you started, you stop. */
+  const AR_DEF = () => ({ format: 'wav', bits: 24, wavRate: 48000, kbps: 320, mp3Rate: 48000, channels: 2, auto: 'manual', button: true });
+  const arCfg = () => Object.assign(AR_DEF(), settings.recAudio || {});
+  const arText = C => `${C.format === 'mp3' ? `MP3 ${C.kbps} kbps` : `WAV ${C.bits} bit`} · ${(C.format === 'mp3' ? C.mp3Rate : C.wavRate) / 1000} kHz · ${C.channels === 1 ? 'mono' : 'stereo'}`;
+  async function startRecAudio(by) {
+    if (rt.arec) return;
+    const A = rt.arec = { id: null, at: Date.now(), by: by || '', end: null, stop: false }, C = arCfg();
+    try {
+      mixer.resume();
+      const q = []; // (sound from the first moment, while the encoder is still starting)
+      const give = pcm => { if (A.id) S.outWrite(A.id, pcm.buffer); else q.push(pcm); };
+      A.end = await mixer.recordTap(give); A.at = Date.now();
+      const r = await S.outStart({ kind: 'audio', dir: settings.recordDir, name: show.showName, fileBase: recBaseNow(), inRate: mixer.ctx.sampleRate, format: C.format, bits: C.bits, kbps: C.kbps, rate: C.format === 'mp3' ? C.mp3Rate : C.wavRate, channels: C.channels });
+      if (!r || r.error) throw new Error(r ? r.error : 'Encoder did not start');
+      A.id = r.id; for (const p of q.splice(0)) S.outWrite(A.id, p.buffer);
+      logEvent('RECORD', `sound recording started: ${arText(C)}${by ? ` (with ${by === 'rec' ? 'the video recording' : 'START SERVICE'})` : ''}`);
+      if (rt.gated && !A.by) toast('Recording the sound. The holding screen (or black) keeps the program silent, so the file is silent too until a camera is on air.', '');
+      if (A.stop) { rt.arec = A; await stopRecAudio(); }
+    } catch (e) { if (A.end) A.end(); if (rt.arec === A) rt.arec = null; toast(`Could not record the sound: ${e.message}`, 'error'); }
+    renderHeader();
+  }
+  async function stopRecAudio() {
+    const A = rt.arec; if (!A) return;
+    if (!A.id) { A.stop = true; return; } // (still starting: stopped as soon as it has started)
+    rt.arec = null; renderHeader();
+    await A.end();               // the last piece of sound first…
+    await S.outStop(A.id);       // …then the file is closed
+    logEvent('RECORD', 'sound recording stopped');
+  }
+  function audioRecEvent(ev) {
+    if (ev.type === 'log') { logEvent('ENCODER', `sound: ${String(ev.line).slice(0, 300)}`); return; }
+    if (ev.type !== 'exit') return;
+    if (ev.file) toast(`Sound saved: ${ev.file}`, 'ok', S.showFile ? { label: 'Show', fn: () => S.showFile(ev.file) } : null);
+    if (ev.expected) return;
+    toast(`Sound recording stopped: ${ev.error || 'encoder closed'}`, 'error'); logEvent('RECORD', `sound recording stopped by itself: ${ev.error || ''}`);
+    const A = rt.arec; if (A && A.id === ev.id) { rt.arec = null; if (A.end) A.end(); renderHeader(); }
+  }
+  // Settings → Recording → Sound recording
+  function recAudioBlock() {
+    const box = el('div'), F = (label, ctl) => el('div', { class: 'field' }, el('span', null, label), ctl);
+    const draw = () => {
+      const C = arCfg(), mp3 = C.format === 'mp3', hz = mp3 ? C.mp3Rate : C.wavRate;
+      const set = (k, v) => { settings.recAudio = Object.assign(arCfg(), { [k]: v }); saveSettings(); logEvent('SETTINGS', `sound recording: ${arText(arCfg())} · ${arCfg().auto}`); draw(); renderHeader(); };
+      const mbh = (mp3 ? C.kbps * 1000 / 8 : hz * C.channels * C.bits / 8) * 3600 / 1e6;
+      box.replaceChildren(
+        F('Format', select([['wav', 'WAV — full quality, for editing'], ['mp3', 'MP3 — small file, for sending']], C.format, v => set('format', v))),
+        mp3 ? F('Bitrate', select([96, 128, 160, 192, 224, 256, 320].map(k => [k, `${k} kbps`]), C.kbps, v => set('kbps', +v)))
+          : F('Bit depth', select([[16, '16 bit (as on a CD)'], [24, '24 bit (studio)'], [32, '32 bit float']], C.bits, v => set('bits', +v))),
+        F('Sample rate', select((mp3 ? [32000, 44100, 48000] : [44100, 48000, 88200, 96000]).map(h => [h, `${h / 1000} kHz`]), hz, v => set(mp3 ? 'mp3Rate' : 'wavRate', +v))),
+        F('Channels', select([[2, 'Stereo'], [1, 'Mono']], C.channels, v => set('channels', +v))),
+        F('Start by itself', select([['manual', 'Never — only with the 🎙 SOUND button'], ['rec', 'Together with the video recording'], ['service', 'With START SERVICE (stops with END SERVICE)']], C.auto, v => set('auto', v))),
+        check(' Show the 🎙 SOUND button at the top', C.button !== false, v => set('button', v)),
+        el('div', { class: 'muted', style: 'font-size:.85em' }, `About ${Math.round(mbh)} MB per hour.`),
+        el('div', { class: 'muted', style: 'font-size:.85em' }, 'The same sound as the stream, in its own file in the recordings folder, with or without the video recording. The program works at 48 kHz: a higher rate makes a bigger file, not a better sound. Changes are used from the next sound recording.'));
+    };
+    draw(); return box;
   }
 
   /* ---------- ISO recording: each camera in its own file as well (native engine). Every file has the program sound,
@@ -2354,6 +2419,7 @@
     if (rt.native && rt.native.id === ev.id) { rt.native.on(ev); return; }
     if (rt.test && rt.test.out.id === ev.id) { rt.test.on(ev); return; }
     if (ev.kind === 'iso') { isoEvent(ev); return; }
+    if (ev.kind === 'audio') { audioRecEvent(ev); return; }
     if (ev.type !== 'log' && extraEvent(ev)) return;
     // FFmpeg's own messages go to the log (the first 25 of each output — enough to see what went wrong)
     if (ev.type === 'log') { rt.ffLines = rt.ffLines || {}; const n = rt.ffLines[ev.id] = (rt.ffLines[ev.id] || 0) + 1; const fin = /^(saving the recording|final MP4|could not make the final MP4)/.test(String(ev.line)); if (n <= 25 || fin) logEvent('ENCODER', `${ev.kind}: ${String(ev.line).slice(0, 300)}`); if (/^saving the recording/.test(String(ev.line))) toast('Saving the recording — do not close the program until it says “Recording saved”.'); }
@@ -2583,6 +2649,12 @@
     if (Date.now() - recConfirm < 3000) { recConfirm = 0; stopRec(); return; }
     recConfirm = Date.now(); renderHeader(); setTimeout(renderHeader, 3100);
   });
+  let arConfirm = 0;
+  $('#btnRecAudio').addEventListener('click', () => {
+    if (!rt.arec) { startRecAudio(''); renderHeader(); return; }
+    if (Date.now() - arConfirm < 3000) { arConfirm = 0; stopRecAudio(); return; }
+    arConfirm = Date.now(); renderHeader(); setTimeout(renderHeader, 3100);
+  });
   /* ---------- frame counter & drop statistics ---------- */
   function frameDrops() {
     // (an output set to another frame rate than the program drops / repeats frames on purpose — not counted)
@@ -2692,7 +2764,9 @@
     tickHeader();
   }
   function tickHeader() {
-    const ls = $('#liveStatus'), rs = $('#recStatus'), hl = $('#health');
+    const ls = $('#liveStatus'), rs = $('#recStatus'), hl = $('#health'), ab = $('#btnRecAudio');
+    ab.classList.toggle('on', !!rt.arec); ab.classList.toggle('hidden', arCfg().button === false && !rt.arec); // (always there while it records)
+    ab.textContent = !rt.arec ? '🎙 SOUND' : Date.now() - arConfirm < 3000 ? 'CLICK TO STOP' : `■ 🎙 ${fmt((Date.now() - rt.arec.at) / 1000)}`;
     if (rt.live) {
       ls.className = 'pill ' + (rt.reconnecting ? 'warn' : 'on');
       ls.querySelector('.txt').textContent = rt.reconnecting ? 'RECONNECTING…' : `LIVE ${fmt((Date.now() - rt.liveStart) / 1000)}`;
@@ -7869,6 +7943,8 @@
       recNameBlock(),
       el('h4', { style: 'margin:6px 0' }, 'Recording quality'),
       qualityBlock('rec'),
+      el('h4', { id: 'set-recaudio', style: 'margin:12px 0 4px' }, 'Sound recording — only the sound, in its own file'),
+      recAudioBlock(),
       el('h4', { id: 'set-iso', style: 'margin:12px 0 4px' }, 'ISO recording — each camera in its own file'),
       isoBlock(),
 
@@ -7975,10 +8051,10 @@
   }
 
   /* ================= updates ================= */
-  const installNow = () => { if (rt.live || rt.rec) return toast('Finish streaming/recording first, then restart to update.', 'error'); S.installUpdate(); };
+  const installNow = () => { if (rt.live || rt.rec || rt.arec) return toast('Finish streaming/recording first, then restart to update.', 'error'); S.installUpdate(); };
   // a new version was found and the user chose to get it (Updates: ask / off)
   const downloadNow = async () => {
-    if (rt.live || rt.rec) return toast('Finish streaming/recording first, then download the update.', 'error');
+    if (rt.live || rt.rec || rt.arec) return toast('Finish streaming/recording first, then download the update.', 'error');
     const r = S.downloadUpdate ? await S.downloadUpdate() : { status: 'dev' };
     if (r && r.status === 'error') toast(`The update could not be downloaded: ${r.message}`, 'error');
   };
@@ -8052,6 +8128,7 @@
     A('goLive', 'Streaming', 'Go live', '', () => { if (!rt.live) goLive(); });
     A('endLive', 'Streaming', 'End stream (press twice)', '', () => { if (rt.live) $('#btnLive').click(); });
     A('rec', 'Streaming', 'Start / stop recording (stop: press twice)', '', () => $('#btnRec').click());
+    A('recAudio', 'Streaming', 'Start / stop the sound recording (stop: press twice)', '', () => $('#btnRecAudio').click());
     return list;
   }
   function keymap() {
@@ -8151,6 +8228,7 @@
         case 'autoWords': st = spAuto().on ? 'on' : ''; break;
         case 'goLive': case 'endLive': st = rt.live ? 'on' : ''; break;
         case 'rec': st = rt.rec ? 'on' : ''; break;
+        case 'recAudio': st = rt.arec ? 'on' : ''; break;
         case 'deckAuto': { const f = deckNow(); st = f && f.auto && f.auto.on ? 'on' : ''; break; }
         case 'deckA': { const f = fileById(id); st = f && f.auto && f.auto.on ? 'on' : ''; short = '⏵ ' + (f ? f.name : ''); break; }
         case 'deckN': case 'deckP': { const f = fileById(id); short = (k === 'deckN' ? '▶ ' : '◀ ') + (f ? f.name : ''); break; }
@@ -8669,5 +8747,5 @@
   function markGlitch() { logEvent('MARK', '>>> F9 pressed: glitch seen on screen / YouTube <<<'); logFlush(); toast('Marked in the log ✓ (F9)', 'ok'); }
   document.addEventListener('keydown', e => { if (e.key === 'F9') { e.preventDefault(); markGlitch(); } });
   startServiceLog();
-  window.__live = { Feed, engine, mixer, get show() { return show; }, settings, rt, take, takeShot, setPreview, addFiles, deckStep, refreshAll, startService, endService, showHold, toggleLabel, setBlack, toggleWeb, markGlitch, logFlush, switchEngine, NAT, goLive, togglePic, VSTR, vstSync, openDynamics, openSettings, openServiceEdit, openHoldDesigner, openMixer, openShortcuts, inputSettings, openYouTube, setLanguage, MIDI, midiMessage, tickerAir, CH, openChapters, chMark, PL, plApplyView, plRefresh, tcSetView, curLayout };
+  window.__live = { Feed, engine, mixer, get show() { return show; }, settings, rt, take, takeShot, setPreview, addFiles, deckStep, refreshAll, startService, endService, showHold, toggleLabel, setBlack, toggleWeb, markGlitch, logFlush, switchEngine, NAT, goLive, togglePic, VSTR, vstSync, openDynamics, openSettings, openServiceEdit, openHoldDesigner, openMixer, openShortcuts, inputSettings, openYouTube, setLanguage, MIDI, midiMessage, tickerAir, CH, openChapters, chMark, PL, plApplyView, plRefresh, tcSetView, curLayout, startRecAudio, stopRecAudio, mixer };
 })();

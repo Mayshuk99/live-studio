@@ -154,6 +154,23 @@
     // a direct line from the sound thread to the main process (null: back to going through the window)
     pcmTapPort(port) { if (this._tap) this._tap.port.postMessage({ port }, port ? [port] : []); }
     disablePcmTap() { this._tapCb = null; }
+    /* the program sound for the sound-only recording: cb gets every 100 ms piece (Float32, L R L R …) in order.
+       Resolves to a function that ends it: it resolves after the last piece was given to cb. */
+    async recordTap(cb) {
+      if (!this._recMod) this._recMod = this.ctx.audioWorklet.addModule('rec-tap.js').catch(e => { this._recMod = null; throw e; });
+      await this._recMod;
+      const n = new AudioWorkletNode(this.ctx, 'rec-tap', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 2, channelCountMode: 'explicit', channelInterpretation: 'speakers' });
+      const sink = this.ctx.createGain(); sink.gain.value = 0; // keeps it running; adds nothing
+      n.connect(sink); sink.connect(this.ctx.destination);
+      let ended = null;
+      n.port.onmessage = e => { if (e.data.pcm.length) cb(e.data.pcm); if (e.data.end && ended) ended(); };
+      this.masterOut.connect(n);
+      return () => new Promise(res => {
+        const fin = () => { ended = null; clearTimeout(t); try { this.masterOut.disconnect(n); } catch (e) { /* */ } n.disconnect(); sink.disconnect(); res(); };
+        const t = setTimeout(fin, 1500); ended = fin;
+        n.port.postMessage('end');
+      });
+    }
 
     /* VST3 plug-ins on the master (after the master fader and auto-level, before the compressor and limiter).
        The node stays in the chain once made; with no plug-ins it passes the sound straight through, with no delay. */
