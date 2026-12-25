@@ -1829,7 +1829,22 @@ window.I18N_RU = {
     "The same sound as the stream, in its own file in the recordings folder, with or without the video recording. The program works at 48 kHz: a higher rate makes a bigger file, not a better sound. Changes are used from the next sound recording.": "Тот же звук, что идёт в эфир, отдельным файлом в папке записей — вместе с записью видео или без неё. Программа работает на 48 кГц: частота выше увеличит файл, но не улучшит звук. Изменения действуют со следующей записи звука.",
     "Sound recording — only the sound, in its own file": "Запись звука — только звук, отдельным файлом",
     "Start / stop the sound recording (stop: press twice)": "Начать / остановить запись звука (остановить: нажать дважды)",
-    "Recording the sound. The holding screen (or black) keeps the program silent, so the file is silent too until a camera is on air.": "Звук записывается. На заставке ожидания (и в затемнении) звук программы выключен, поэтому в файле будет тишина, пока в эфире не появится камера."
+    "Recording the sound. The holding screen (or black) keeps the program silent, so the file is silent too until a camera is on air.": "Звук записывается. На заставке ожидания (и в затемнении) звук программы выключен, поэтому в файле будет тишина, пока в эфире не появится камера.",
+    "Picture 1 (background)": "Картинка 1 (фон)",
+    "Picture 2 (on top)": "Картинка 2 (сверху)",
+    "+ Picture 2": "+ Картинка 2",
+    "Second picture": "Вторая картинка",
+    "It lies on the first picture, under the texts. Drag it with the mouse on the slide, pull a corner or turn the wheel to change its size.": "Она лежит поверх первой картинки, под текстом. Перетаскивайте её мышкой по слайду; размер — за угол или колёсиком.",
+    "Show the second picture": "Показывать вторую картинку",
+    "Which edges fade": "Какие края растворять",
+    "All edges": "Все края",
+    "Left edge": "Левый край",
+    "Right edge": "Правый край",
+    "Top edge": "Верхний край",
+    "Bottom edge": "Нижний край",
+    "To the centre": "В центр",
+    "Fill the slide": "На весь слайд",
+    "Drag the picture on the slide; pull a corner or turn the mouse wheel to change its size.": "Перетаскивайте картинку по слайду; размер — за угол или колёсиком мыши."
   },
   tpl: [
     ["“{0}” not found — using the Windows default for now", "«{0}» не найдено — пока используется устройство Windows по умолчанию"],

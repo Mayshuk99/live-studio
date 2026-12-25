@@ -486,7 +486,7 @@ textarea { width: 100%; box-sizing: border-box; }
 .modal .ch-list { max-height: 40vh; }
 
 /* holding slide designer */
-.modal-card:has(.hold-designer) { width: min(1400px, 97vw); max-height: 94vh; }
+.modal-card:has(.hold-designer) { width: min(1400px, 97vw); max-height: 94vh; height: min(94vh, 900px); } /* (the same height on every page: the slide stays put) */
 .hold-designer { display: flex; gap: 16px; align-items: flex-start; }
 .hd-stage { flex: 1.7; min-width: 0; position: sticky; top: 0; }
 .hold-stage { width: 100%; aspect-ratio: 16/9; display: block; border-radius: 8px; background: #000; cursor: move; touch-action: none; }

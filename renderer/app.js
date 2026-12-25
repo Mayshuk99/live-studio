@@ -1666,6 +1666,44 @@
     const L = HOLD_LAYOUTS[name];
     for (const e of h.elements) { const p = L[e.id]; if (!p) continue; e.x = p[0]; e.y = p[1]; if (p[2]) e.size = p[2]; e.align = p[3]; }
   }
+  /* the second picture of the background (Dec 2026): lies on the first one, under the texts; placed and sized freely.
+     { file, on, x, y = its centre, w = width on the 1920-wide slide, dim, blur, opacity, fade, fadeSide, round, shadow }.
+     Its finished look (blur, faded edges …) is kept and made again only when a setting changes — the slide is redrawn
+     every second for the clock. */
+  const HOLD_PIC2 = () => ({ file: '', on: true, x: 960, y: 540, w: 700, dim: 0, blur: 0, opacity: 1, fade: 0, fadeSide: 'all', round: 0, shadow: false });
+  let pic2Look = null, pic2Key = '';
+  const holdImg = id => { const f = id && rt.files.get(id); return f && f.ok && f.el && f.el.tagName === 'IMG' && f.el.naturalWidth ? f.el : null; };
+  function holdPic2Box(h) {
+    const p = h.pic2, im = p && p.on !== false && holdImg(p.file); if (!im) return null;
+    const w = p.w, hh = w * im.naturalHeight / im.naturalWidth;
+    return { x: p.x - w / 2, y: p.y - hh / 2, w, h: hh, im };
+  }
+  function drawHoldPic2(g, h) {
+    const b = holdPic2Box(h); if (!b) return;
+    const p = h.pic2, k = Math.min(1, 2400 / Math.max(b.w, b.h)), cw = Math.max(1, Math.round(b.w * k)), ch = Math.max(1, Math.round(b.h * k));
+    const key = [p.file, b.im.src, cw, ch, p.dim, p.blur, p.fade, p.fadeSide, p.round].join('|');
+    if (key !== pic2Key || !pic2Look) {
+      pic2Key = key; pic2Look = pic2Look || document.createElement('canvas'); pic2Look.width = cw; pic2Look.height = ch;
+      const c = pic2Look.getContext('2d'), m = p.blur ? p.blur * k * 2 : 0; // (a blurred picture is drawn a little larger, so its edges stay solid)
+      if (p.round) { roundRectPath(c, 0, 0, cw, ch, Math.min(cw, ch) * p.round / 200); c.clip(); }
+      if (m) c.filter = `blur(${p.blur * k}px)`;
+      c.drawImage(b.im, -m, -m, cw + 2 * m, ch + 2 * m); c.filter = 'none';
+      if (p.dim) { c.globalCompositeOperation = 'source-atop'; c.fillStyle = `rgba(6,8,14,${p.dim})`; c.fillRect(0, 0, cw, ch); }
+      if (p.fade) {
+        c.globalCompositeOperation = 'destination-in';
+        const all = !p.fadeSide || p.fadeSide === 'all', f = p.fade * (all ? 0.5 : 1);
+        for (const [side, x0, y0, x1, y1] of [['left', 0, 0, cw * f, 0], ['right', cw, 0, cw - cw * f, 0], ['top', 0, 0, 0, ch * f], ['bottom', 0, ch, 0, ch - ch * f]]) {
+          if (!all && p.fadeSide !== side) continue;
+          const gr = c.createLinearGradient(x0, y0, x1, y1);
+          for (let i = 0; i <= 8; i++) { const t = i / 8; gr.addColorStop(t, `rgba(0,0,0,${t * t * (3 - 2 * t)})`); }
+          c.fillStyle = gr; c.fillRect(0, 0, cw, ch);
+        }
+      }
+    }
+    g.save(); g.globalAlpha = p.opacity ?? 1;
+    if (p.shadow) { g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 36; g.shadowOffsetY = 8; }
+    g.drawImage(pic2Look, b.x, b.y, b.w, b.h); g.restore();
+  }
   function drawHold() {
     const h = Object.assign({ dim: 0.35, blur: 0, accent: '#d4a24c' }, ensureHold()), W = 1920, H = 1080, g = holdCtx;
     const f = h.bgFile && rt.files.get(h.bgFile);
@@ -1699,6 +1737,7 @@
       g.fillStyle = gr; g.fillRect(0, 0, W, H);
     }
     g.restore();
+    drawHoldPic2(g, h);
     const font = `"${h.font}", "Segoe UI", Inter, system-ui, sans-serif`;
     const now = new Date();
     let big, small;
@@ -1769,7 +1808,7 @@
   /* slide designer: drag items on the preview, style each one, set the background and the clock */
   function openHoldDesigner() {
     const h = ensureHold();
-    let sel = 'title', tab = 'items', raf = 0, drag = null;
+    let sel = 'title', tab = 'items', raf = 0, drag = null, bgN = 1;
     const pv = el('canvas', { width: 960, height: 540, class: 'hold-stage' });
     const side = el('div', { class: 'hd-side' });
     const done = () => { changed(); drawHold(); };
@@ -1780,19 +1819,89 @@
       g.drawImage(holdCanvas, 0, 0, 960, 540);
       const b = (rt.holdBoxes || []).find(x => x.id === sel);
       if (b && tab === 'items') { g.strokeStyle = '#38bdf8'; g.lineWidth = 2; g.setLineDash([6, 4]); g.strokeRect(b.x / 2 - 4, b.y / 2 - 4, b.w / 2 + 8, b.h / 2 + 8); g.setLineDash([]); }
+      const b2 = tab === 'bg' && bgN === 2 && holdPic2Box(h);
+      if (b2) {   // the second picture: a frame, and corners to pull
+        g.strokeStyle = '#38bdf8'; g.lineWidth = 2; g.setLineDash([6, 4]); g.strokeRect(b2.x / 2, b2.y / 2, b2.w / 2, b2.h / 2); g.setLineDash([]);
+        for (const [x, y] of corners(b2)) { g.fillStyle = '#38bdf8'; g.fillRect(x / 2 - 6, y / 2 - 6, 12, 12); g.strokeStyle = '#fff'; g.strokeRect(x / 2 - 6, y / 2 - 6, 12, 12); }
+      }
       raf = requestAnimationFrame(paint);
+    };
+    // corners of the second picture's frame, kept inside the slide so they can always be reached
+    const corners = b => [[b.x, b.y], [b.x + b.w, b.y], [b.x + b.w, b.y + b.h], [b.x, b.y + b.h]].map(([x, y]) => [clamp(x, 14, 1906), clamp(y, 14, 1066)]);
+    const keepIn = () => { const p = h.pic2, b = holdPic2Box(h); if (!b) return; p.x = Math.round(clamp(p.x, 60 - b.w / 2, 1860 + b.w / 2)); p.y = Math.round(clamp(p.y, 60 - b.h / 2, 1020 + b.h / 2)); };
+    const pic2At = (x, y) => { // what the mouse is on: a corner (0…3), 'in', or null
+      const b = holdPic2Box(h); if (!b) return null;
+      if (tab === 'bg' && bgN === 2) { const i = corners(b).findIndex(([cx, cy]) => Math.abs(x - cx) < 24 && Math.abs(y - cy) < 24); if (i >= 0) return i; }
+      return x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h ? 'in' : null;
     };
     const pos = ev => { const r = pv.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width * 1920, (ev.clientY - r.top) / r.height * 1080]; };
     pv.addEventListener('pointerdown', ev => {
-      const [x, y] = pos(ev);
+      const [x, y] = pos(ev), on2 = pic2At(x, y);
+      const take2 = () => {
+        const p = h.pic2, b = holdPic2Box(h); tab = 'bg'; bgN = 2;
+        drag = { pic2: on2, x, y, ex: p.x, ey: p.y, b }; pv.setPointerCapture(ev.pointerId); draw(); [drag.x, drag.y] = pos(ev); // (another page of settings may have moved the slide a little)
+      };
+      if (on2 !== null && tab === 'bg') { take2(); return; } // (on the Background page the picture comes before the texts on it)
       const hit = [...(rt.holdBoxes || [])].reverse().find(b => x >= b.x - 10 && x <= b.x + b.w + 10 && y >= b.y - 10 && y <= b.y + b.h + 10);
-      if (!hit) return;
+      if (!hit) { if (on2 !== null) take2(); return; }
       sel = hit.id; tab = 'items'; const e = E();
-      drag = { x, y, ex: e.x, ey: e.y }; pv.setPointerCapture(ev.pointerId); draw();
+      drag = { x, y, ex: e.x, ey: e.y }; pv.setPointerCapture(ev.pointerId); draw(); [drag.x, drag.y] = pos(ev);
     });
-    pv.addEventListener('pointermove', ev => { if (!drag) return; const [x, y] = pos(ev), e = E(); e.x = Math.round(drag.ex + x - drag.x); e.y = Math.round(drag.ey + y - drag.y); drawHold(); });
+    pv.addEventListener('pointermove', ev => {
+      const [x, y] = pos(ev);
+      if (!drag) {
+        const o = pic2At(x, y), txt = (rt.holdBoxes || []).some(b => x >= b.x - 10 && x <= b.x + b.w + 10 && y >= b.y - 10 && y <= b.y + b.h + 10);
+        pv.style.cursor = (txt && (tab !== 'bg' || o === null)) || o === 'in' ? 'move' : o === null ? 'default' : o % 2 ? 'nesw-resize' : 'nwse-resize'; return;
+      }
+      if (drag.pic2 !== undefined) {
+        const p = h.pic2, b = drag.b;
+        if (drag.pic2 === 'in') { p.x = Math.round(drag.ex + x - drag.x); p.y = Math.round(drag.ey + y - drag.y); }
+        else { // a corner: the opposite one stays where it is, the shape stays the same
+          const i = drag.pic2, sx = i === 1 || i === 2 ? 1 : -1, sy = i >= 2 ? 1 : -1, r = b.h / b.w;
+          const w = clamp(Math.round(b.w + ((x - drag.x) * sx + (y - drag.y) * sy * r) / (1 + r * r)), 60, 4800);
+          p.w = w; p.x = Math.round(drag.ex + sx * (w - b.w) / 2); p.y = Math.round(drag.ey + sy * (w - b.w) * r / 2);
+        }
+        keepIn(); drawHold(); return;
+      }
+      const e = E(); e.x = Math.round(drag.ex + x - drag.x); e.y = Math.round(drag.ey + y - drag.y); drawHold(); });
     pv.addEventListener('pointerup', () => { if (drag) { drag = null; done(); draw(); } });
+    let wheelT = 0;
+    pv.addEventListener('wheel', ev => { // the wheel over the second picture: larger / smaller
+      if (tab !== 'bg' || bgN !== 2 || pic2At(...pos(ev)) === null) return;
+      ev.preventDefault(); h.pic2.w = clamp(Math.round(h.pic2.w * (ev.deltaY < 0 ? 1.04 : 1 / 1.04)), 60, 4800); keepIn(); done();
+      clearTimeout(wheelT); wheelT = setTimeout(draw, 250);
+    }, { passive: false });
     const colorIn = (label, value, fn) => el('label', { class: 'inline' }, el('input', { type: 'color', value, oninput: e => fn(e.target.value) }), label);
+    // Background → Picture 2
+    const drawPic2 = imgs => {
+      const p = Object.assign(HOLD_PIC2(), h.pic2), st = p.file ? rt.files.get(p.file) : null;
+      h.pic2 = p;
+      const use = id => { const first = !p.file; p.file = id; p.on = true; if (first) { p.x = 960; p.y = 540; } done(); draw(); setTimeout(drawHold, 400); setTimeout(() => { drawHold(); if (side.isConnected && tab === 'bg' && bgN === 2 && !drag) draw(); }, 1500); };
+      const sl = (label, k, min, max, step, reset, f) => slider({ label, min, max, step, value: p[k], reset, fmt: f, onInput: v => { p[k] = v; done(); } });
+      const pc = v => `${Math.round(v * 100)}%`, off = v => v ? pc(v) : 'off';
+      put(side,
+        el('div', { class: 'field' }, el('span', null, 'Second picture'), el('div', { class: 'row' },
+          select([['', '— none —'], ...imgs.map(f => [f.id, f.name])], p.file, v => { if (v) use(v); else { p.file = ''; done(); draw(); } }, { class: 'grow' }),
+          el('button', { class: 'btn small primary', onclick: async () => { const a2 = await addFiles(); const i = a2.find(f => f.kind === 'image'); if (i) use(i.id); else if (a2.length) toast('That file is not a picture. Use JPG or PNG.', 'error'); } }, 'Import picture…'))),
+        p.file ? el('div', { class: st && st.ok ? 'status-ok' : 'status-bad', style: 'font-size:.9em;margin:-4px 0 10px' }, st ? (st.ok ? `✓ Picture loaded (${st.text})` : `✗ ${st.text}`) : '✗ Picture file not found — import it again') : null,
+        !p.file ? el('div', { class: 'muted' }, 'It lies on the first picture, under the texts. Drag it with the mouse on the slide, pull a corner or turn the wheel to change its size.') : el('div', null,
+          check(' Show the second picture', p.on !== false, v => { p.on = v; done(); }),
+          sl('Darken', 'dim', 0, 0.9, 0.01, 0, pc),
+          sl('Blur', 'blur', 0, 20, 1, 0, v => v ? `${v}` : 'off'),
+          slider({ label: 'Size', min: 0.03, max: 2.5, step: 0.01, value: p.w / 1920, reset: 700 / 1920, fmt: pc, onInput: v => { p.w = Math.round(v * 1920); done(); } }),
+          slider({ label: 'Move left / right', min: -0.5, max: 1.5, step: 0.005, value: p.x / 1920, reset: 0.5, fmt: v => `${Math.round(v * 100)}`, onInput: v => { p.x = Math.round(v * 1920); done(); } }),
+          slider({ label: 'Move up / down', min: -0.5, max: 1.5, step: 0.005, value: p.y / 1080, reset: 0.5, fmt: v => `${Math.round(v * 100)}`, onInput: v => { p.y = Math.round(v * 1080); done(); } }),
+          sl('Edge fade', 'fade', 0, 1, 0.01, 0, off),
+          el('div', { class: 'field' }, el('span', null, 'Which edges fade'), select([['all', 'All edges'], ['left', 'Left edge'], ['right', 'Right edge'], ['top', 'Top edge'], ['bottom', 'Bottom edge']], p.fadeSide, v => { p.fadeSide = v; if (!p.fade) p.fade = 0.5; done(); draw(); })),
+          sl('See-through', 'opacity', 0.05, 1, 0.01, 1, pc),
+          sl('Round corners', 'round', 0, 100, 1, 0, v => v ? `${v}` : 'off'),
+          el('div', { style: 'margin:6px 0' }, check(' Shadow', !!p.shadow, v => { p.shadow = v; done(); })),
+          el('div', { class: 'row wrap', style: 'gap:8px;margin-top:8px' },
+            el('button', { class: 'btn small', onclick: () => { p.x = 960; p.y = 540; done(); draw(); } }, 'To the centre'),
+            el('button', { class: 'btn small', onclick: () => { const im = holdImg(p.file); if (!im) return; p.w = Math.ceil(Math.max(1920, 1080 * im.naturalWidth / im.naturalHeight)); p.x = 960; p.y = 540; done(); draw(); } }, 'Fill the slide'),
+            el('button', { class: 'btn small danger', onclick: () => { h.pic2 = null; done(); draw(); } }, 'Remove this picture')),
+          el('div', { class: 'muted', style: 'font-size:.85em;margin-top:8px' }, 'Drag the picture on the slide; pull a corner or turn the mouse wheel to change its size.')));
+    };
     const draw = () => {
       side.innerHTML = '';
       put(side, el('div', { class: 'tabs' }, [['items', '✏ Text & items'], ['bg', '🖼 Background'], ['clock', '🕘 Clock']].map(([k, t]) => el('button', { class: 'tab' + (tab === k ? ' sel' : ''), onclick: () => { tab = k; draw(); } }, t))));
@@ -1849,7 +1958,9 @@
             colorIn('Accent', h.accent || '#d4a24c', v => { h.accent = v; done(); })));
       } else if (tab === 'bg') {
         const imgs = show.files.filter(f => f.kind === 'image'), st = h.bgFile ? rt.files.get(h.bgFile) : null;
-        put(side,
+        put(side, el('div', { class: 'row', style: 'gap:6px;margin-bottom:10px' }, [[1, 'Picture 1 (background)'], [2, h.pic2 && h.pic2.file ? 'Picture 2 (on top)' : '+ Picture 2']].map(([n, t]) => el('button', { class: 'btn small hd-pic' + (bgN === n ? ' primary' : ''), onclick: () => { bgN = n; draw(); } }, t))));
+        if (bgN === 2) drawPic2(imgs);
+        else put(side,
           el('div', { class: 'field' }, el('span', null, 'Background picture'), el('div', { class: 'row' },
             select([['', '— none (use colours) —'], ...imgs.map(f => [f.id, f.name])], h.bgFile, v => { h.bgFile = v; done(); draw(); }, { class: 'grow' }),
             el('button', { class: 'btn small primary', onclick: async () => { const a2 = await addFiles(); const i = a2.find(f => f.kind === 'image'); if (i) { h.bgFile = i.id; done(); } else if (a2.length) toast('That file is not a picture. Use JPG or PNG.', 'error'); draw(); } }, 'Import picture…'))),
@@ -7692,6 +7803,7 @@
     if (SV().start.videoId === f.id) SV().start.videoId = '';
     if (SV().end.videoId === f.id) SV().end.videoId = '';
     if (SV().hold.bgFile === f.id) SV().hold.bgFile = '';
+    if (SV().hold.pic2 && SV().hold.pic2.file === f.id) SV().hold.pic2 = null;
     show.pics.forEach(p2 => { if (p2.fileId === f.id) { p2.fileId = ''; engine.removeWeb(p2.id); } });
     syncRoleShots();
     changed(); refreshAll();
@@ -8747,5 +8859,5 @@
   function markGlitch() { logEvent('MARK', '>>> F9 pressed: glitch seen on screen / YouTube <<<'); logFlush(); toast('Marked in the log ✓ (F9)', 'ok'); }
   document.addEventListener('keydown', e => { if (e.key === 'F9') { e.preventDefault(); markGlitch(); } });
   startServiceLog();
-  window.__live = { Feed, engine, mixer, get show() { return show; }, settings, rt, take, takeShot, setPreview, addFiles, deckStep, refreshAll, startService, endService, showHold, toggleLabel, setBlack, toggleWeb, markGlitch, logFlush, switchEngine, NAT, goLive, togglePic, VSTR, vstSync, openDynamics, openSettings, openServiceEdit, openHoldDesigner, openMixer, openShortcuts, inputSettings, openYouTube, setLanguage, MIDI, midiMessage, tickerAir, CH, openChapters, chMark, PL, plApplyView, plRefresh, tcSetView, curLayout, startRecAudio, stopRecAudio, mixer };
+  window.__live = { Feed, engine, mixer, get show() { return show; }, settings, rt, take, takeShot, setPreview, addFiles, deckStep, refreshAll, startService, endService, showHold, toggleLabel, setBlack, toggleWeb, markGlitch, logFlush, switchEngine, NAT, goLive, togglePic, VSTR, vstSync, openDynamics, openSettings, openServiceEdit, openHoldDesigner, openMixer, openShortcuts, inputSettings, openYouTube, setLanguage, MIDI, midiMessage, tickerAir, CH, openChapters, chMark, PL, plApplyView, plRefresh, tcSetView, curLayout, startRecAudio, stopRecAudio, mixer, drawHold };
 })();
