@@ -1844,7 +1844,8 @@ window.I18N_RU = {
     "Bottom edge": "Нижний край",
     "To the centre": "В центр",
     "Fill the slide": "На весь слайд",
-    "Drag the picture on the slide; pull a corner or turn the mouse wheel to change its size.": "Перетаскивайте картинку по слайду; размер — за угол или колёсиком мыши."
+    "Drag the picture on the slide; pull a corner or turn the mouse wheel to change its size.": "Перетаскивайте картинку по слайду; размер — за угол или колёсиком мыши.",
+    "AUTO WORDS off: only you put the words on the stream and take them off.": "АВТО-СЛОВА выключены: слова в эфир ставите и убираете только вы."
   },
   tpl: [
     ["“{0}” not found — using the Windows default for now", "«{0}» не найдено — пока используется устройство Windows по умолчанию"],

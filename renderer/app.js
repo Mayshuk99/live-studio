@@ -5237,6 +5237,10 @@
         else { if (grp) SPA.off = grp; SPA.to = ''; }
       }
     }
+    // AUTO WORDS off: the operator puts the words on the stream and takes them off, nothing here does — also when
+    // SoftProjector clears its words or goes to the translation. (What was going back is forgotten, so turning it on
+    // again does not pull the words away either.)
+    if (!a.on) { SPA.to = ''; SPA.goneAt = 0; if (!w) SPA.off = ''; return; }
     // why AUTO WORDS did not switch — said once per song / chapter (toast + log), so the operator knows what to change
     const why = msg => {
       const k = grp + '|' + msg;
@@ -5249,6 +5253,8 @@
     }
     if (spAutoWants(w)) {
       SPA.goneAt = 0;
+      // (turned on while the words are already on the stream: from here on they also go back by themselves)
+      if (shotHas(prog, src) && !SPA.to) { SPA.to = progId; if (!getShot(SPA.from)) SPA.from = SPA.lastCam; }
       if (SPA.off === grp || shotHas(prog, src)) return;
       // (before START SERVICE too, as long as a camera is live: the holding screen is not a camera shot anyway)
       if (rt.service === 'opening' || rt.service === 'closing') return why('the opening or closing video is playing.');
@@ -5278,7 +5284,7 @@
     d.classList.toggle('ok', heard);
     d.title = heard ? T(`SoftProjector Pro found on ${SPW.host || '?'}`) : T('SoftProjector Pro not heard — it needs 3.0.92 or newer with “Work together with Live Studio” on, and Live Studio allowed in Windows Firewall.');
   }, 1000);
-  function awToggle() { const a = spAuto(); a.on = !a.on; changed(); awPaint(); toast(a.on ? 'AUTO WORDS on: songs and confirmed Bible verses go on the stream by themselves.' : 'AUTO WORDS off: switch to the words by hand.', a.on ? 'ok' : ''); }
+  function awToggle() { const a = spAuto(); a.on = !a.on; changed(); awPaint(); toast(a.on ? 'AUTO WORDS on: songs and confirmed Bible verses go on the stream by themselves.' : 'AUTO WORDS off: only you put the words on the stream and take them off.', a.on ? 'ok' : ''); }
   if (S.onSoftProjector) S.onSoftProjector(m => {
     SPW.at = Date.now(); SPW.host = m.host || m.from || '';
     const w = m.words && typeof m.words === 'object' ? m.words : null, key = w ? `${w.kind}|${w.title}` : '';
@@ -5306,7 +5312,7 @@
     else if (!SPV.v && SPV.gone && now - SPV.goneAt < 3000) ended = SPV.gone;                  // stopped / finished
     if (!ended || SPV.done === ended || c.videoBack === false || !onAir || engine.trans) return;
     const w = now - SPW.at < 6000 ? SPW.words : null;
-    if (w && (w.kind === 'song' || w.kind === 'bible')) return;                               // the words come next: stay
+    if (w && (w.kind === 'song' || w.kind === 'bible' || !spAuto().on)) return;               // the words come next: stay
     SPV.done = ended;
     const back = [SPA.from, SPA.lastCam, SV().start.cameraShot].find(id => id && isCamShot(getShot(id), src));
     if (!back) return;
