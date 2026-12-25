@@ -51,6 +51,7 @@
     saveShow: async obj => ls.set('ls.show', obj),
     loadSettings: async () => ls.get('ls.settings') || {},
     saveSettings: async obj => ls.set('ls.settings', obj),
+    saveOne: async (k, v) => { const o = ls.get('ls.settings') || {}; o[k] = v; ls.set('ls.settings', o); return true; },
     // tests can hand over files and documents (window.__pickNext, window.__importDoc, window.__convert)
     importDoc: async (p, onProgress) => window.__importDoc ? window.__importDoc(p, onProgress) : { error: 'Slides need the installed app.' },
     convertMedia: async (p, onPct, kind) => window.__convert ? window.__convert(p, kind) : { error: 'Converting needs the installed app.' },

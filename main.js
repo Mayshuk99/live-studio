@@ -526,6 +526,15 @@ ipcMain.handle('settings:save', (e, obj) => {
   return true;
 });
 
+// one switch, written at once (the rest of the file, keys included, stays exactly as it is — or as it is about to be written)
+ipcMain.handle('settings:one', (e, k, v) => {
+  if (k !== 'autoWordsOn' || typeof v !== 'boolean') return false;
+  const w = jsonWrites.get(settingsFile()), wait = w && (w.next || w.cur);
+  let s = null; try { s = wait ? JSON.parse(wait) : readJSON(settingsFile(), fs.existsSync(settingsFile()) ? null : {}); } catch (err) { /* */ }
+  if (!s) throw new Error('settings not readable');
+  s[k] = v; writeJSONSoon(settingsFile(), s); return true;
+});
+
 /* files: video, pictures, sound, documents (see media-import.js) */
 const MI = require('./media-import');
 function pdftoppmPath() {

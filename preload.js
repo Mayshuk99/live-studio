@@ -46,6 +46,7 @@ contextBridge.exposeInMainWorld('studio', {
   saveShow: obj => ipcRenderer.invoke('show:save', obj),
   loadSettings: () => ipcRenderer.invoke('settings:load'),
   saveSettings: obj => ipcRenderer.invoke('settings:save', obj),
+  saveOne: (k, v) => ipcRenderer.invoke('settings:one', k, v),
   setDirty: d => ipcRenderer.send('app:dirty', !!d),
   onSaveRequest: fn => ipcRenderer.on('app:save', () => fn()),
   saved: ok => ipcRenderer.send('app:saved', !!ok),
