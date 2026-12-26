@@ -5338,7 +5338,7 @@
        SHOW WORDS NOW  lit = words are on the stream. Press: what SoftProjector shows now goes on / comes off. It turns
                        itself off with the next song, so the next one waits again */
   const SPN_ID = 'sp-words';
-  const SPN = { url: '', from: '', fromAt: 0, openAt: 0, show: '', hide: '', auto: false, verse: '', verseAt: 0, goneAt: 0, vis: false, grp: '', views: [] };
+  const SPN = { url: '', from: '', fromAt: 0, openAt: 0, show: '', hide: '', auto: false, verse: '', verseAt: 0, goneAt: 0, vis: false, block: '', pend: false, grp: '', views: [] };
   const spNet = () => !!SPW.net && spCfg().via !== 'cable';
   const spWords = () => (Date.now() - SPW.at < 6000 ? SPW.words : null);
   const spGrp = w => (w ? w.group || `${w.kind}|${w.title}` : '');
@@ -5351,6 +5351,27 @@
     S.webOpen(SPN_ID, { url, width: 1920, height: 1080, fps: 30, zoom: 1, transparent: true });
   }
   function spnClose() { if (!SPN.url) return; SPN.url = ''; SPN.vis = false; closeWeb(SPN_ID); }
+  /* What the words must not cover: while one of these is on the stream they wait, and come (back) by themselves when it is
+     gone — a slide, video or picture shot (e.g. the donation slide before a song), the ticker, a name or title at the
+     bottom, a picture over the bottom of the image. '' = nothing in the way */
+  const labelInWay = L => { const d = L && L.data; if (!d || !(L.target > 0 || L.alpha > 0.08)) return false; const D = window.LiveEngine.labelDesign(d); return !/^t/.test(D.position || ''); };
+  function spnBlock(prog, src) {
+    if (engine.isBlack) return 'black';
+    if (shotHas(prog, src)) return 'cable';                       // its video input is on air: the words are in that picture already
+    if (!isCamShot(prog, src)) return 'slide';
+    if (rt.tkOn || engine.tickerOn()) return 'ticker';
+    for (const p2 of show.pics) if (engine.webVisible(p2.id)) {
+      const q = picRect(p2), ox = Math.min(q[0] + q[2], 0.96) - Math.max(q[0], 0.04), oy = Math.min(q[1] + q[3], 0.96) - Math.max(q[1], 0.7);
+      if (ox > 0 && oy > 0 && ox * oy > 0.2 * 0.92 * 0.26) return 'picture';      // (a logo in a corner is not in the way)
+    }
+    for (const L of engine.labels.values()) if (labelInWay(L)) return 'name';
+    return '';
+  }
+  // SHOW WORDS NOW takes a name or title that is in the way off
+  function spnNamesOff() {
+    if (rt.speakerId && engine.labelVisible(SPK)) hideSpeaker();
+    for (const L of show.labels) if (engine.labelVisible(L.id) && labelInWay(engine.labels.get(L.id))) setLabelVisible(L.id, false);
+  }
   function spnTick() {
     if (!spNet()) { spnClose(); return; }
     const now = Date.now(), url = `http://${SPN.from}:${SPW.net.port}/words`, st = rt.webStatus.get(SPN_ID);
@@ -5374,9 +5395,10 @@
     }
     // a verse that went on by itself comes off again when it has been up long enough (operators forget Esc)
     const max = a.verseMax != null ? +a.verseMax : 60, over = !!(SPN.auto && max > 0 && SPN.verseAt && now - SPN.verseAt > max * 1000);
-    const free = isCamShot(prog, src) && !rt.tkOn && !engine.tickerOn() && rt.service !== 'opening' && rt.service !== 'closing';
-    const can = !engine.isBlack && !shotHas(prog, src);      // (its video input is on air: the words are in that picture already)
-    const vis = can && !!((SPN.show && (!w || SPN.show === grp)) || (SPN.auto && a.on && free && !over && SPN.hide !== (grp || SPN.grp)));
+    const block = SPN.block = spnBlock(prog, src);
+    const wantsMan = !!(SPN.show && (!w || SPN.show === grp)), wantsAuto = !!(SPN.auto && a.on && !over && SPN.hide !== (grp || SPN.grp) && rt.service !== 'opening' && rt.service !== 'closing');
+    const vis = !block && (wantsMan || wantsAuto);
+    SPN.pend = !!(w && block && (wantsMan || wantsAuto));      // chosen, waits until the way is free
     if (vis && w && !SPN.verseAt) SPN.verseAt = now;
     if (vis !== SPN.vis) {
       SPN.vis = vis; engine.setWeb(spnWeb(), vis);
@@ -5388,12 +5410,14 @@
     const w = spWords(), grp = spGrp(w);
     if (on) {
       if (!w) return toast('SoftProjector shows no words right now.');
-      SPN.show = grp; SPN.grp = grp; SPN.hide = '';
+      SPN.show = grp; SPN.grp = grp; SPN.hide = ''; spnNamesOff();
+      const b = spnBlock(getShot(engine.trans ? engine.trans.to : engine.programId), spSource());
+      if (b === 'slide' || b === 'cable') toast('The words go on by themselves when a camera is live.', 'ok'); else if (b === 'ticker' || b === 'picture') toast('The words go on by themselves when the ticker or picture is gone.', 'ok');
     } else { SPN.show = ''; SPN.auto = false; SPN.hide = grp || SPN.grp; }
     logEvent('WORDS', `${on ? 'on' : 'off'} by hand${w ? `: ${w.title || w.kind}` : ''}`);
     spnTick(); spnPaint();
   }
-  const spnToggle = () => { if (!spNet()) return toast('The words do not come over the network yet: in SoftProjector, Settings → Live Studio → “Send the words over the network”.', 'warn'); spnShow(!SPN.vis); };
+  const spnToggle = () => { if (!spNet()) return toast('The words do not come over the network yet: in SoftProjector, Settings → Live Studio → “Send the words over the network”.', 'warn'); spnShow(!(SPN.vis || (SPN.show && SPN.show === spGrp(spWords())))); };
   // the panel
   RENDER.words = body => {
     body.innerHTML = '';
@@ -5429,6 +5453,7 @@
     set(n.title, w ? `${w.kind === 'bible' ? '📖' : '🎵'} ${w.title || w.text || ''}` : '');
     set(n.sub, T(!w ? (spAuto().on ? 'Verses go on by themselves. Songs wait for you.' : 'AUTO is off: everything by hand.')
       : SPN.vis ? (SPN.show ? 'You put it on.' : 'Went on by itself.')
+      : SPN.pend ? (SPN.block === 'name' ? 'Goes on when the name is gone.' : SPN.block === 'slide' || SPN.block === 'cable' ? 'Goes on when a camera is live.' : 'Goes on when the way is free.')
       : w.kind !== 'bible' ? 'The projector is showing it. It waits for you.'
       : SPN.over ? 'Came off by itself: it was up long enough.'
       : SPN.hide ? 'You took it off.'
@@ -5497,14 +5522,15 @@
   }
   function wordsToPreview() {
     const w = spWords(), src = spSource();
-    return !!(wdCfg().view === 'preview' && spNet() && spAuto().on && w && !SPN.vis && SPW.dismissed !== SPW.key && SPN.hide !== spGrp(w) && !SPN.over
+    return !!(wdCfg().view === 'preview' && spNet() && spAuto().on && w && !SPN.vis && SPW.dismissed !== SPW.key && SPN.hide !== spGrp(w) && !SPN.over && !SPN.show && !SPN.auto && !SPN.block
       && !rt.armedSpk && !rt.armedGfx && !rt.armedTk && !rt.tkOn && !engine.isBlack && !engine.trans
       && isCamShot(getShot(engine.programId), src) && Date.now() - (rt.pvPickAt || 0) > 60000);
   }
   // words are up and wait for the operator (not taken off by hand, not “Not now”, not a verse that had its time)
   function spnWaiting() {
     const w = spWords();
-    return !!(spNet() && spAuto().on && w && !SPN.vis && Date.now() - SPW.since > 2500 && SPW.dismissed !== SPW.key && SPN.hide !== spGrp(w) && !SPN.over);
+    return !!(spNet() && spAuto().on && w && !SPN.vis && Date.now() - SPW.since > 2500 && SPW.dismissed !== SPW.key && SPN.hide !== spGrp(w) && !SPN.over
+      && !SPN.show && !SPN.auto && (!SPN.block || SPN.block === 'name'));      // (a slide, the ticker … is on: shown on purpose, no flashing)
   }
   function wdTick() {
     const apart = POP.has('words') || curLayout().some(p => p.id === 'words' && !p.hidden), view = wdCfg().view, want = view === 'window' && spNet() && !apart;
@@ -5517,7 +5543,7 @@
     // the two buttons under Preview are there while the words come over the network
     if (rt.bodies && rt.bodies.monitors && spNet() !== !!$('#swBtn')) refresh('monitors');
     const flash = spnWaiting(); for (const n of SPN.views) n.root.classList.toggle('flash', flash);
-    const sb = $('#swBtn'); if (sb) { sb.classList.toggle('flash', flash); sb.classList.toggle('on', !!SPN.vis); }
+    const sb = $('#swBtn'); if (sb) { sb.classList.toggle('flash', flash); sb.classList.toggle('on', !!SPN.vis); sb.classList.toggle('pend', !!SPN.pend); setText(sb, SPN.pend ? 'WORDS WAIT…' : 'SHOW WORDS NOW'); }
     if (wdBox) {
       wdBox.classList.toggle('flash', flash); wdBox.classList.toggle('live', !!(SPN.vis && spWords()));
       const t = T(SPN.vis && spWords() ? 'ON THE STREAM' : spWords() ? 'NOT ON THE STREAM' : ''); if (wdBox.__st.textContent !== t) wdBox.__st.textContent = t;
@@ -5585,7 +5611,7 @@
     const onPurpose = !rt.tkOn && !engine.tickerOn() && (isCamShot(progNow, spSource()) || !progNow);
     const grpNow = SPW.words ? (SPW.words.group || `${SPW.words.kind}|${SPW.words.title}`) : '';
     // (nor when the operator took the camera back from the words by hand: kept until the next song / chapter)
-    const want = spAuto().on && c.popup !== false && now - SPW.at < 6000 && SPW.words && (rt.live || rt.rec) && now - SPW.since > 2500 && SPW.dismissed !== SPW.key && spOnStream() !== true && onPurpose && SPA.off !== grpNow && !(spNet() && (SPN.hide === grpNow || SPN.over));
+    const want = spAuto().on && c.popup !== false && now - SPW.at < 6000 && SPW.words && (rt.live || rt.rec) && now - SPW.since > 2500 && SPW.dismissed !== SPW.key && spOnStream() !== true && onPurpose && SPA.off !== grpNow && !(spNet() && (SPN.hide === grpNow || SPN.over || SPN.show || SPN.auto || SPN.block === 'picture'));
     if (!want) { if (SPW.box) { SPW.box.remove(); SPW.box = null; } return; }
     const src = spSource(), shot = src ? (show.shots.find(x => !x.role && x.main.source === src) || show.shots.find(x => !x.role && shotHas(x, src))) : null;
     const net = spNet(), sig = net + SPW.key + '|' + (shot ? shot.id : '') + '|' + !!src + '|' + !!(SPW.words && SPW.words.confirmed);

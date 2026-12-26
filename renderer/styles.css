@@ -1107,3 +1107,4 @@ body.pop-body .modal { position: fixed; }
 .trans-bar.words-row .tb-mid > .btn.ghost, .trans-bar.words-row .keychip { display: none; } .trans-bar.words-row .tb-mid .btn { padding-left: 13px !important; padding-right: 13px !important; }
 .trans-bar.words-row .mini-audio { margin-left: 4px; padding-left: 8px; } .trans-bar.words-row .mini-audio .tbtn { padding-left: 6px !important; padding-right: 6px !important; min-width: 0 !important; width: auto !important; } .trans-bar.words-row .trans-sel { max-width: 120px; }
 @media (max-width: 1800px) { .trans-bar.words-row .tb-mid { padding-left: 4px; gap: 5px; } .trans-bar.words-row .trans-sel { max-width: 92px; } .trans-bar.words-row .trans-gap { width: 6px; } }
+.sw-btn { min-width: 150px; } .sw-btn.pend { background: #3b2a06; border-color: #f0a020; border-style: dashed; color: #f6b73c; }

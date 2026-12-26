@@ -1894,7 +1894,13 @@ window.I18N_RU = {
     "A small window over the dashboard": "Небольшое окно поверх панелей",
     "Only the buttons and the pop-up": "Только кнопки и всплывающее окошко",
     "SoftProjector’s words on the live shot — TAKE or SHOW WORDS NOW puts them on": "Слова SoftProjector поверх кадра в эфире — TAKE или ПОКАЗАТЬ СЛОВА выведет их",
-    "In Preview while they wait — TAKE or SHOW WORDS NOW puts them on": "В Preview, пока ждут, — TAKE или ПОКАЗАТЬ СЛОВА выведет их"
+    "In Preview while they wait — TAKE or SHOW WORDS NOW puts them on": "В Preview, пока ждут, — TAKE или ПОКАЗАТЬ СЛОВА выведет их",
+    "The words go on by themselves when a camera is live.": "Слова выйдут сами, когда в эфире будет камера.",
+    "The words go on by themselves when the ticker or picture is gone.": "Слова выйдут сами, когда уйдёт бегущая строка или картинка.",
+    "WORDS WAIT…": "СЛОВА ЖДУТ…",
+    "Goes on when the name is gone.": "Выйдет, когда уйдёт имя.",
+    "Goes on when a camera is live.": "Выйдет, когда в эфире будет камера.",
+    "Goes on when the way is free.": "Выйдет, когда освободится место."
   },
   tpl: [
     ["“{0}” not found — using the Windows default for now", "«{0}» не найдено — пока используется устройство Windows по умолчанию"],
