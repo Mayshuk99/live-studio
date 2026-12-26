@@ -1036,3 +1036,19 @@ body.pop-body .modal { position: fixed; }
 .btn-lbl, .btn-lbl2 { margin-left: 6px; }
 @media (max-width: 2000px) { .top-actions .btn-lbl2 { display: none; } }
 @media (max-width: 1800px) { .top-actions .btn-lbl { display: none; } .top-actions { gap: 6px; } .top-actions .btn { padding-left: 10px; padding-right: 10px; } .top-actions .live-btn { min-width: 100px; } }
+
+/* the Words panel (1.77): SoftProjector's words over the network */
+.wd { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.wd-pv { position: relative; border: 2px solid var(--line); border-radius: 8px; overflow: hidden; background: #000; }
+.wd-pv canvas { width: 100%; aspect-ratio: 16 / 9; display: block; }
+.wd-pv.wait { border-color: var(--amber); } .wd-pv.live { border-color: var(--red); }
+.wd-tag { position: absolute; left: 6px; top: 6px; font-size: calc(11px * var(--scale)); font-weight: 800; letter-spacing: .04em; padding: 3px 7px; border-radius: 5px; background: #3f3f46; color: #fff; }
+.wd-pv.wait .wd-tag { background: var(--amber); color: #1a1205; } .wd-pv.live .wd-tag { background: var(--red); }
+.wd-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.wd-btn { display: flex; align-items: center; justify-content: center; gap: 9px; padding: 12px 10px; font-size: 1.02em; font-weight: 800; white-space: normal; }
+.wd-led { flex: 0 0 auto; width: 10px; height: 10px; border-radius: 50%; background: #52525b; }
+.wd-btn.on { background: #14532d; border-color: var(--green); color: #fff; } .wd-btn.on .wd-led { background: var(--green); }
+.wd-btn.on + .wd-btn.on, .wd-btn:nth-child(2).on { background: var(--red-deep); border-color: var(--red); } .wd-btn:nth-child(2).on .wd-led { background: #fff; }
+.wd-now b, .wd-now span { display: block; overflow: hidden; text-overflow: ellipsis; } .wd-now b { white-space: nowrap; } .wd-now span { font-size: .85em; color: var(--muted); }
+.wd-warn { font-size: .85em; color: var(--amber); }
+@container (max-width: 330px) { .wd { grid-template-columns: minmax(0, 1fr); } }

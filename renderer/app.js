@@ -108,6 +108,7 @@
     speakers: { title: 'People', hint: 'click = preview, then TAKE · double-click = on screen now' },
     labels: { title: 'Titles & Graphics', hint: 'click = Preview, then TAKE · double-click = on air now' },
     quick: { title: 'Translation & Logo' }, // (no hint: the title needs the room; the buttons say it when pointed at)
+    words: { title: 'Words', hint: 'from SoftProjector' },
     ticker: { title: 'Ticker', hint: 'running text along the picture' },
     inputs: { title: 'Cameras & Files' },
     editor: { title: 'Shot Framing', hint: 'zoom and move the picture' },
@@ -5195,7 +5196,8 @@
   const shotHas = (sh, src) => !!(sh && src && (sh.main.source === src || (sh.pip && sh.pip.enabled && sh.pip.source === src)));
   // is SoftProjector's picture in the live shot? (null: no input chosen for it)
   function spOnStream() {
-    const src = spSource(); if (!src) return null;
+    if (spNet() && SPN.vis) return true;
+    const src = spSource(); if (!src) return spNet() ? false : null;
     return !engine.isBlack && shotHas(getShot(engine.trans ? engine.trans.to : engine.programId), src);
   }
   const SPW = { at: 0, host: '', words: null, key: '', since: 0, dismissed: '', box: null };
@@ -5246,6 +5248,8 @@
         else { if (grp) SPA.off = grp; SPA.to = ''; }
       }
     }
+    // the words come over the network (1.77): they are laid over the camera (spnTick), no shot is switched
+    if (spNet()) { SPA.to = ''; SPA.goneAt = 0; if (!w) SPA.off = ''; return; }
     // AUTO WORDS off: the operator puts the words on the stream and takes them off, nothing here does — also when
     // SoftProjector clears its words or goes to the translation. (What was going back is forgotten, so turning it on
     // again does not pull the words away either.)
@@ -5293,9 +5297,12 @@
     d.classList.toggle('ok', heard);
     d.title = heard ? T(`SoftProjector Pro found on ${SPW.host || '?'}`) : T('SoftProjector Pro not heard — it needs 3.0.92 or newer with “Work together with Live Studio” on, and Live Studio allowed in Windows Firewall.');
   }, 1000);
-  function awToggle() { const a = spAuto(); awSet(!a.on); toast(a.on ? 'AUTO WORDS on: songs and confirmed Bible verses go on the stream by themselves.' : 'AUTO WORDS off: SoftProjector switches nothing here. You do everything by hand.', a.on ? 'ok' : ''); }
+  function awToggle() { const a = spAuto(); if (a.on && SPN.vis && !SPN.show) SPN.show = SPN.grp; awSet(!a.on); spnPaint(); toast(a.on && spNet() ? 'AUTO on: Bible verses the pastor says or reads go on the stream by themselves. Songs pop up.' : a.on ? 'AUTO WORDS on: songs and confirmed Bible verses go on the stream by themselves.' : 'AUTO WORDS off: SoftProjector switches nothing here. You do everything by hand.', a.on ? 'ok' : ''); }
   if (S.onSoftProjector) S.onSoftProjector(m => {
     SPW.at = Date.now(); SPW.host = m.host || m.from || '';
+    SPW.net = m.net && +m.net.port > 0 && +m.net.port < 65536 ? { port: +m.net.port } : null;
+    // (on the same computer it is heard from two addresses: the first one is kept while it is heard)
+    if (m.from && (m.from === SPN.from || SPW.at - SPN.fromAt > 10000)) { SPN.from = m.from; SPN.fromAt = SPW.at; }
     const w = m.words && typeof m.words === 'object' ? m.words : null, key = w ? `${w.kind}|${w.title}` : '';
     // the words went after SoftProjector's Live Output kept them its few seconds (F4 / Shift+F4 to the translation):
     // back to the camera at once, not 3 s later
@@ -5311,6 +5318,120 @@
     }
     SPW.words = w;
   });
+  /* ================= SoftProjector's words over the network (1.77) =================
+     SoftProjector Pro 3.4.2+ with “Send the words over the network” on says in its message where its words page is. We
+     open it (see-through, full screen, like a translation page, but not one of the show's own pages) and lay it over the
+     live picture — no video input, no shot to switch to. The Words panel has two toggles:
+       AUTO            (the same as AUTO WORDS) a Bible verse the pastor said or is reading goes on by itself, and off
+                       when it is cleared or has been up long enough; songs pop up and wait
+       SHOW WORDS NOW  lit = words are on the stream. Press: what SoftProjector shows now goes on / comes off. It turns
+                       itself off with the next song, so the next one waits again */
+  const SPN_ID = 'sp-words';
+  const SPN = { url: '', from: '', fromAt: 0, openAt: 0, show: '', hide: '', auto: false, verse: '', verseAt: 0, goneAt: 0, vis: false, grp: '', nodes: null };
+  const spNet = () => !!SPW.net && spCfg().via !== 'cable';
+  const spWords = () => (Date.now() - SPW.at < 6000 ? SPW.words : null);
+  const spGrp = w => (w ? w.group || `${w.kind}|${w.title}` : '');
+  const spnWeb = () => ({ id: SPN_ID, name: 'SoftProjector words', rect: [0, 0, 1, 1], opacity: 1, key: {}, fadeMs: 400 });
+  function spnOpen(url) {
+    SPN.url = url; SPN.openAt = Date.now();
+    if (!rt.webCanvas.has(SPN_ID)) rt.webCanvas.set(SPN_ID, el('canvas', { width: 480, height: 270 }));
+    rt.webBuf.delete(SPN_ID); rt.webStatus.delete(SPN_ID);
+    engine.setRawSource(SPN_ID); engine.setWeb(spnWeb(), false);
+    S.webOpen(SPN_ID, { url, width: 1920, height: 1080, fps: 30, zoom: 1, transparent: true });
+  }
+  function spnClose() { if (!SPN.url) return; SPN.url = ''; SPN.vis = false; closeWeb(SPN_ID); }
+  function spnTick() {
+    if (!spNet()) { spnClose(); return; }
+    const now = Date.now(), url = `http://${SPN.from}:${SPW.net.port}/words`, st = rt.webStatus.get(SPN_ID);
+    if (url !== SPN.url) spnOpen(url);
+    else if (st && !st.ok && now - SPN.openAt > 6000 && now - SPW.at < 6000) spnOpen(url);      // did not load: again while SoftProjector is heard
+    const a = spAuto(), w = spWords(), grp = spGrp(w), src = spSource(), prog = getShot(engine.trans ? engine.trans.to : engine.programId);
+    if (w) {
+      SPN.goneAt = 0;
+      if (SPN.grp !== grp) {                         // another song / chapter: what was chosen for the one before is over
+        if (SPN.show && SPN.show !== grp) SPN.show = '';
+        SPN.hide = ''; SPN.auto = false; SPN.grp = grp;      // (a verse of another chapter has to be heard again)
+      }
+      const verse = w.kind === 'bible' ? `${w.title}|${w.text}` : '';
+      if (verse !== SPN.verse) { if (SPN.over) SPN.auto = false; SPN.verse = verse; SPN.verseAt = 0; }
+      if (!verse) SPN.auto = false;
+      else if (a.on && a.bible && w.confirmed && !SPN.auto && SPN.hide !== grp) { SPN.auto = true; logEvent('WORDS', `${w.title} on by itself (the pastor ${w.how === 'read' ? 'is reading it' : 'said it'})`); }
+    } else {
+      if (!SPN.goneAt) SPN.goneAt = now;
+      // cleared, or a blank slide between two verses of a song: over after 3 s (cleared in SoftProjector: at once)
+      if (now - SPN.goneAt >= (SPW.afterLinger ? 300 : 3000)) { SPN.show = ''; SPN.hide = ''; SPN.auto = false; SPN.grp = ''; SPN.verse = ''; }
+    }
+    // a verse that went on by itself comes off again when it has been up long enough (operators forget Esc)
+    const max = a.verseMax != null ? +a.verseMax : 60, over = !!(SPN.auto && max > 0 && SPN.verseAt && now - SPN.verseAt > max * 1000);
+    const free = isCamShot(prog, src) && !rt.tkOn && !engine.tickerOn() && rt.service !== 'opening' && rt.service !== 'closing';
+    const can = !engine.isBlack && !shotHas(prog, src);      // (its video input is on air: the words are in that picture already)
+    const vis = can && !!((SPN.show && (!w || SPN.show === grp)) || (SPN.auto && a.on && free && !over && SPN.hide !== (grp || SPN.grp)));
+    if (vis && w && !SPN.verseAt) SPN.verseAt = now;
+    if (vis !== SPN.vis) {
+      SPN.vis = vis; engine.setWeb(spnWeb(), vis);
+      if (over && !vis) logEvent('WORDS', `${(w && w.title) || 'verse'} off by itself after ${max} s`);
+    }
+    SPN.over = over;
+  }
+  function spnShow(on) {
+    const w = spWords(), grp = spGrp(w);
+    if (on) {
+      if (!w) return toast('SoftProjector shows no words right now.');
+      SPN.show = grp; SPN.grp = grp; SPN.hide = '';
+    } else { SPN.show = ''; SPN.auto = false; SPN.hide = grp || SPN.grp; }
+    logEvent('WORDS', `${on ? 'on' : 'off'} by hand${w ? `: ${w.title || w.kind}` : ''}`);
+    spnTick(); spnPaint();
+  }
+  const spnToggle = () => { if (!spNet()) return toast('The words do not come over the network yet: in SoftProjector, Settings → Live Studio → “Send the words over the network”.', 'warn'); spnShow(!SPN.vis); };
+  // the panel
+  RENDER.words = body => {
+    body.innerHTML = '';
+    const n = SPN.nodes = {
+      cv: el('canvas', { width: 480, height: 270 }), tag: el('div', { class: 'wd-tag' }), title: el('b', { translate: 'no' }), sub: el('span'), warn: el('div', { class: 'wd-warn hidden' }),
+      auto: el('button', { class: 'btn wd-btn', onclick: awToggle, title: 'AUTO: a Bible verse goes on the stream by itself when the pastor says or reads it, and comes off by itself. Songs pop up and wait for you.' }, el('span', { class: 'wd-led' }), 'AUTO'),
+      now: el('button', { class: 'btn wd-btn', onclick: spnToggle, title: 'What SoftProjector shows now goes on the stream — press again to take it off. Lit = words are on the stream.' }, el('span', { class: 'wd-led' }), 'SHOW WORDS NOW')
+    };
+    n.pv = el('div', { class: 'wd-pv' }, n.cv, n.tag);
+    put(body, el('div', { class: 'wd' }, n.pv, el('div', { class: 'wd-side' }, n.auto, n.now, el('div', { class: 'wd-now' }, n.title, n.sub), n.warn)));
+    spnPaint();
+  };
+  function spnPaint() {
+    const n = SPN.nodes; if (!n || !n.pv.isConnected) return;
+    const w = spWords(), net = spNet(), heard = Date.now() - SPW.at < 6000, st = rt.webStatus.get(SPN_ID);
+    const set = (e, t) => { if (e.textContent !== t) e.textContent = t; };
+    n.pv.className = 'wd-pv ' + (SPN.vis && w ? 'live' : w ? 'wait' : '');
+    set(n.tag, T(SPN.vis && w ? 'ON THE STREAM' : w ? 'NOT ON THE STREAM' : 'NO WORDS'));
+    n.auto.classList.toggle('on', !!spAuto().on); n.now.classList.toggle('on', !!SPN.vis); n.now.disabled = !net;
+    set(n.title, w ? `${w.kind === 'bible' ? '📖' : '🎵'} ${w.title || w.text || ''}` : '');
+    set(n.sub, T(!w ? (spAuto().on ? 'Verses go on by themselves. Songs wait for you.' : 'AUTO is off: everything by hand.')
+      : SPN.vis ? (SPN.show ? 'You put it on.' : 'Went on by itself.')
+      : w.kind !== 'bible' ? 'The projector is showing it. It waits for you.'
+      : SPN.over ? 'Came off by itself: it was up long enough.'
+      : SPN.hide ? 'You took it off.'
+      : !spAuto().on ? 'AUTO is off: everything by hand.' : w.confirmed ? 'Waits for a camera shot.' : 'Waits until the pastor says or reads it.'));
+    const why = !heard ? 'SoftProjector Pro is not heard on the network.' : !net ? (spCfg().via === 'cable' ? 'The words come over the video input (Settings → SoftProjector Pro).' : 'In SoftProjector: Settings → Live Studio → “Send the words over the network”.') : st && !st.ok && !/^Loading/.test(st.text) ? 'The words page does not open: allow SoftProjector Pro in Windows Firewall on the projector computer.' : '';
+    set(n.warn, T(why)); n.warn.classList.toggle('hidden', !why);
+    // the live picture with the words on it — also while they are not on the stream
+    // (in an animation frame, right after the engine drew: between two frames the picture is gone from the graphics card)
+    if (SPN.raf) return;
+    SPN.raf = requestAnimationFrame(() => {
+      SPN.raf = 0;
+      const g = n.cv.getContext('2d'), c = rt.webCanvas.get(SPN_ID);
+      try { g.drawImage(engine.canvas, 0, 0, 480, 270); if (spNet() && spWords() && !SPN.vis && c && c.width) g.drawImage(c, 0, 0, 480, 270); } catch (e) { /* not drawn yet */ }
+    });
+  }
+  setInterval(() => { try { spnTick(); } catch (e) { /* */ } }, 200);
+  setInterval(() => { try { spnPaint(); } catch (e) { /* */ } }, 250);
+  // the panel comes into the layout by itself the first time SoftProjector sends its words over the network (once; not
+  // while streaming or recording) — after that it stays where you put it or hid it
+  setInterval(() => {
+    if (settings.wordsPanel || !spNet() || rt.live || rt.rec || ['opening', 'running', 'closing'].includes(rt.service)) return;
+    const p = curLayout().find(x => x.id === 'words'); if (!p) return;
+    settings.wordsPanel = true;
+    if (p.hidden) { p.w = 4; p.h = 3; if (curLayout().some(q => !q.hidden && q.x !== undefined)) layPlace(p); p.hidden = false; renderGrid(); }
+    saveSettings();
+  }, 2000);
+
   // SoftProjector's video on the stream: when it ends, fade back to the camera that was on before
   function spVideoTick() {
     const c = spCfg(), src = spSource(), now = Date.now();
@@ -5370,10 +5491,10 @@
     const onPurpose = !rt.tkOn && !engine.tickerOn() && (isCamShot(progNow, spSource()) || !progNow);
     const grpNow = SPW.words ? (SPW.words.group || `${SPW.words.kind}|${SPW.words.title}`) : '';
     // (nor when the operator took the camera back from the words by hand: kept until the next song / chapter)
-    const want = spAuto().on && c.popup !== false && now - SPW.at < 6000 && SPW.words && (rt.live || rt.rec) && now - SPW.since > 2500 && SPW.dismissed !== SPW.key && spOnStream() !== true && onPurpose && SPA.off !== grpNow;
+    const want = spAuto().on && c.popup !== false && now - SPW.at < 6000 && SPW.words && (rt.live || rt.rec) && now - SPW.since > 2500 && SPW.dismissed !== SPW.key && spOnStream() !== true && onPurpose && SPA.off !== grpNow && !(spNet() && (SPN.hide === grpNow || SPN.over));
     if (!want) { if (SPW.box) { SPW.box.remove(); SPW.box = null; } return; }
     const src = spSource(), shot = src ? (show.shots.find(x => !x.role && x.main.source === src) || show.shots.find(x => !x.role && shotHas(x, src))) : null;
-    const sig = SPW.key + '|' + (shot ? shot.id : '') + '|' + !!src + '|' + !!(SPW.words && SPW.words.confirmed);
+    const net = spNet(), sig = net + SPW.key + '|' + (shot ? shot.id : '') + '|' + !!src + '|' + !!(SPW.words && SPW.words.confirmed);
     if (SPW.box && SPW.box.__sig === sig) { if (SPW.box.parentNode !== popHost()) popHost().append(SPW.box); return; }
     if (SPW.box) SPW.box.remove();
     const w = SPW.words;
@@ -5382,7 +5503,8 @@
       el('div', { class: 'muted', style: 'margin-bottom:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, `${w.title ? w.title + ' — ' : ''}${w.text || ''}`),
       w.kind === 'bible' && spAuto().on && spAuto().bible && !w.confirmed ? el('div', { style: 'font-size:.85em;margin:-4px 0 8px;color:#e8c27a' }, 'Not switched by itself: the listener has not heard the pastor say or read this verse.') : null,
       el('div', { class: 'row', style: 'gap:8px' },
-        shot ? el('button', { class: 'btn small primary', onclick: () => { takeShot(shot.id, 'auto'); SPW.box && SPW.box.remove(); SPW.box = null; } }, `Show them: take “${shot.name}”`)
+        net ? el('button', { class: 'btn small primary', onclick: () => { spnShow(true); SPW.box && SPW.box.remove(); SPW.box = null; } }, 'SHOW WORDS NOW')
+        : shot ? el('button', { class: 'btn small primary', onclick: () => { takeShot(shot.id, 'auto'); SPW.box && SPW.box.remove(); SPW.box = null; } }, `Show them: take “${shot.name}”`)
           : el('button', { class: 'btn small', onclick: () => openSettings('softprojector') }, src ? 'No shot has SoftProjector’s input — make one' : 'Choose SoftProjector’s input…'),
         el('button', { class: 'btn small', onclick: () => { SPW.dismissed = SPW.key; SPW.box && SPW.box.remove(); SPW.box = null; } }, 'Not now')));
     SPW.box.__sig = sig;
@@ -8103,6 +8225,9 @@
       el('h3', { id: 'set-softprojector' }, 'SoftProjector Pro'),
       el('div', { class: 'muted', style: 'font-size:.85em;margin-bottom:8px' }, 'Live Studio and SoftProjector Pro (the projection program) on the same network tell each other what they show: SoftProjector’s stage display shows LIVE IN … / LIVE ON AIR by itself from the opening video, its “Words on stream” light shows whether the words are on the stream, and a pop-up here says when SoftProjector shows words that are not on the stream. The first time, allow Live Studio when Windows Firewall asks.'),
       el('div', { class: 'field' }, el('span', null, 'Its words come in on'), select([['', '— choose the input —'], ...show.cameras.map(c2 => [c2.id, c2.name || c2.id])], spSource(), v => { spCfg().source = v; changed(); })),
+      el('div', { class: 'field' }, el('span', null, 'Words over the network'), select([['auto', 'When SoftProjector sends them (no video input needed)'], ['cable', 'Never — only the video input']], spCfg().via === 'cable' ? 'cable' : 'auto', v => { spCfg().via = v; changed(); })),
+      el('div', { class: 'field' }, el('span', null, 'A verse that went on by itself comes off after'), select([[0, 'Only when it is cleared'], [30, '30 seconds'], [45, '45 seconds'], [60, '1 minute'], [90, '1½ minutes'], [120, '2 minutes'], [180, '3 minutes']], spAuto().verseMax != null ? +spAuto().verseMax : 60, v => { spAuto().verseMax = +v; changed(); })),
+      el('div', { class: 'muted', style: 'font-size:.85em;margin-bottom:6px' }, 'Over the network the words lie over your cameras: see the Words panel (AUTO, SHOW WORDS NOW). Songs never go on by themselves then.'),
       check(' Pop up when SoftProjector shows words that are not on the stream (while streaming or recording)', spCfg().popup !== false, v => { spCfg().popup = v; changed(); }),
       check(' Count down SoftProjector’s video (time left) in a pop-up here', spCfg().videoPop !== false, v => { spCfg().videoPop = v; changed(); }),
       check(' When SoftProjector’s video ends while its input is on the stream, fade back to the camera', spCfg().videoBack !== false, v => { spCfg().videoBack = v; changed(); }),
@@ -8228,6 +8353,7 @@
     A('cut', 'Switching', 'Cut — instant switch', 'Ctrl+KeyC', () => take('cut'));
     A('ftb', 'Switching', 'Fade to black / back', 'KeyB', () => setBlack(!engine.isBlack));
     A('autoWords', 'Switching', 'AUTO WORDS on / off (SoftProjector’s words on the stream by themselves)', '', awToggle);
+    A('wordsNow', 'Switching', 'SHOW WORDS NOW (SoftProjector’s words over the network: on / off)', '', spnToggle);
     A('nextShot', 'Switching', 'Next shot into Preview', 'ArrowRight', () => stepPreview(1));
     A('prevShot', 'Switching', 'Previous shot into Preview', 'ArrowLeft', () => stepPreview(-1));
     A('startService', 'Service', 'START SERVICE', 'Ctrl+KeyS', startService);
@@ -8325,7 +8451,7 @@
   const gkOn = () => settings.globalKeys && typeof settings.globalKeys === 'object' ? settings.globalKeys : (settings.globalKeys = {});
   const deckOn = () => settings.deck !== false;
   // what a key says: the shot's / person's / title's own name, or a short name for the action
-  const DECK_SHORT = { autoWords: 'AUTO WORDS', deckAuto: 'Slide show', take: 'TAKE', cut: 'CUT', ftb: 'Fade to black', nextShot: 'Next shot', prevShot: 'Previous shot', startService: 'START SERVICE', endService: 'END SERVICE', hold: 'Holding screen', hideAll: 'Hide all', ticker: 'Ticker', deckNext: 'Next slide', deckPrev: 'Previous slide', goLive: 'Go live', endLive: 'End stream', rec: 'Recording' };
+  const DECK_SHORT = { autoWords: 'AUTO WORDS', wordsNow: 'SHOW WORDS', deckAuto: 'Slide show', take: 'TAKE', cut: 'CUT', ftb: 'Fade to black', nextShot: 'Next shot', prevShot: 'Previous shot', startService: 'START SERVICE', endService: 'END SERVICE', hold: 'Holding screen', hideAll: 'Hide all', ticker: 'Ticker', deckNext: 'Next slide', deckPrev: 'Previous slide', goLive: 'Go live', endLive: 'End stream', rec: 'Recording' };
   function deckPublish() {
     if (!S || !S.deckState) return;
     let list;
@@ -8355,6 +8481,7 @@
         case 'ticker': st = rt.tkOn ? 'on' : rt.armedTk ? 'cue' : ''; break;
         case 'ftb': st = engine.isBlack ? 'on' : ''; break;
         case 'autoWords': st = spAuto().on ? 'on' : ''; break;
+        case 'wordsNow': st = SPN.vis ? 'on' : ''; break;
         case 'goLive': case 'endLive': st = rt.live ? 'on' : ''; break;
         case 'rec': st = rt.rec ? 'on' : ''; break;
         case 'recAudio': st = rt.arec ? 'on' : ''; break;
