@@ -5191,7 +5191,7 @@
     if (!S.serviceStatus) return;
     const o = roleShot('open'), f = o && rt.files.get(o.main.source), v = f && f.el;
     const left = rt.service === 'opening' && v && isFinite(v.duration) ? Math.max(0, v.duration - v.currentTime) : null;
-    S.serviceStatus({ phase: rt.service || 'hold', left, paused: !!(left != null && v.paused), live: !!rt.live, rec: !!rt.rec, words: spOnStream() });
+    S.serviceStatus({ phase: rt.service || 'hold', left, paused: !!(left != null && v.paused), live: !!rt.live, rec: !!rt.rec, words: spOnStream(), tr: trOnAir() });
   }, 500);
 
   /* ---- SoftProjector Pro's words: it tells us when it shows words (songs, Bible, text). Its picture comes in on one of
@@ -5205,6 +5205,25 @@
     return g ? g.id : '';
   }
   const shotHas = (sh, src) => !!(sh && src && (sh.main.source === src || (sh.pip && sh.pip.enabled && sh.pip.source === src)));
+  /* Our own translation page on the stream (1.78): SoftProjector 3.4.7+ hears it and puts its words (the ones that come
+     over the network) beside the pastor above the translation; without it they are at the bottom. Which page is one: on a
+     translation button, or named like one, or lying across the bottom of the picture. sp = how high it goes, in %; the
+     languages from its name (“RU → EN”). null = none */
+  const TR_LANG = t => (/^(ru|рус)/i.test(t) ? 'ru' : /^(en|англ)/i.test(t) ? 'en' : /^(ua|uk|укр)/i.test(t) ? 'uk' : '');
+  function trOnAir() {
+    const quick = (show.quick && show.quick.tr) || [];
+    let out = null;
+    for (const w of show.webs) {
+      if (!engine.webVisible(w.id)) continue;
+      const b = quick.find(x => x.id === w.id), name = [b && b.label, w.name].filter(Boolean).join(' | '), r = Array.isArray(w.rect) ? w.rect : [0, 0, 1, 1];
+      const low = r[1] >= 0.4 && r[2] >= 0.5 && r[1] + r[3] > 0.75;
+      if (!b && !low && !/translat|перевод|переклад|subtitle|субтитр/i.test(`${name} ${w.url || ''}`)) continue;
+      const d = /(ru|рус|en|англ|ua|uk|укр)[а-яёіїє a-z]{0,12}(?:→|->|–|—|-|>|to|на)\s*(ru|рус|en|англ|ua|uk|укр)/i.exec(name);
+      out = { sp: r[1] >= 0.4 ? Math.round((1 - r[1]) * 100) : 34, from: d ? TR_LANG(d[1]) : '', to: d ? TR_LANG(d[2]) : '' };
+      if (b) break;
+    }
+    return out;
+  }
   // is SoftProjector's picture in the live shot? (null: no input chosen for it)
   function spOnStream() {
     if (spNet() && SPN.vis) return true;

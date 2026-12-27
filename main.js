@@ -879,9 +879,10 @@ ipcMain.on('svc:status', (e, st) => {
   const msg = { app: 'live-studio', v: 1, id: svc.id, host: require('os').hostname(), phase,
     left: typeof st.left === 'number' && isFinite(st.left) ? Math.round(st.left * 10) / 10 : null, paused: !!st.paused, live: !!st.live, rec: !!st.rec,
     words: typeof st.words === 'boolean' ? st.words : null,
+    tr: st.tr && typeof st.tr === 'object' ? { sp: Math.max(0, Math.min(100, +st.tr.sp || 0)), from: String(st.tr.from || '').slice(0, 2), to: String(st.tr.to || '').slice(0, 2) } : null,   // our translation page is on the stream
     rc: remote.on ? remote.port : undefined };   // remote control from SoftProjector is on: its port
   rcSvc = { phase, left: msg.left, paused: msg.paused, live: msg.live, rec: msg.rec, words: msg.words };
-  const key = JSON.stringify([phase, msg.paused, msg.live, msg.rec, msg.words, msg.rc]);
+  const key = JSON.stringify([phase, msg.paused, msg.live, msg.rec, msg.words, msg.tr, msg.rc]);
   spListen();
   if (key === svc.last && phase !== 'opening' && phase !== 'closing' && now - svc.lastAt < 2000) return;
   svc.last = key; svc.lastAt = now; msg.seq = ++svc.seq;
