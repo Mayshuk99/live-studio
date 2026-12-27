@@ -2,6 +2,14 @@
    exact: English text → Russian; tpl: texts with changing parts ({0}, {1}…). */
 window.I18N_RU = {
   exact: {
+    "A shot of its own: the camera with the words on it (the dashboard stays as it is)": "Отдельный кадр: камера со словами (панель остаётся как была)",
+    "Over any camera shot, with SHOW WORDS NOW and the words in Preview": "Поверх любого кадра с камерой, с кнопкой SHOW WORDS NOW и словами в предпросмотре",
+    " SoftProjector’s words on this shot (they come over the network)": " Слова SoftProjector на этом кадре (приходят по сети)",
+    "+ Make a shot with the words": "+ Создать кадр со словами",
+    "In any shot’s editor: “SoftProjector’s words on this shot”. Songs wait for you; font, size and languages are set in SoftProjector (Settings → Live Studio).": "В редакторе любого кадра: «Слова SoftProjector на этом кадре». Песни ждут вас; шрифт, размер и языки — в SoftProjector (Настройки → Live Studio).",
+    "New shot at the end of the row:": "Новый кадр в конце ряда:",
+    "Take it when SoftProjector’s words should be on the stream.": "Возьмите его, когда слова SoftProjector должны быть в эфире.",
+    "Make the shot with the words and take it": "Создать кадр со словами и взять его",
     "Double-click to reset": "Двойной щелчок — сбросить",
     "Drag up / down · Shift = fine · double-click = reset": "Тяните вверх / вниз · Shift = точно · двойной щелчок = сброс",
     "Type a value and press Enter": "Введите значение и нажмите Enter",

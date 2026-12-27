@@ -765,6 +765,7 @@
       if (this.trans) { addShot(shot(this.trans.from)); addShot(shot(this.trans.to)); }
       addShot(shot(this.previewId));
       for (const [id, w] of this.webs) if (w.alpha > 0 || w.target > 0) need.add(w.data.src || id);
+      if (this.wordsLayer && this.webs.has(this.wordsLayer)) need.add(this.wordsLayer);
       if (this.previewCue && this.previewCue.webId) { const w = this.webs.get(this.previewCue.webId); if (w) need.add(w.data.src || this.previewCue.webId); }
       // thumbnails + small source views are refreshed a couple at a time, in turn, so no frame has to do them all
       // Each one is refreshed about 3 times a second (still pictures every few seconds), only while it is on screen,
@@ -825,7 +826,9 @@
         const cw0 = this.previewCue && this.previewCue.webId && this.webs.get(this.previewCue.webId);
         // a still picture (holding slide, logo, colour bars…) is not redrawn 60 times a second: only when it changes
         const tkCue = !!(this.previewCue && this.previewCue.ticker);
-        const pvKey = !ps || cw0 || tkCue || (PL && PL.data && PL.dirty) || !this._still(ps) ? null
+        // the shot with SoftProjector's words on it shows them in Preview too
+        const wl = !cued && ps && ps.spWords && this.wordsLayer ? this.webs.get(this.wordsLayer) : null;
+        const pvKey = !ps || cw0 || wl || tkCue || (PL && PL.data && PL.dirty) || !this._still(ps) ? null
           : [psId, cued ? 1 : 0, pw, this.zebra ? 1 : 0, PL && PL.data ? JSON.stringify(PL.data) : '', ...this._layers(ps, false).map(L => { const so = this.sources.get(L.source); return so ? so.ver || 0 : -1; }), JSON.stringify(ps.main), JSON.stringify(ps.pip || null), JSON.stringify(ps.green || null), this.matteId === psId ? 1 : 0].join('|');
         if (pvKey && pvKey === this._pvKey && now - this._pvAt < 2000) { /* unchanged */ } else {
         this._pvKey = pvKey; this._pvAt = now; this.stats.pvDraws = (this.stats.pvDraws || 0) + 1;
@@ -840,6 +843,7 @@
         }
         const cw = this.previewCue && this.previewCue.webId && this.webs.get(this.previewCue.webId);
         if (cw) this._drawWebLayer(cw, this.previewCue.webId, 1);
+        if (wl) this._drawWebLayer(wl, this.wordsLayer, 1);
         if (tkCue) this._drawTickerCue(dt);
         this._copyTo(this.previewCtx, pw, ph);
         }
