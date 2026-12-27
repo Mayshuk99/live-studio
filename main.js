@@ -1011,6 +1011,44 @@ function webClose(id) {
   const w = webPages.get(id);
   if (w) { try { w.win.destroy(); } catch (e) { /* */ } webPages.delete(id); }
 }
+// A translation page without words (1.80): its dark bar stood there empty — between the last sentence and “Song” (up to
+// half a minute), before the first words, while it connects — and then with only “Song” in it. This runs in the page:
+// nothing to read (or only “Song”) for 0.9 s → it fades out; words → at once in again. A page with a big picture, video or
+// canvas is left alone. The same code is in SoftProjector Pro (compositor.js, WEB_HUSH)
+const webHush = String.raw`(function (hideSong) {
+  if (window.__spHush) return; window.__spHush = 1;
+  var STATUS = /^\W*([A-Z0-9]{6,12}\s*[·•|]\s*[a-z]{2}|en|ru|uk|ua|connected\s*[—–-]+\s*waiting\b.{0,60}|(re)?connecting|session ended\s*[—–-].{0,60})\W*$/i;
+  var SONG = /^\W*(songs?|singing|music|песня|песни|пение|музыка|пісня|спів|♪+)\W*$/i;
+  var root = document.documentElement, off = false, since = 0;
+  function shown(e) {
+    for (var o = 1; e && e !== root; e = e.parentElement) { var c = getComputedStyle(e); if (c.display === 'none' || c.visibility !== 'visible') return false; o *= +c.opacity; if (o < 0.06) return false; }
+    return true;
+  }
+  function look() {
+    var b = document.body; if (!b) return '?';
+    var big = b.querySelectorAll('canvas,video,img,svg,iframe,object,embed'), A = innerWidth * innerHeight * 0.15;
+    for (var i = 0; i < big.length && i < 60; i++) { var r = big[i].getBoundingClientRect(); if (r.width * r.height > A && shown(big[i])) return '?'; }
+    var w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT), n, k = 0, out = [], g = document.createRange();
+    while ((n = w.nextNode()) && ++k < 3000) {
+      var t = n.nodeValue.replace(/\s+/g, ' ').trim(), p = n.parentElement;
+      if (!t || !p || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|TITLE)$/.test(p.tagName)) continue;
+      g.selectNodeContents(n); var q = g.getBoundingClientRect();
+      if (q.width < 1 || q.height < 1 || q.bottom < 0 || q.top > innerHeight || q.right < 0 || q.left > innerWidth || !shown(p)) continue;
+      out.push(t);
+    }
+    if (!out.length && [].some.call(b.querySelectorAll('*'), function (e) { return e.shadowRoot; })) return '?';
+    if (!out.length) { var el = b.querySelectorAll('*'); for (i = -1; i < el.length && i < 300; i++) { var e = i < 0 ? b : el[i]; if (/url\(/.test(getComputedStyle(e).backgroundImage)) { r = e.getBoundingClientRect(); if (r.width * r.height > A && shown(e)) return '?'; } } }
+    var words = out.filter(function (t) { return !STATUS.test(t) && (t.match(/\p{L}/gu) || []).length >= 2; });
+    return hideSong && words.length && SONG.test(words.join(' ')) ? '' : words.join(' ');
+  }
+  function tick() {
+    var t = '?'; try { t = look(); } catch (e) { /* as it was */ }
+    if (t) { since = 0; if (off) { off = false; root.style.transition = 'opacity .25s ease-in-out'; root.style.opacity = ''; } return; }
+    if (!since) since = Date.now();
+    if (!off && Date.now() - since >= 900) { off = true; root.style.transition = 'opacity .35s ease-in-out'; root.style.setProperty('opacity', '0', 'important'); }
+  }
+  setInterval(tick, 250); tick();
+})`;
 function webOpen(id, cfg) {
   webClose(id);
   const width = Math.max(64, Math.min(3840, Math.round(cfg.width || 1920)));
@@ -1054,6 +1092,7 @@ function webOpen(id, cfg) {
     if (cfg.css) c += cfg.css;
     if (c) wc.insertCSS(c).catch(() => {});
     if (cfg.zoom) wc.setZoomFactor(Math.max(0.25, Math.min(5, cfg.zoom)));
+    if (id !== 'sp-words') wc.executeJavaScript(webHush + '(true)').catch(() => {});
   };
   wc.on('dom-ready', css);
   wc.on('did-finish-load', () => { entry.needFull = true; wc.invalidate(); webSend('web:status', { id, ok: true, text: 'Loaded' }); });
