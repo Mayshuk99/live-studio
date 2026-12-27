@@ -5622,7 +5622,7 @@
     // the two buttons under Preview are there while the words come over the network
     if (rt.bodies && rt.bodies.monitors && spNet() !== !!$('#swBtn')) refresh('monitors');
     const flash = spnWaiting(); for (const n of SPN.views) n.root.classList.toggle('flash', flash);
-    const sb = $('#swBtn'); if (sb) { sb.classList.toggle('flash', flash); sb.classList.toggle('on', !!SPN.vis); sb.classList.toggle('pend', !!SPN.pend); setText(sb, SPN.pend ? 'WORDS WAIT…' : 'SHOW WORDS NOW'); }
+    const sb = $('#swBtn'); if (sb) { sb.classList.toggle('flash', flash); sb.classList.toggle('on', !!SPN.vis); sb.classList.toggle('pend', !!SPN.pend); if (!SPN.pend) sb.style.minWidth = ''; else if (!sb.style.minWidth) sb.style.minWidth = sb.offsetWidth + 'px'; setText(sb, SPN.pend ? 'WORDS WAIT…' : 'SHOW WORDS NOW'); }
     if (wdBox) {
       wdBox.classList.toggle('flash', flash); wdBox.classList.toggle('live', !!(SPN.vis && spWords()));
       const t = T(SPN.vis && spWords() ? 'ON THE STREAM' : spWords() ? 'NOT ON THE STREAM' : ''); if (wdBox.__st.textContent !== t) wdBox.__st.textContent = t;
@@ -7931,12 +7931,14 @@
     drawMaster(MA); drawMonMeter(MA, monMeterMain, 'left', m0.limiter ? lim : null);
     try { rtaStep(); } catch (e) { if (!rt.rtaErr) { rt.rtaErr = 1; console.error(e); logEvent('AUDIO', 'RTA: ' + e.message); } }
     for (const b of document.querySelectorAll('.tbtn[data-akey="limiter"]')) {
-      const t = T(m0.limiter && lim >= 0.3 ? `LIMIT −${lim.toFixed(1)}` : 'LIMIT');
+      // under the monitors there is no room for both: only the number, in the same width — a longer text made the row two
+      // lines high and the pictures over it jumped each time the limiter worked (26 Dec)
+      const row = !!b.closest('.words-row, .with-words'), t = T(m0.limiter && lim >= 0.3 ? `${row ? '' : 'LIMIT '}−${lim.toFixed(1)}` : 'LIMIT');
       if (b.textContent !== t) b.textContent = t;
       b.classList.toggle('working', m0.limiter && lim >= 0.3); b.classList.toggle('hard', m0.limiter && lim > 6);
     }
     for (const b of document.querySelectorAll('.tbtn[data-akey="dyn"]')) {
-      const t = T(cmp >= 0.3 ? `DYN −${cmp.toFixed(1)}` : 'DYN');
+      const row = !!b.closest('.words-row, .with-words'), t = T(cmp >= 0.3 ? `${row ? '' : 'DYN '}−${cmp.toFixed(1)}` : 'DYN');
       if (b.textContent !== t) b.textContent = t;
       b.classList.toggle('working', cmp >= 0.3);
     }
