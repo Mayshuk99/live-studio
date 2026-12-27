@@ -5198,12 +5198,13 @@
   // SoftProjector Pro (the projection program) follows the service: it shows LIVE IN … / LIVE ON AIR on its stage
   // display by itself. Twice a second the service state and the opening video's time left go to the desktop app,
   // which tells the local network (UDP 47390).
-  setInterval(() => {
+  setInterval(() => svcTell(), 500);
+  function svcTell() {
     if (!S.serviceStatus) return;
     const o = roleShot('open'), f = o && rt.files.get(o.main.source), v = f && f.el;
     const left = rt.service === 'opening' && v && isFinite(v.duration) ? Math.max(0, v.duration - v.currentTime) : null;
-    S.serviceStatus({ phase: rt.service || 'hold', left, paused: !!(left != null && v.paused), live: !!rt.live, rec: !!rt.rec, words: spOnStream(), tr: trOnAir() });
-  }, 500);
+    S.serviceStatus({ phase: rt.service || 'hold', left, paused: !!(left != null && v.paused), live: !!rt.live, rec: !!rt.rec, words: spOnStream(), tr: trOnAir(), keep: SPN.keep || undefined });
+  }
 
   /* ---- SoftProjector Pro's words: it tells us when it shows words (songs, Bible, text). Its picture comes in on one of
      the inputs (capture card / NDI); when that input is not in the live shot while it shows words and we stream or
@@ -5372,6 +5373,8 @@
       if (w && (w.kind === 'song' || w.kind === 'bible') && ['opening', 'running'].includes(rt.service)) chAdd(w.kind, w.title);
     }
     SPW.words = w;
+    if (!w || !w.lingering) SPN.keep = false;
+    SPW.until = w && +w.left > 0 ? Date.now() + Math.min(60000, +w.left) : 0;      // (SoftProjector took them off its screens and keeps them here a little longer)
   });
   /* ================= SoftProjector's words over the network (1.77) =================
      SoftProjector Pro 3.4.2+ with “Send the words over the network” on says in its message where its words page is. We
@@ -5382,7 +5385,7 @@
        SHOW WORDS NOW  lit = words are on the stream. Press: what SoftProjector shows now goes on / comes off. It turns
                        itself off with the next song, so the next one waits again */
   const SPN_ID = 'sp-words';
-  const SPN = { url: '', from: '', fromAt: 0, openAt: 0, show: '', hide: '', auto: false, verse: '', verseAt: 0, goneAt: 0, vis: false, block: '', pend: false, grp: '', views: [] };
+  const SPN = { url: '', from: '', fromAt: 0, openAt: 0, show: '', hide: '', auto: false, verse: '', verseAt: 0, goneAt: 0, vis: false, keep: false, block: '', pend: false, grp: '', views: [] };
   /* How the words that come over the network are shown (1.79):
        'shot'  (default) a shot of its own: the camera with the words on it (shot.spWords). The operators take it like the
                shot with SoftProjector's input before; on any other shot there are no words. Nothing else changes on the
@@ -5611,6 +5614,36 @@
     return !!(spNet() && spAuto().on && w && !SPN.vis && Date.now() - SPW.since > 2500 && SPW.dismissed !== SPW.key && SPN.hide !== spGrp(w) && !SPN.over
       && !SPN.show && !SPN.auto && (!SPN.block || SPN.block === 'name'));      // (a slide, the ticker … is on: shown on purpose, no flashing)
   }
+  // the words are off SoftProjector's screens and stay here some seconds longer (SoftProjector 3.5.1: Esc on a verse): a
+  // line on SHOW WORDS NOW runs down to show how long
+  const wdLeft = () => (SPN.vis && spWords() && SPW.until && !SPN.keep ? Math.max(0, SPW.until - Date.now()) : 0);
+  // … and a small pop-up with KEEP: SoftProjector is told and keeps sending them, until SHOW WORDS NOW is pressed, a second
+  // Esc there, or new words
+  let wdKeepBox = null;
+  function wdKeepTick() {
+    if (!wdLeft()) { if (wdKeepBox) { wdKeepBox.remove(); wdKeepBox = null; } return; }
+    if (!wdKeepBox) {
+      const bar = el('div', { class: 'wd-keep-line' });
+      wdKeepBox = el('div', { class: 'wd-keep' }, el('div', { class: 'wd-keep-t' }, 'The words are about to go off the stream'), bar,
+        el('button', { class: 'btn primary', onclick: wdKeep }, 'KEEP THE WORDS ON'));
+      wdKeepBox.__bar = bar; popHost().append(wdKeepBox); wdLeave(bar);
+    }
+    wdKeepBox.style.bottom = (SPV.box ? 16 + SPV.box.offsetHeight + 10 : 16) + 'px';
+  }
+  function wdKeep() {
+    const w = spWords(), grp = spGrp(w); if (!w) return;
+    SPN.keep = true; SPN.show = grp; SPN.grp = grp; SPN.hide = '';
+    logEvent('WORDS', `kept on by hand: ${w.title || w.kind}`);
+    svcTell(); wdTick();
+  }
+  function wdLeave(b) {
+    if (!b) return;
+    const ms = wdLeft();
+    if (ms <= 0) { if (b.__leave) { b.__leave.remove(); b.__leave = null; } return; }
+    if (b.__leave && b.__leave.isConnected) return;
+    const l = b.__leave = el('i', { class: 'wd-leave' }); b.append(l);
+    l.animate([{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }], { duration: ms, fill: 'forwards', easing: 'linear' });
+  }
   function wdTick() {
     const apart = POP.has('words') || curLayout().some(p => p.id === 'words' && !p.hidden), view = wdCfg().view, want = view === 'window' && spNet() && !apart;
     // the third screen comes or goes (the rest of the Video panel stays as it is)
@@ -5622,7 +5655,9 @@
     // the two buttons under Preview are there while the words come over the network
     if (rt.bodies && rt.bodies.monitors && spNet() !== !!$('#swBtn')) refresh('monitors');
     const flash = spnWaiting(); for (const n of SPN.views) n.root.classList.toggle('flash', flash);
-    const sb = $('#swBtn'); if (sb) { sb.classList.toggle('flash', flash); sb.classList.toggle('on', !!SPN.vis); sb.classList.toggle('pend', !!SPN.pend); if (!SPN.pend) sb.style.minWidth = ''; else if (!sb.style.minWidth) sb.style.minWidth = sb.offsetWidth + 'px'; setText(sb, SPN.pend ? 'WORDS WAIT…' : 'SHOW WORDS NOW'); }
+    const sb = $('#swBtn'); if (sb) { sb.classList.toggle('flash', flash); sb.classList.toggle('on', !!SPN.vis); sb.classList.toggle('pend', !!SPN.pend); if (!SPN.pend) sb.style.minWidth = ''; else if (!sb.style.minWidth) sb.style.minWidth = sb.offsetWidth + 'px'; setText(sb, SPN.pend ? 'WORDS WAIT…' : 'SHOW WORDS NOW'); wdLeave(sb); }
+    for (const n of SPN.views) wdLeave(n.now);
+    wdKeepTick();
     if (wdBox) {
       wdBox.classList.toggle('flash', flash); wdBox.classList.toggle('live', !!(SPN.vis && spWords()));
       const t = T(SPN.vis && spWords() ? 'ON THE STREAM' : spWords() ? 'NOT ON THE STREAM' : ''); if (wdBox.__st.textContent !== t) wdBox.__st.textContent = t;

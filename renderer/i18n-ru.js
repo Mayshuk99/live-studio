@@ -1862,6 +1862,8 @@ window.I18N_RU = {
     "Words": "Слова",
     "from SoftProjector": "из SoftProjector",
     "AUTO": "АВТО",
+    "The words are about to go off the stream": "Слова сейчас уйдут с трансляции",
+    "KEEP THE WORDS ON": "ОСТАВИТЬ СЛОВА",
     "SHOW WORDS NOW": "ПОКАЗАТЬ СЛОВА",
     "SHOW WORDS": "СЛОВА",
     "AUTO: a Bible verse goes on the stream by itself when the pastor says or reads it, and comes off by itself. Songs pop up and wait for you.": "АВТО: стих Библии сам выходит в эфир, когда пастор его называет или читает, и сам уходит. О песнях всплывает окошко — решаете вы.",
