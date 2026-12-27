@@ -2,6 +2,8 @@
    exact: English text → Russian; tpl: texts with changing parts ({0}, {1}…). */
 window.I18N_RU = {
   exact: {
+    "Translation off — also after the song.": "Перевод выключен — и после песни тоже.",
+    "A song is on the stream — the translation comes on by itself after it.": "В эфире песня — перевод включится сам после неё.",
     "A shot of its own: the camera with the words on it (the dashboard stays as it is)": "Отдельный кадр: камера со словами (панель остаётся как была)",
     "Over any camera shot, with SHOW WORDS NOW and the words in Preview": "Поверх любого кадра с камерой, с кнопкой SHOW WORDS NOW и словами в предпросмотре",
     " SoftProjector’s words on this shot (they come over the network)": " Слова SoftProjector на этом кадре (приходят по сети)",

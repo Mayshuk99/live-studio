@@ -4306,7 +4306,9 @@
     rt.webStatus.set(st.id, st);
     document.querySelectorAll(`[data-web-status="${st.id}"]`).forEach(n => { n.textContent = st.text; n.className = st.ok ? 'muted' : 'status-bad'; });
   });
-  function webWanted(id) {
+  // (1.79) a song on the stream: our translation page goes off by itself and comes back after it — see trSongTick
+  function webWanted(id) { return !(rt.trSong && trPage(show.webs.find(w => w.id === id))) && webAsked(id); }
+  function webAsked(id) {
     if (rt.webManual.has(id)) return true;
     const s2 = getShot(engine.trans ? engine.trans.to : engine.programId);
     return !!(s2 && (s2.webIds || []).includes(id) && !rt.webSuppress.has(id));
@@ -4314,6 +4316,14 @@
   function refreshWebs() { for (const w of show.webs) engine.setWeb(engineWeb(w), webWanted(w.id)); for (const p2 of show.pics) applyPic(p2); refreshWebStates(); }
   function toggleWeb(id) {
     const cfg = show.webs.find(x => x.id === id) || show.pics.find(x => x.id === id);
+    if (rt.trSong && cfg && trPage(cfg)) {        // pressed during a song: what it is after the song
+      if (webAsked(id)) { rt.webManual.delete(id); rt.webSuppress.add(id); toast('Translation off — also after the song.'); }
+      else {
+        for (const b of quickRowOf(id)) if (b.id && b.id !== id) { rt.webManual.delete(b.id); rt.webSuppress.add(b.id); }
+        rt.webManual.add(id); rt.webSuppress.delete(id); toast('A song is on the stream — the translation comes on by itself after it.', 'ok');
+      }
+      return refreshWebs();
+    }
     clearTimeout(rt.labelTimers.get(id)); rt.hideAt.delete(id);
     if (engine.webVisible(id)) { rt.webManual.delete(id); rt.webSuppress.add(id); }
     else {
@@ -5211,20 +5221,32 @@
      translation button, or named like one, or lying across the bottom of the picture. sp = how high it goes, in %; the
      languages from its name (“RU → EN”). null = none */
   const TR_LANG = t => (/^(ru|рус)/i.test(t) ? 'ru' : /^(en|англ)/i.test(t) ? 'en' : /^(ua|uk|укр)/i.test(t) ? 'uk' : '');
+  function trPage(w) {
+    if (!w) return null;
+    const b = ((show.quick && show.quick.tr) || []).find(x => x.id === w.id), name = [b && b.label, w.name].filter(Boolean).join(' | '), r = Array.isArray(w.rect) ? w.rect : [0, 0, 1, 1];
+    const low = r[1] >= 0.4 && r[2] >= 0.5 && r[1] + r[3] > 0.75;
+    if (!b && !low && !/translat|перевод|переклад|subtitle|субтитр/i.test(`${name} ${w.url || ''}`)) return null;
+    const d = /(ru|рус|en|англ|ua|uk|укр)[а-яёіїє a-z]{0,12}(?:→|->|–|—|-|>|to|на)\s*(ru|рус|en|англ|ua|uk|укр)/i.exec(name);
+    return { sp: r[1] >= 0.4 ? Math.round((1 - r[1]) * 100) : 34, from: d ? TR_LANG(d[1]) : '', to: d ? TR_LANG(d[2]) : '', button: !!b };
+  }
   function trOnAir() {
-    const quick = (show.quick && show.quick.tr) || [];
     let out = null;
     for (const w of show.webs) {
-      if (!engine.webVisible(w.id)) continue;
-      const b = quick.find(x => x.id === w.id), name = [b && b.label, w.name].filter(Boolean).join(' | '), r = Array.isArray(w.rect) ? w.rect : [0, 0, 1, 1];
-      const low = r[1] >= 0.4 && r[2] >= 0.5 && r[1] + r[3] > 0.75;
-      if (!b && !low && !/translat|перевод|переклад|subtitle|субтитр/i.test(`${name} ${w.url || ''}`)) continue;
-      const d = /(ru|рус|en|англ|ua|uk|укр)[а-яёіїє a-z]{0,12}(?:→|->|–|—|-|>|to|на)\s*(ru|рус|en|англ|ua|uk|укр)/i.exec(name);
-      out = { sp: r[1] >= 0.4 ? Math.round((1 - r[1]) * 100) : 34, from: d ? TR_LANG(d[1]) : '', to: d ? TR_LANG(d[2]) : '' };
-      if (b) break;
+      const t = engine.webVisible(w.id) && trPage(w);
+      if (t) { out = { sp: t.sp, from: t.from, to: t.to }; if (t.button) break; }
     }
     return out;
   }
+  // a song and the translation are never on the stream together: while a song's words are on it the translation page is
+  // off, and it comes back by itself 3 s after them (a blank slide between two verses does not bring it back), or at once
+  // when a shot without the words or a Bible verse comes
+  function trSongTick() {
+    const w = spWords(), now = Date.now(), prog = getShot(engine.trans ? engine.trans.to : engine.programId);
+    const on = !engine.isBlack && (spNet() ? SPN.vis : hasWords(prog, spSource()));
+    if (on && w && w.kind !== 'bible') { rt.trSongAt = now; if (!rt.trSong) { rt.trSong = true; if (trOnAir()) logEvent('TRANSLATION', 'off by itself while the song is on the stream'); refreshWebs(); } }
+    else if (rt.trSong && (!on || w || now - rt.trSongAt > 3000)) { rt.trSong = false; refreshWebs(); if (trOnAir()) logEvent('TRANSLATION', 'back after the song'); }
+  }
+  setInterval(() => { try { trSongTick(); } catch (e) { /* */ } }, 200);
   // is SoftProjector's picture in the live shot? (null: no input chosen for it)
   function spOnStream() {
     if (spNet() && SPN.vis) return true;
