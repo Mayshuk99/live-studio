@@ -17,6 +17,7 @@ type Base struct {
 	Green      *Green // green screen: this picture keyed over Green.Bg
 	Pip        *Pip   // picture-in-picture on top
 	Place      *Place // the picture itself made smaller and placed anywhere (nil: it fills the frame)
+	Under      *Place // the holding slide over a video: Under.Bg in its box, this picture (see-through) on top
 }
 
 // where the main picture goes when it does not fill the frame, and what shows around it
@@ -51,6 +52,7 @@ type smoothState struct {
 }
 
 type Still struct {
+	layer    *Layer // the picture with its see-through parts (only when the window asks for it: the holding slide over a video)
 	f        *Frame
 	cache    *Frame
 	cacheFor Rect
@@ -223,6 +225,22 @@ func baseOf(m Msg) *Base {
 			}
 		}
 	}
+	if um := m.obj("under"); um != nil {
+		if ub := baseOf(um); ub != nil {
+			ub.Green, ub.Pip, ub.Place, ub.Under = nil, nil, nil, nil
+			if ub.Key == ub.Src {
+				ub.Key = b.Key + ":u"
+			}
+			u := &Place{RW: 1, RH: 1, Bg: ub}
+			if r, ok := um["rect"].([]any); ok && len(r) == 4 {
+				f := func(i int) float64 { v, _ := r[i].(float64); return v }
+				if f(2) > 0 && f(3) > 0 {
+					u.RX, u.RY, u.RW, u.RH = f(0), f(1), f(2), f(3)
+				}
+			}
+			b.Under = u
+		}
+	}
 	return b
 }
 
@@ -306,8 +324,12 @@ func (e *Engine) command(cmd string, m Msg, payload []byte) {
 			return
 		}
 		f := rgbaToFrame(payload, w, h)
+		var layer *Layer
+		if m.boolean("alpha") {
+			layer = buildLayer(payload, w, h, false, false, Key{}, 0, 0, e.W, e.H, e.W, e.H)
+		}
 		e.mu.Lock()
-		e.stills[m.str("id")] = &Still{f: f}
+		e.stills[m.str("id")] = &Still{f: f, layer: layer}
 		e.mu.Unlock()
 	case "video":
 		id := m.str("id")
@@ -324,6 +346,9 @@ func (e *Engine) command(cmd string, m Msg, payload []byte) {
 		v := e.videos[m.str("id")]
 		e.mu.Unlock()
 		if v != nil {
+			if m.has("loop") {
+				v.setLoop(m.boolean("loop"), m.boolean("free"), m.num("dur"), m.num("t"))
+			}
 			v.setState(m.boolean("playing"), m.num("t"))
 		}
 	case "program":
@@ -595,6 +620,19 @@ func (e *Engine) smoothFor(b *Base, n uint64) *smoothState {
 }
 
 func (e *Engine) renderBase(dst *Frame, b *Base, n uint64) {
+	if b != nil && b.Under != nil { // the holding slide over a video
+		if s := e.stills[b.Src]; s != nil && s.layer != nil { // (the slide without see-through parts, a moment after the video was chosen: as it is)
+			u := b.Under
+			if u.RX == 0 && u.RY == 0 && u.RW >= 1 && u.RH >= 1 {
+				e.renderPlain(dst, u.Bg, n, true)
+			} else {
+				fillBlack(dst)
+				e.drawBox(dst, u.Bg, u.RX, u.RY, u.RW, u.RH, false, n, &e.mainFrame)
+			}
+			blendLayer(dst, s.layer, 256)
+			return
+		}
+	}
 	if b != nil && b.Green != nil {
 		e.renderPlain(dst, b.Green.Bg, n, true) // the background (black when there is none)
 		fg := e.scratch()

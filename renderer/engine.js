@@ -116,6 +116,16 @@
     const r = pipRect(P, W, H);
     return r[2] >= 0.999 && r[3] >= 0.999 ? null : r;
   }
+  /* framing of the video behind the holding slide: it always covers its box, at any shape. boxed: the native engine's
+     pictures of it are the output's shape already, a video of another shape with black bars in them: zoomed past those. */
+  function underFrame(u, boxed, W, H) {
+    const A = W / H, a = u.aspect || A, d = (u.rect[2] * W) / (u.rect[3] * H), P = boxed ? A : a;
+    const cw = boxed ? Math.min(1, a / A) : 1, ch = boxed ? Math.min(1, A / a) : 1;   // the video's part of the picture
+    let uw = Math.min(1, d / P), uh = Math.min(1, P / d);
+    const past = Math.max(1, uw / cw, uh / ch), zoom = clamp((past > 1.001 ? past * 1.004 : 1) * (u.zoom || 1), 1, 8); // (a hair more, so no dark line is left at the edge)
+    uw /= zoom; uh /= zoom;
+    return { zoom, x: (1 - cw) / 2 + uw / 2 + Math.max(0, cw - uw) * (u.x ?? 0.5), y: (1 - ch) / 2 + uh / 2 + Math.max(0, ch - uh) * (u.y ?? 0.5) };
+  }
   const mainBg = shot => (shot.main.place && shot.main.place.bg) || '#000000';
   /* green screen of a shot → key settings for drawing (null when off). Strength, softness and spill work like OBS's
      chroma key (similarity / smoothness / key colour spill reduction); the native engine gets the same numbers. */
@@ -421,7 +431,7 @@
           if (A.w) { if (!s.useAlt) { s.useAlt = true; if (this.onAlt) this.onAlt(id, true, el); } s.ready = true; return s; }
         }
         if (s.useAlt) { s.useAlt = false; s.fresh = true; s.ver = (s.ver || 0) + 1; if (this.onAlt) this.onAlt(id, false, el); } // back to its own copy: take its picture now
-        if (el.readyState < 2 || !el.videoWidth) { s.ready = false; return s; }
+        if (el.readyState < 2 || !el.videoWidth) { if (!(s.uploaded && el.loop)) s.ready = false; return s; } // (starting its next round: the last picture stays)
         if (s.rvfc && !s.fresh && s.uploaded) {
           // safety net: if frame callbacks stop arriving while playing, fall back to uploading every frame
           if (!el.paused && performance.now() - s.lastFresh > 1500) s.rvfc = false;
@@ -590,6 +600,13 @@
       const W = this.W, H = this.H;
       const g = greenOf(shot);
       if (g) out.push({ source: g.bg, frame: FILL, rect: [0, 0, 1, 1], bg: true }); // what shows where the green was
+      // the holding slide over a video (underOf: app.js): the video in its box, the slide with its see-through parts on it
+      const u = !g && this.underOf ? this.underOf(shot) : null;
+      if (u) {
+        const so = this.sources.get(u.source);
+        out.push({ source: u.source, frame: underFrame(u, !!(so && so.useAlt), W, H), rect: u.rect, bg: true }, { source: shot.main.source, frame: FILL, rect: [0, 0, 1, 1], over: true });
+        return out;
+      }
       const mr = mainRect(shot, W, H);
       if (mr) out.push({ source: mainBg(shot), frame: FILL, rect: [0, 0, 1, 1], bg: true }); // what shows around it
       out.push({
@@ -647,6 +664,7 @@
     _drawShot(shot, opacity, smooth, zebra, matte) {
       const W = this.W, H = this.H;
       for (const L of this._layers(shot, smooth)) {
+        if (L.over) { this._drawWebLayer({ data: { src: L.source } }, L.source, opacity); continue; }
         if (matte && L.bg) { this._solid(L.rect, [0, 0, 0, 1], opacity); continue; } // the cut-out on black
         const r = L.rect;
         if (L.border) {
@@ -1488,5 +1506,5 @@
     return c;
   }
 
-  window.LiveEngine = { tickerGeom, drawTickerBar, tickerStrip, tickerText, tickerSpeed, tickerStep, tickerLoops, TICKER_STYLES, TICKER_SIZES, Engine, makeBars, keyCbCr, greenOf, GREEN_DEF, pipRect, mainRect, NEUTRAL, LABEL_PRESETS, LABEL_STYLES, LABEL_ANIMS, labelDesign, labelAnimMs, drawLabel, labelLayout, setLabelImages };
+  window.LiveEngine = { tickerGeom, drawTickerBar, tickerStrip, tickerText, tickerSpeed, tickerStep, tickerLoops, TICKER_STYLES, TICKER_SIZES, Engine, makeBars, keyCbCr, greenOf, GREEN_DEF, pipRect, mainRect, underFrame, NEUTRAL, LABEL_PRESETS, LABEL_STYLES, LABEL_ANIMS, labelDesign, labelAnimMs, drawLabel, labelLayout, setLabelImages };
 })();

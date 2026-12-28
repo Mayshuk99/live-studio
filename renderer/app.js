@@ -900,13 +900,13 @@
     if (st.ok && st.el === so.el && now - st.at < 1000) return true;      // a slide that redraws itself: at most once a second
     if (!natLoaded(so.el)) return true;
     st.busy = ver; st.since = now;
-    const z = natZoom(id), el2 = so.el;
+    const z = natZoom(id), el2 = so.el, alpha = !!el2.__see; // (the holding slide over a video: with its see-through parts)
     natPix(el2, natW() * z, natH() * z).then(p => {
       st.busy = null;
       if (NAT.M !== M || M.stills.get(id) !== st) return;
       st.ver = ver; st.el = el2; st.at = performance.now();
       if (!p) return; // nothing to show (it keeps what it had)
-      S.nativeSend({ cmd: 'still', id, w: p.w, h: p.h }, p.px);
+      S.nativeSend(alpha ? { cmd: 'still', id, w: p.w, h: p.h, alpha } : { cmd: 'still', id, w: p.w, h: p.h }, p.px);
       st.ok = true;
       natNote(M, 'still' + id, `picture “${natName(id)}” is in the native engine: ${p.w}×${p.h}, made ${natHow(p)} (${Math.round(st.at - now)} ms)`);
     });
@@ -915,6 +915,7 @@
   // the pictures of every shot go to the engine ahead of time (in the background, one after another), so taking a slide is instant
   function natPrepare(M) {
     let n = 0;
+    if (holdVid()) natSource(M, holdVid()); // (the holding slide's video: its first picture ready before it is taken)
     for (const sh of show.shots) {
       const g = window.LiveEngine.greenOf(sh);
       for (const src of [sh.main && sh.main.source, sh.pip && sh.pip.enabled && sh.pip.source, g && g.bg]) {
@@ -935,10 +936,11 @@
       if (!m || !m.el) return null;
       if (M.videos.get(src) !== m.el) {
         M.videos.set(src, m.el);
-        S.nativeSend({ cmd: 'video', id: src, path: f.path, name: f.name || '', loop: !!f.loop, hw: natVidHW() });
+        S.nativeSend({ cmd: 'video', id: src, path: f.path, name: f.name || '', loop: !!m.el.loop, hw: natVidHW() });
         if (f.color) S.nativeSend(Object.assign({ cmd: 'color', id: src }, f.color));
-        const v = m.el, st = () => { if (NAT.M === M && M.videos.get(src) === v) S.nativeSend({ cmd: 'video-state', id: src, playing: !v.paused && !v.ended, t: v.currentTime }); };
-        for (const ev of ['play', 'playing', 'pause', 'seeked', 'ended']) v.addEventListener(ev, st);
+        const v = m.el, st = () => { if (NAT.M === M && M.videos.get(src) === v) S.nativeSend({ cmd: 'video-state', id: src, playing: !v.paused && !v.ended, t: v.currentTime, loop: !!v.loop, dur: v.duration || 0,
+          free: src === holdVid() && !holdVidSound() && (getShot(engine.trans ? engine.trans.to : engine.programId) || {}).role === 'hold' }); };
+        for (const ev of ['play', 'playing', 'pause', 'seeked', 'ended', 'lsloop']) v.addEventListener(ev, st);
         st();
       }
       return src;
@@ -962,6 +964,8 @@
       if (!bg && g.bg) natNote(M, 'gbg' + sh.id, `“${sh.name}”: the green screen background is not in the native engine yet — black for now`);
       b.green = { cb: +g.cb.toFixed(4), cr: +g.cr.toFixed(4), sim: +g.sim.toFixed(4), smooth: +g.smooth.toFixed(4), spill: +g.spill.toFixed(4), bg: bg ? { src: bg } : null };
     }
+    const u = !g && holdUnder(sh), us = u ? natSource(M, u.source) : null; // the holding slide over a video
+    if (us) { const q = window.LiveEngine.underFrame(u, true, engine.W, engine.H); b.under = { src: us, zoom: +q.zoom.toFixed(4), x: +q.x.toFixed(4), y: +q.y.toFixed(4), rect: u.rect }; }
     const mr = window.LiveEngine.mainRect(sh, engine.W, engine.H); // the picture made smaller and placed anywhere
     if (mr) {
       const P = sh.main.place, bg = natSource(M, P.bg || '#000000');
@@ -1183,18 +1187,34 @@
         engine.setColor(f.id, f.color);
         mixer.attachMedia(f.id, v);
         v.addEventListener('ended', () => onMediaEnded(f.id));
-        rt.files.set(f.id, { ok: true, el: v, url, text: `${v.videoWidth}×${v.videoHeight} · ${fmtShort(v.duration)}`, duration: v.duration });
+        rt.files.set(f.id, { ok: true, el: v, url, text: `${v.videoWidth}×${v.videoHeight} · ${fmtShort(v.duration)}`, duration: v.duration, aspect: v.videoWidth / v.videoHeight });
       }
     } catch (e) {
       if (v) { v.removeAttribute('src'); v.remove(); }
+      // the file is not where it was (moved, renamed, deleted, a USB stick taken out): said plainly, with “Find the file…”
+      if (S.isApp && f.kind !== 'deck' && f.path && S.filesExist) {
+        const there = await S.filesExist([f.path]).catch(() => null);
+        if (there && there[0] === false) { rt.files.set(f.id, { ok: false, gone: true, text: `The file is no longer there (moved, renamed or deleted): ${f.path}` }); logEvent('FILES', `${f.name}: not found: ${f.path}`); refresh('inputs'); refresh('media'); return; }
+      }
       // not playable as it is (ProRes, ALAC, PCM in MOV …): converted once, by itself
       if (e.unsupported && S.convertMedia && !f.autoConverted) { f.autoConverted = true; convertFile(f); return; }
       if (f.kind === 'deck' && f.doc && S.importDoc && !rt.deckRemade.has(f.id)) { rt.deckRemade.add(f.id); reimportDeck(f); return; }
       if (e.unsupported) rt.files.set(f.id, { ok: false, unsupported: true, text: `${e.message} Click “Convert to MP4”.` });
       else rt.files.set(f.id, { ok: false, text: S.isApp ? `Missing or unreadable: ${e.message}` : 'Re-add this file (browser mode)' });
     }
+    if (SV().hold.bgFile === f.id) { drawHold(); if (f.kind === 'video' && engine.programId === 'shot_hold') refreshOnAir(getShot('shot_hold')); }
     refresh('inputs'); refresh('media');
     if (show.pics.some(p2 => p2.fileId === f.id)) { refreshWebs(); refresh('labels'); }
+  }
+  // the file was moved or renamed: show where it is now (everything that uses it stays as it was)
+  async function findFile(f) {
+    const p = ((await S.pickMedia()) || [])[0]; if (!p) return;
+    const kind = p.kind || '';
+    if (kind && kind !== f.kind) { toast(f.kind === 'audio' ? 'That is not a music file (MP3, WAV, M4A).' : f.kind === 'video' ? 'That file is not a video.' : 'That file is not a picture. Use JPG or PNG.', 'error'); return; }
+    f.path = p.path; delete f.orig; delete f.autoConverted; changed();
+    logEvent('FILES', `${f.name}: found again: ${p.path}`);
+    if (p.convert && S.convertMedia) { f.autoConverted = true; await convertFile(f); } else await loadFile(f);
+    refreshAll();
   }
   async function addFiles() {
     const picked = await S.pickMedia();
@@ -1378,8 +1398,18 @@
     rt.files.set(f.id, { ok: false, text: 'Opening…' }); refresh('inputs');
     if (await importInto(f)) { changed(); await loadFile(f); } else { rt.files.set(f.id, { ok: false, text: 'The slides could not be made again — is the document still there?' }); refresh('inputs'); }
   }
+  /* a video as the background of the holding slide (Dec 2026): it plays round and round behind the slide, which is then
+     drawn with see-through parts (drawHold). holdVid(): its file when it can be shown, else '' (the slide's colours) */
+  const holdVid = () => { const id = SV().hold.bgFile, f = id && fileById(id), m = f && f.kind === 'video' && rt.files.get(id); return m && m.ok && m.el ? id : ''; };
+  const holdVidSound = () => !!(SV().hold.bgSound && holdVid());
+  function holdUnder(sh) {
+    const id = sh && sh.role === 'hold' ? holdVid() : ''; if (!id) return null;
+    const h = SV().hold;
+    return { source: id, rect: h.bgStyle === 'side' ? [0.3, 0, 0.7, 1] : [0, 0, 1, 1], zoom: h.zoom || 1, x: h.focusX ?? 0.5, y: h.focusY ?? 0.5, aspect: rt.files.get(id).aspect || 16 / 9 };
+  }
+  engine.underOf = holdUnder;
   // the files a shot plays: its video(s) and the music under it
-  const mediaOf = shot => shot ? [shot.main && shot.main.source, shot.pip && shot.pip.enabled ? shot.pip.source : null, shot.music || null]
+  const mediaOf = shot => shot ? [shot.main && shot.main.source, shot.pip && shot.pip.enabled ? shot.pip.source : null, shot.music || null, shot.role === 'hold' ? holdVid() || null : null]
     .filter(id => id && ['video', 'audio'].includes((fileById(id) || {}).kind)) : [];
 
   /* sound follows the shot: what the stream hears while a shot is live.
@@ -1387,7 +1417,7 @@
   const SOUND_MODES = [['auto', 'Automatic — videos & music: their own sound · everything else: sound desk'], ['video', 'Only the video / music'], ['live', 'Only the sound desk / cameras'], ['both', 'Both together']];
   function soundMode(sh) {
     // the holding slide: its music (if any), and the sound desk only when it is not muted
-    if (sh && sh.role === 'hold') return SV().hold.mute !== false ? 'video' : sh.music ? 'both' : 'live';
+    if (sh && sh.role === 'hold') return SV().hold.mute !== false ? 'video' : sh.music || holdVidSound() ? 'both' : 'live';
     const m = (sh && sh.sound) || 'auto';
     if (m !== 'auto') return m;
     const main = sh && sh.main && sh.main.source;
@@ -1402,9 +1432,9 @@
   const holdMusicOk = () => { const id = SV().hold.musicId; return !!(id && rt.files.get(id) && rt.files.get(id).ok); };
   const dbGain = db => db <= -40 ? 0 : Math.pow(10, db / 20);
   const mixOf = sh => Object.assign({ music: 0, video: 0, live: 0 }, sh && sh.mix);
-  const mediaLevel = (sh, id) => videoSoundOn(sh) ? dbGain((fileById(id) || {}).kind === 'audio' ? mixOf(sh).music : mixOf(sh).video) : 0;
+  const mediaLevel = (sh, id) => sh && sh.role === 'hold' && id === holdVid() && !holdVidSound() ? 0 : videoSoundOn(sh) ? dbGain((fileById(id) || {}).kind === 'audio' ? mixOf(sh).music : mixOf(sh).video) : 0;
   const liveLevel = sh => liveInputsOn(sh) && !holdMuted(sh) ? dbGain(mixOf(sh).live) : 0;
-  const loopFor = (sh, id) => sh.role === 'hold' ? SV().hold.musicLoop !== false
+  const loopFor = (sh, id) => sh.role === 'hold' && id === holdVid() ? true : sh.role === 'hold' ? SV().hold.musicLoop !== false
     : sh.role === 'close' ? !!(SV().end.mode === 'slide' && SV().end.musicLoop && id === sh.music)
     : !!(fileById(id) || {}).loop && !sh.role;
   // apply a shot's mix straight away if it is on air (after its sliders or music were changed)
@@ -1458,7 +1488,13 @@
     const to = getShot(toId), from = getShot(fromId);
     const toM = mediaOf(to), fromM = mediaOf(from);
     for (const id of toM) {
-      if (fromM.includes(id)) { mixer.setMediaLevel(id, mediaLevel(to, id), Math.max(60, ms)); continue; }
+      if (fromM.includes(id)) {
+        mixer.setMediaLevel(id, mediaLevel(to, id), Math.max(60, ms));
+        // the same video behind the holding slide (round and round) and as the opening / closing video (once, from its start)
+        const m = rt.files.get(id), lp = loopFor(to, id);
+        if (m && m.el && (to.role || (from && from.role)) && m.el.loop !== lp) { m.el.loop = lp; if (!lp) m.el.currentTime = 0; m.el.play().catch(() => {}); m.el.dispatchEvent(new Event('lsloop')); }
+        continue;
+      }
       const f = rt.files.get(id);
       if (f && f.el) {
         f.el.loop = loopFor(to, id);
@@ -1513,7 +1549,7 @@
   function audioGate(ms, targetId) {
     const sh = getShot(targetId || (engine.trans ? engine.trans.to : engine.programId));
     // silent: fade to black (if set), or the holding slide when it is muted and has no music
-    const silent = (engine.isBlack && settings.ftbAudio) || (holdMuted(sh) && !(sh.music && holdMusicOk()));
+    const silent = (engine.isBlack && settings.ftbAudio) || (holdMuted(sh) && !(sh.music && holdMusicOk()) && !holdVidSound());
     // coming out of the holding slide, the sound fades in gently even on a hard cut
     if (!silent && rt.holdSilent && !holdMuted(sh)) ms = Math.max(ms || 0, SV().hold.audioFade ?? 1500);
     rt.holdSilent = holdMuted(sh);
@@ -1709,13 +1745,42 @@
     if (p.shadow) { g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 36; g.shadowOffsetY = 8; }
     g.drawImage(pic2Look, b.x, b.y, b.w, b.h); g.restore();
   }
+  // the whole slide on a small canvas (its designer, the editor, the service window): the video, then the slide
+  const holdSeen = document.createElement('canvas');
+  function paintHold(g, w, h) {
+    const u = holdUnder(roleShot('hold')), v = u && rt.files.get(u.source).el;
+    if (u) {
+      const x = u.rect[0] * w, bw = u.rect[2] * w, bh = u.rect[3] * h;
+      g.fillStyle = '#090b12'; g.fillRect(0, 0, w, h);
+      if (v.videoTracks && v.videoTracks.length && !v.videoTracks[0].selected) v.videoTracks[0].selected = true; // (on air this window plays only its sound: its picture is wanted here)
+      // (its last picture is kept: at the moment it starts its next round there is none, and the slide would blink)
+      const L = holdSeen;
+      if (v.videoWidth && v.readyState >= 2) { const k = Math.min(1, 960 / v.videoWidth), cw = Math.round(v.videoWidth * k), ch = Math.round(v.videoHeight * k); if (L.width !== cw || L.height !== ch) { L.width = cw; L.height = ch; } L.getContext('2d').drawImage(v, 0, 0, cw, ch); L.__id = u.source; }
+      if (L.__id === u.source) {
+        const sc = Math.max(bw / L.width, bh / L.height) * u.zoom, dw = L.width * sc, dh = L.height * sc;
+        g.save(); g.beginPath(); g.rect(x, u.rect[1] * h, bw, bh); g.clip(); g.drawImage(L, x + (bw - dw) * u.x, (bh - dh) * u.y, dw, dh); g.restore();
+      }
+    }
+    g.drawImage(holdCanvas, 0, 0, w, h);
+  }
   function drawHold() {
     const h = Object.assign({ dim: 0.35, blur: 0, accent: '#d4a24c' }, ensureHold()), W = 1920, H = 1080, g = holdCtx;
     const f = h.bgFile && rt.files.get(h.bgFile);
     if (holdBgKey !== h.bgFile) { holdBgKey = h.bgFile; holdBg = null; }
     if (f && f.ok && f.el && f.el.tagName === 'IMG') holdBg = f.el;
+    const vid = holdVid();
+    holdCanvas.__see = !!vid;
     g.save();
-    if (holdBg && h.bgFile) {
+    if (vid) {   // over a video: only what darkens it is drawn, the video shows through
+      g.clearRect(0, 0, W, H);
+      if (h.bgStyle === 'side') {
+        const x0 = W * 0.30, fw = (W - x0) * (h.fade ?? 0.5), gr = g.createLinearGradient(x0, 0, x0 + fw, 0);
+        gr.addColorStop(0, 'rgba(9,11,18,1)'); gr.addColorStop(0.3, 'rgba(9,11,18,.82)'); gr.addColorStop(0.65, 'rgba(9,11,18,.35)'); gr.addColorStop(1, 'rgba(9,11,18,0)');
+        g.fillStyle = '#090b12'; g.fillRect(0, 0, x0, H);
+        g.fillStyle = gr; g.fillRect(x0, 0, fw, H);
+        g.fillStyle = `rgba(6,8,14,${h.dim * 0.45})`; g.fillRect(x0, 0, W - x0, H);
+      } else { g.fillStyle = `rgba(6,8,14,${h.dim})`; g.fillRect(0, 0, W, H); }
+    } else if (holdBg && h.bgFile) {
       const iw = holdBg.naturalWidth, ih = holdBg.naturalHeight;
       if (h.bgStyle === 'side') {
         const x0 = W * 0.30, rw = W - x0;
@@ -1819,9 +1884,9 @@
     const done = () => { changed(); drawHold(); };
     const E = () => h.elements.find(e => e.id === sel);
     const paint = () => {
-      if (!pv.isConnected) return;
+      if (!pv.isConnected) { const so = holdVid() && engine.sources.get(holdVid()); if (so && so.useAlt) engine.onAlt(holdVid(), true, so.el); return; } // (closed: back to only its sound)
       const g = pv.getContext('2d');
-      g.drawImage(holdCanvas, 0, 0, 960, 540);
+      paintHold(g, 960, 540);
       const b = (rt.holdBoxes || []).find(x => x.id === sel);
       if (b && tab === 'items') { g.strokeStyle = '#38bdf8'; g.lineWidth = 2; g.setLineDash([6, 4]); g.strokeRect(b.x / 2 - 4, b.y / 2 - 4, b.w / 2 + 8, b.h / 2 + 8); g.setLineDash([]); }
       const b2 = tab === 'bg' && bgN === 2 && holdPic2Box(h);
@@ -1963,17 +2028,22 @@
             colorIn('Accent', h.accent || '#d4a24c', v => { h.accent = v; done(); })));
       } else if (tab === 'bg') {
         const imgs = show.files.filter(f => f.kind === 'image'), st = h.bgFile ? rt.files.get(h.bgFile) : null;
-        put(side, el('div', { class: 'row', style: 'gap:6px;margin-bottom:10px' }, [[1, 'Picture 1 (background)'], [2, h.pic2 && h.pic2.file ? 'Picture 2 (on top)' : '+ Picture 2']].map(([n, t]) => el('button', { class: 'btn small hd-pic' + (bgN === n ? ' primary' : ''), onclick: () => { bgN = n; draw(); } }, t))));
+        const bgs = show.files.filter(f => f.kind === 'image' || f.kind === 'video'), isVid = (fileById(h.bgFile) || {}).kind === 'video';
+        const setBg = id => { h.bgFile = id; done(); refreshOnAir(getShot('shot_hold')); refresh('editor'); draw(); };
+        put(side, el('div', { class: 'row', style: 'gap:6px;margin-bottom:10px' }, [[1, isVid ? 'Video (background)' : 'Picture 1 (background)'], [2, h.pic2 && h.pic2.file ? 'Picture 2 (on top)' : '+ Picture 2']].map(([n, t]) => el('button', { class: 'btn small hd-pic' + (bgN === n ? ' primary' : ''), onclick: () => { bgN = n; draw(); } }, t))));
         if (bgN === 2) drawPic2(imgs);
         else put(side,
-          el('div', { class: 'field' }, el('span', null, 'Background picture'), el('div', { class: 'row' },
-            select([['', '— none (use colours) —'], ...imgs.map(f => [f.id, f.name])], h.bgFile, v => { h.bgFile = v; done(); draw(); }, { class: 'grow' }),
-            el('button', { class: 'btn small primary', onclick: async () => { const a2 = await addFiles(); const i = a2.find(f => f.kind === 'image'); if (i) { h.bgFile = i.id; done(); } else if (a2.length) toast('That file is not a picture. Use JPG or PNG.', 'error'); draw(); } }, 'Import picture…'))),
-          h.bgFile ? el('div', { class: st && st.ok ? 'status-ok' : 'status-bad', style: 'font-size:.9em;margin:-4px 0 10px' }, st ? (st.ok ? `✓ Picture loaded (${st.text})` : `✗ ${st.text}`) : '✗ Picture file not found — import it again') : null,
+          el('div', { class: 'field' }, el('span', null, 'Background picture or video'), el('div', { class: 'row' },
+            select([['', '— none (use colours) —'], ...bgs.map(f => [f.id, `${f.kind === 'video' ? '🎬' : '🖼'} ${f.name}`])], h.bgFile, setBg, { class: 'grow' }),
+            el('button', { class: 'btn small primary', onclick: async () => { const a2 = await addFiles(); const i = a2.find(f => f.kind === 'image' || f.kind === 'video'); if (i) setBg(i.id); else { if (a2.length) toast('That file is not a picture or a video.', 'error'); draw(); } } }, 'Import picture or video…'))),
+          h.bgFile ? el('div', { class: st && st.ok ? 'status-ok' : 'status-bad', style: 'font-size:.9em;margin:-4px 0 10px' }, st ? (st.ok ? (isVid ? `✓ Video loaded (${st.text})` : `✓ Picture loaded (${st.text})`) : `✗ ${st.text}`) : '✗ Picture file not found — import it again',
+            st && st.gone ? el('button', { class: 'btn small primary', style: 'margin-left:8px', onclick: async () => { await findFile(fileById(h.bgFile)); draw(); } }, 'Find the file…') : null) : null,
+          isVid ? el('div', { style: 'margin:0 0 10px' }, el('div', { class: 'muted', style: 'font-size:.85em;margin-bottom:6px' }, '🔁 The video plays round and round by itself while the holding slide is on air.'),
+            check(' Sound of the video', !!h.bgSound, v => { h.bgSound = v; done(); refreshOnAir(getShot('shot_hold')); const m = rt.files.get(h.bgFile); if (m && m.el) m.el.dispatchEvent(new Event('lsloop')); refresh('editor'); })) : null,
           h.bgFile ? el('div', null,
-            el('div', { class: 'field' }, el('span', null, 'Picture style'), select([['side', 'Picture on the right, dark panel behind text'], ['full', 'Picture fills the whole slide']], h.bgStyle, v => { h.bgStyle = v; done(); })),
+            el('div', { class: 'field' }, el('span', null, 'Picture style'), select(isVid ? [['side', 'Video on the right, dark panel behind text'], ['full', 'Video fills the whole slide']] : [['side', 'Picture on the right, dark panel behind text'], ['full', 'Picture fills the whole slide']], h.bgStyle, v => { h.bgStyle = v; done(); draw(); })),
             slider({ label: 'Darken', min: 0, max: 0.9, step: 0.01, value: h.dim ?? 0.35, reset: 0.35, fmt: v => `${Math.round(v * 100)}%`, onInput: v => { h.dim = v; done(); } }),
-            slider({ label: 'Blur', min: 0, max: 20, step: 1, value: h.blur || 0, reset: 0, fmt: v => v ? `${v}` : 'off', onInput: v => { h.blur = v; done(); } }),
+            isVid ? null : slider({ label: 'Blur', min: 0, max: 20, step: 1, value: h.blur || 0, reset: 0, fmt: v => v ? `${v}` : 'off', onInput: v => { h.blur = v; done(); } }),
             slider({ label: 'Zoom', min: 1, max: 2.5, step: 0.01, value: h.zoom || 1, reset: 1, fmt: v => `${Math.round(v * 100)}%`, onInput: v => { h.zoom = v; done(); } }),
             slider({ label: 'Move left / right', min: 0, max: 1, step: 0.01, value: h.focusX ?? 0.5, reset: 0.5, fmt: v => `${Math.round(v * 100)}`, onInput: v => { h.focusX = v; done(); } }),
             slider({ label: 'Move up / down', min: 0, max: 1, step: 0.01, value: h.focusY ?? 0.5, reset: 0.5, fmt: v => `${Math.round(v * 100)}`, onInput: v => { h.focusY = v; done(); } }),
@@ -3527,7 +3597,7 @@
   const progInfo = el('div', { class: 'media-time hidden' });
   const progBar = el('div', { class: 'media-bar hidden' }, el('i'));
   /* video playbars under the monitors: one for a video waiting in Preview, one for the video on air */
-  const videoOf = id => { const s2 = getShot(id), mid = s2 ? mediaOf(s2)[0] : null, f = mid && rt.files.get(mid); return f && f.el && (f.el.tagName === 'VIDEO' || f.el.tagName === 'AUDIO') && isFinite(f.el.duration) && f.el.duration > 0 ? f : null; };
+  const videoOf = id => { const s2 = getShot(id), mid = s2 ? mediaOf(s2)[0] : null, f = mid && !(s2.role === 'hold' && mid === holdVid()) && rt.files.get(mid); return f && f.el && (f.el.tagName === 'VIDEO' || f.el.tagName === 'AUDIO') && isFinite(f.el.duration) && f.el.duration > 0 ? f : null; };
   const liveVideo = () => { const f = videoOf(engine.programId); return f ? f.el : null; };
   // a video in Preview that is not also on air (the same file on air is controlled by the live bar)
   const previewVideoFile = () => { const f = videoOf(rt.previewId); return f && !mediaOf(getShot(engine.programId)).includes(f.id) ? f : null; };
@@ -4053,7 +4123,7 @@
     if (s.role === 'hold') {
       // the holding slide is built in its own designer; framing controls here could only break it
       const pvw = el('canvas', { width: 480, height: 270, style: 'width:100%;aspect-ratio:16/9;border-radius:8px;display:block;background:#000;margin-bottom:10px' });
-      pvw.getContext('2d').drawImage(holdCanvas, 0, 0, 480, 270);
+      paintHold(pvw.getContext('2d'), 480, 270);
       put(body, pvw,
         el('div', { class: 'muted', style: 'margin-bottom:10px' }, 'This is the holding slide (clock / welcome). Its picture, text and clock are set in the slide designer.'),
         el('button', { class: 'btn primary big', onclick: openHoldDesigner }, '🎨 Design the slide…'),
@@ -4088,8 +4158,8 @@
         el('button', { class: 'btn small', title: 'Move right', onclick: () => moveShot(s, 1) }, '▸')),
       el('div', { class: 'swatches', style: 'margin:8px 0' }, SHOT_COLORS.map(c => el('span', { class: 'swatch' + (c === s.color ? ' sel' : ''), style: `background:${c}`, onclick: () => { s.color = c; changed(); refresh('shots'); refresh('editor'); } }))),
       s.role === 'hold'
-        ? el('div', { class: 'field' }, el('span', null, 'Background picture of the holding slide'),
-            select([['', '— none (colours) —'], ...show.files.filter(f => f.kind === 'image').map(f => [f.id, '🖼 ' + f.name])], SV().hold.bgFile || '', v => { SV().hold.bgFile = v; changed(); drawHold(); }),
+        ? el('div', { class: 'field' }, el('span', null, 'Background picture or video of the holding slide'),
+            select([['', '— none (colours) —'], ...show.files.filter(f => f.kind === 'image' || f.kind === 'video').map(f => [f.id, (f.kind === 'video' ? '🎬 ' : '🖼 ') + f.name])], SV().hold.bgFile || '', v => { SV().hold.bgFile = v; changed(); drawHold(); refreshOnAir(getShot('shot_hold')); refresh('editor'); }),
             el('button', { class: 'btn primary', style: 'margin-top:8px', onclick: openHoldDesigner }, '🎨 Design the slide (text, clock, picture)…'))
         : el('div', { class: 'field' }, el('span', null, 'Picture source'), select(sourceOptions(false), s.main.source, v => { s.main.source = v; s.main.frame = { zoom: 1, x: 0.5, y: 0.5 }; changed(); refresh('editor'); refresh('shots'); })),
       s.pip.enabled ? el('div', { class: 'tabs' },
@@ -4183,7 +4253,7 @@
       onInput: v => { s.mix = Object.assign(mixOf(s), { [key]: v }); changed(); refreshOnAir(s); } });
     const rows = [
       kinds.includes('audio') && videoSoundOn(s) && (!only || only === 'music') ? row('music', '♪ Music') : null,
-      kinds.includes('video') && videoSoundOn(s) && (!only || only === 'video') ? row('video', '🎞 Video sound') : null,
+      kinds.includes('video') && videoSoundOn(s) && !(s.role === 'hold' && !holdVidSound()) && (!only || only === 'video') ? row('video', '🎞 Video sound') : null,
       liveInputsOn(s) && !holdMuted(s) && !only ? row('live', '🎚 Sound desk') : null
     ].filter(Boolean);
     if (only) return rows[0] || null;
@@ -5140,7 +5210,8 @@
     if (!f || !file) return null;
     return el('div', { style: 'font-size:.85em;margin-top:4px' },
       el('span', { class: f.ok ? 'muted' : 'status-bad', dataset: { fileStatus: id } }, f.text),
-      f.unsupported ? el('button', { class: 'btn small', style: 'margin-left:8px', onclick: () => convertFile(file) }, 'Convert to MP4') : null);
+      f.unsupported ? el('button', { class: 'btn small', style: 'margin-left:8px', onclick: () => convertFile(file) }, 'Convert to MP4') : null,
+      f.gone ? el('button', { class: 'btn small primary', style: 'margin-left:8px', onclick: () => findFile(file) }, 'Find the file…') : null);
   }
   const STATE_TEXT = {
     hold: ['WAITING', 'Holding screen'],
@@ -6330,7 +6401,7 @@
     const imgs = () => show.files.filter(f => f.kind === 'image');
     const body = el('div');
     const holdPrev = el('canvas', { width: 480, height: 270, class: 'hold-prev' });
-    const paintPrev = () => { drawHold(); holdPrev.getContext('2d').drawImage(holdCanvas, 0, 0, 480, 270); };
+    const paintPrev = () => { drawHold(); paintHold(holdPrev.getContext('2d'), 480, 270); };
     const done = () => { syncRoleShots(); changed(); refresh('media'); refresh('shots'); paintPrev(); };
     const auds = () => show.files.filter(f => f.kind === 'audio');
     const filePick = (cfg, key, kind, none) => el('div', { class: 'row' },
@@ -8109,7 +8180,7 @@
           el('div', { class: 'row' }, el('input', { type: 'text', class: 'grow', value: f.name, oninput: e => { f.name = e.target.value; changed(); } }),
             el('button', { class: 'btn small danger', title: 'Remove file', onclick: () => removeFile(f) }, '✕')),
           fileStatus(f.id),
-          f.kind === 'deck' ? deckControls(f) : f.kind !== 'image' ? el('div', { style: 'margin-top:5px' }, check(' Loop', f.loop, v => { f.loop = v; const m = rt.files.get(f.id); if (m && m.el) m.el.loop = v; changed(); })) : null,
+          f.kind === 'deck' ? deckControls(f) : f.kind !== 'image' ? el('div', { style: 'margin-top:5px' }, check(' Loop', f.loop, v => { f.loop = v; const m = rt.files.get(f.id); if (m && m.el) { m.el.loop = v || (engine.programId === 'shot_hold' && f.id === holdVid()); m.el.dispatchEvent(new Event('lsloop')); } changed(); })) : null,
           !st.ok ? el('button', { class: 'btn small', style: 'margin-top:5px', onclick: () => loadFile(f) }, 'Try again') : null)));
     }
     put(body, el('div', { class: 'row wrap', style: 'gap:8px' },
@@ -8174,7 +8245,7 @@
   }
   function removeFile(f) {
     const inUse = show.shots.filter(s => s.main.source === f.id || (s.pip.enabled && s.pip.source === f.id));
-    if (inUse.some(s => s.id === engine.programId)) { toast('This file is on air — switch away first.', 'error'); return; }
+    if (inUse.some(s => s.id === engine.programId) || (engine.programId === 'shot_hold' && f.id === holdVid())) { toast('This file is on air — switch away first.', 'error'); return; }
     unloadFile(f.id);
     show.files = show.files.filter(x => x !== f);
     if (SV().start.videoId === f.id) SV().start.videoId = '';

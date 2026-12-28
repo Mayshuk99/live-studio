@@ -25,6 +25,8 @@ type Video struct {
 	id, path string
 	name     string
 	loop     bool
+	alone    bool     // round and round behind the holding slide without its sound: the window's copy need not match it
+	dur      float64  // seconds (0: not known)
 	soft     bool     // the graphics card could not decode it: the processor does
 	hw       []string // the graphics card's decoders still to try, best first (then FFmpeg's own choice)
 	curN     int      // counts the pictures shown (a new one for the window's monitors)
@@ -157,7 +159,7 @@ func probeFps(ffmpeg, path string) float64 {
 func (v *Video) decode(gen int, t float64) {
 	e := v.e
 	v.mu.Lock()
-	soft, probed, hwName := v.soft, v.probed, ""
+	soft, probed, loop, hwName := v.soft, v.probed, v.loop, ""
 	if len(v.hw) > 0 {
 		hwName = v.hw[0]
 	}
@@ -188,7 +190,7 @@ func (v *Video) decode(gen int, t float64) {
 			args = append(args, "-hwaccel", "auto")
 		}
 	}
-	if v.loop {
+	if loop {
 		args = append(args, "-stream_loop", "-1")
 	}
 	if t > 0.05 {
@@ -388,10 +390,29 @@ func (v *Video) frame() *Frame {
 	return v.cur
 }
 
+// how it is played now: round and round or once (the same file can be the holding slide's background and the opening video)
+func (v *Video) setLoop(loop, alone bool, dur, t float64) {
+	v.mu.Lock()
+	changed := v.loop != loop
+	v.loop, v.alone, v.dur = loop, alone, dur
+	v.mu.Unlock()
+	if changed {
+		v.restart(t)
+	}
+}
+
 // Live Studio's window played / paused / moved the video
 func (v *Video) setState(playing bool, t float64) {
 	v.mu.Lock()
-	far := math.Abs(t-v.pos) > 0.25 || (v.ended && t < v.pos-0.25)
+	d := math.Abs(t - v.pos)
+	if v.loop && v.dur > 1 { // round and round: 0:01 of the next round is one second after the end, not a jump back
+		d = math.Mod(d, v.dur)
+		d = math.Min(d, v.dur-d)
+	}
+	far := d > 0.25 || (v.ended && t < v.pos-0.25)
+	if v.alone && v.loop && v.playing && playing && !v.ended && v.cur != nil {
+		far = false // (it goes round by itself, without a stop where it starts again)
+	}
 	v.mu.Unlock()
 	if far {
 		v.restart(t)

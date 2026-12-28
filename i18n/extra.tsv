@@ -1105,3 +1105,17 @@ WORDS WAIT…	СЛОВА ЖДУТ…
 Goes on when the name is gone.	Выйдет, когда уйдёт имя.
 Goes on when a camera is live.	Выйдет, когда в эфире будет камера.
 Goes on when the way is free.	Выйдет, когда освободится место.
+The file is no longer there (moved, renamed or deleted): {0}	Файла больше нет на этом месте (перемещён, переименован или удалён): {0}
+Find the file…	Найти файл…
+That file is not a video.	Этот файл не видео.
+That file is not a picture or a video.	Этот файл не картинка и не видео.
+Video (background)	Видео (фон)
+Background picture or video	Фоновая картинка или видео
+Background picture or video of the holding slide	Фоновая картинка или видео заставки ожидания
+Import picture or video…	Импорт картинки или видео…
+✓ Video loaded ({0})	✓ Видео загружено ({0})
+✗ The file is no longer there (moved, renamed or deleted): {0}	✗ Файла больше нет на этом месте (перемещён, переименован или удалён): {0}
+🔁 The video plays round and round by itself while the holding slide is on air.	🔁 Пока заставка в эфире, видео само повторяется по кругу.
+Sound of the video	Звук видео
+Video on the right, dark panel behind text	Видео справа, тёмная панель за текстом
+Video fills the whole slide	Видео на весь слайд

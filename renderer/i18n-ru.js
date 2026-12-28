@@ -2,16 +2,6 @@
    exact: English text → Russian; tpl: texts with changing parts ({0}, {1}…). */
 window.I18N_RU = {
   exact: {
-    "Translation off — also after the song.": "Перевод выключен — и после песни тоже.",
-    "A song is on the stream — the translation comes on by itself after it.": "В эфире песня — перевод включится сам после неё.",
-    "A shot of its own: the camera with the words on it (the dashboard stays as it is)": "Отдельный кадр: камера со словами (панель остаётся как была)",
-    "Over any camera shot, with SHOW WORDS NOW and the words in Preview": "Поверх любого кадра с камерой, с кнопкой SHOW WORDS NOW и словами в предпросмотре",
-    " SoftProjector’s words on this shot (they come over the network)": " Слова SoftProjector на этом кадре (приходят по сети)",
-    "+ Make a shot with the words": "+ Создать кадр со словами",
-    "In any shot’s editor: “SoftProjector’s words on this shot”. Songs wait for you; font, size and languages are set in SoftProjector (Settings → Live Studio).": "В редакторе любого кадра: «Слова SoftProjector на этом кадре». Песни ждут вас; шрифт, размер и языки — в SoftProjector (Настройки → Live Studio).",
-    "New shot at the end of the row:": "Новый кадр в конце ряда:",
-    "Take it when SoftProjector’s words should be on the stream.": "Возьмите его, когда слова SoftProjector должны быть в эфире.",
-    "Make the shot with the words and take it": "Создать кадр со словами и взять его",
     "Double-click to reset": "Двойной щелчок — сбросить",
     "Drag up / down · Shift = fine · double-click = reset": "Тяните вверх / вниз · Shift = точно · двойной щелчок = сброс",
     "Type a value and press Enter": "Введите значение и нажмите Enter",
@@ -1862,8 +1852,6 @@ window.I18N_RU = {
     "Words": "Слова",
     "from SoftProjector": "из SoftProjector",
     "AUTO": "АВТО",
-    "The words are about to go off the stream": "Слова сейчас уйдут с трансляции",
-    "KEEP THE WORDS ON": "ОСТАВИТЬ СЛОВА",
     "SHOW WORDS NOW": "ПОКАЗАТЬ СЛОВА",
     "SHOW WORDS": "СЛОВА",
     "AUTO: a Bible verse goes on the stream by itself when the pastor says or reads it, and comes off by itself. Songs pop up and wait for you.": "АВТО: стих Библии сам выходит в эфир, когда пастор его называет или читает, и сам уходит. О песнях всплывает окошко — решаете вы.",
@@ -1912,7 +1900,18 @@ window.I18N_RU = {
     "WORDS WAIT…": "СЛОВА ЖДУТ…",
     "Goes on when the name is gone.": "Выйдет, когда уйдёт имя.",
     "Goes on when a camera is live.": "Выйдет, когда в эфире будет камера.",
-    "Goes on when the way is free.": "Выйдет, когда освободится место."
+    "Goes on when the way is free.": "Выйдет, когда освободится место.",
+    "Find the file…": "Найти файл…",
+    "That file is not a video.": "Этот файл не видео.",
+    "That file is not a picture or a video.": "Этот файл не картинка и не видео.",
+    "Video (background)": "Видео (фон)",
+    "Background picture or video": "Фоновая картинка или видео",
+    "Background picture or video of the holding slide": "Фоновая картинка или видео заставки ожидания",
+    "Import picture or video…": "Импорт картинки или видео…",
+    "🔁 The video plays round and round by itself while the holding slide is on air.": "🔁 Пока заставка в эфире, видео само повторяется по кругу.",
+    "Sound of the video": "Звук видео",
+    "Video on the right, dark panel behind text": "Видео справа, тёмная панель за текстом",
+    "Video fills the whole slide": "Видео на весь слайд"
   },
   tpl: [
     ["“{0}” not found — using the Windows default for now", "«{0}» не найдено — пока используется устройство Windows по умолчанию"],
@@ -2161,6 +2160,9 @@ window.I18N_RU = {
     ["Could not record the sound: {0}", "Не удалось записать звук: {0}"],
     ["Sound saved: {0}", "Звук сохранён: {0}"],
     ["Sound recording stopped: {0}", "Запись звука остановилась: {0}"],
-    ["About {0} MB per hour.", "Примерно {0} МБ в час."]
+    ["About {0} MB per hour.", "Примерно {0} МБ в час."],
+    ["The file is no longer there (moved, renamed or deleted): {0}", "Файла больше нет на этом месте (перемещён, переименован или удалён): {0}"],
+    ["✓ Video loaded ({0})", "✓ Видео загружено ({0})"],
+    ["✗ The file is no longer there (moved, renamed or deleted): {0}", "✗ Файла больше нет на этом месте (перемещён, переименован или удалён): {0}"]
   ]
 };
