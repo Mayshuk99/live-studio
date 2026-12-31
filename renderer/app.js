@@ -5270,21 +5270,10 @@
   // display by itself. Twice a second the service state and the opening video's time left go to the desktop app,
   // which tells the local network (UDP 47390).
   setInterval(() => svcTell(), 500);
-  // LIVE IN with a line that gets shorter, here too (1.85; live-box.js, the same as in SoftProjector and on the MP3 PC)
-  const liveBox = window.LiveBox ? LiveBox({ lang: () => (window.I18N && I18N.lang) || 'en', note: 'The stream has started', above: ['.sp-video-pop', '.sp-words-pop', '.wd-keep'] }) : null;
-  let lbPhase = '';
-  function liveBoxTell(left, dur, paused) {
-    if (!liveBox) return;
-    const ph = rt.service || 'hold', was = lbPhase; lbPhase = ph;
-    if (ph === 'opening' && left != null && !paused) liveBox.on('in', { left, dur });
-    else if (ph === 'running' && was && was !== 'running' && was !== 'closing' && rt.live) liveBox.on('on');
-    else liveBox.on('off');
-  }
   function svcTell() {
+    if (!S.serviceStatus) return;
     const o = roleShot('open'), f = o && rt.files.get(o.main.source), v = f && f.el;
     const left = rt.service === 'opening' && v && isFinite(v.duration) ? Math.max(0, v.duration - v.currentTime) : null, dur = left != null ? v.duration : undefined;
-    liveBoxTell(left, dur, !!(left != null && v.paused));
-    if (!S.serviceStatus) return;
     S.serviceStatus({ phase: rt.service || 'hold', left, dur, paused: !!(left != null && v.paused), live: !!rt.live, rec: !!rt.rec, words: spOnStream(), tr: trOnAir(), keep: SPN.keep || undefined });
   }
 
@@ -5438,7 +5427,7 @@
   function awToggle() { const a = spAuto(); if (a.on && SPN.vis && !SPN.show) SPN.show = SPN.grp; awSet(!a.on); spnPaint(); toast(a.on && spNet() ? 'AUTO on: Bible verses the pastor says or reads go on the stream by themselves. Songs pop up.' : a.on ? 'AUTO WORDS on: songs and confirmed Bible verses go on the stream by themselves.' : 'AUTO WORDS off: SoftProjector switches nothing here. You do everything by hand.', a.on ? 'ok' : ''); }
   // messages to and from the projector PC and the MP3 PC (1.84; chat-box.js)
   if (S.onChat && window.ChatBox) {
-    const chat = window.__chat = ChatBox({ me: 'live-studio', send: (...a) => S.chatSend(...a), seen: (id, n) => S.chatSeen(id, n), lang: () => (window.I18N && I18N.lang) || 'en', above: ['.sp-video-pop', '.sp-words-pop', '.wd-keep', '.live-box'] });
+    const chat = window.__chat = ChatBox({ me: 'live-studio', send: (...a) => S.chatSend(...a), seen: (id, n) => S.chatSeen(id, n), lang: () => (window.I18N && I18N.lang) || 'en', above: ['.sp-video-pop', '.sp-words-pop', '.wd-keep'] });
     $('.top-actions').prepend(chat.button);
     S.onChat(m => { chat.on(m.e, m.d); if (m.e === 'msg') logEvent('MESSAGE', `from ${m.d.from}: ${m.d.text}`); });
     S.chatWho().then(l => l && chat.on('who', l)).catch(() => {});
