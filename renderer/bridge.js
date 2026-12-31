@@ -146,6 +146,7 @@
     // SoftProjector Pro on the network (tests: window.__svc is the last status sent, window.__spEmit(m) pretends a message)
     serviceStatus: st => { window.__svc = st; },
     onSoftProjector: cb => { window.__spEmit = cb; },
+    chatSend: async (to, text, urgent) => { (window.__chatSent = window.__chatSent || []).push([to, text, urgent]); return { seq: window.__chatSent.length }; }, chatWho: async () => [], chatSeen: (id, n) => { (window.__chatSeen = window.__chatSeen || []).push([id, n]); }, onChat: cb => { window.__chatEmit = cb; },
     // remote control from SoftProjector (tests: window.__rc holds the state; __rcRun(id, who) pretends a press)
     remoteInfo: async () => (window.__rc = window.__rc || { on: false, code: '482913', port: 47392, listening: false, err: '', paired: [], clients: [] }),
     remoteSet: async on => { const r = window.__rc || (window.__rc = { code: '482913', port: 47392, err: '', paired: [], clients: [] }); r.on = !!on; r.listening = !!on; return r; },

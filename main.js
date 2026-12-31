@@ -855,6 +855,14 @@ function svcTargets() {
   }
   return [...out];
 }
+// messages to and from the projector PC (SoftProjector) and the MP3 PC (Service Player) — UDP 47396 (1.84; church-chat.js is
+// the same file in all three programs)
+const chat = require('./church-chat.js').createChat({ app: 'live-studio', log: () => {}, on: (e, d) => { if (win && !win.isDestroyed()) win.webContents.send('chat', { e, d }); } });
+app.whenReady().then(() => { try { chat.start(); } catch (e) { /* no network */ } });
+app.on('before-quit', () => { try { chat.stop(); } catch (e) { /* */ } });
+ipcMain.handle('chat:send', (e, to, text, urgent) => chat.send(to, text, urgent));
+ipcMain.handle('chat:who', () => chat.online());
+ipcMain.on('chat:seen', (e, id, n) => chat.seen(id, n));
 // … and SoftProjector Pro tells us when it shows words (songs, Bible, text) — UDP 47391 — so a small pop-up can say
 // so when the live stream does not show them
 const SP_PORT = 47391;

@@ -5333,7 +5333,7 @@
      until the next song / Bible chapter. Announcements, presentations and pictures: by hand. */
   const spAuto = () => { const c = spCfg(); c.auto = Object.assign({ on: true, songs: true, bible: true, back: true }, c.auto || {}); if (typeof settings.autoWordsOn === 'boolean') c.auto.on = settings.autoWordsOn; return c.auto; };
   // on / off is remembered at once, on this computer: it stays as you left it after a restart or another show, saved or not.
-  // OFF = SoftProjector does nothing here: no switching to or from its input, no fade when its video ends, no pop-ups.
+  // OFF = SoftProjector does nothing here: no switching to or from its input, no fade when its video ends, no words pop-ups (the time left of its video is shown).
   function awSet(on) {
     settings.autoWordsOn = !!on; spAuto(); awPaint();
     // written to disk by itself (only this one setting: other unsaved changes stay unsaved until SAVE)
@@ -5425,6 +5425,13 @@
     d.title = heard ? T(`SoftProjector Pro found on ${SPW.host || '?'}`) : T('SoftProjector Pro not heard — it needs 3.0.92 or newer with “Work together with Live Studio” on, and Live Studio allowed in Windows Firewall.');
   }, 1000);
   function awToggle() { const a = spAuto(); if (a.on && SPN.vis && !SPN.show) SPN.show = SPN.grp; awSet(!a.on); spnPaint(); toast(a.on && spNet() ? 'AUTO on: Bible verses the pastor says or reads go on the stream by themselves. Songs pop up.' : a.on ? 'AUTO WORDS on: songs and confirmed Bible verses go on the stream by themselves.' : 'AUTO WORDS off: SoftProjector switches nothing here. You do everything by hand.', a.on ? 'ok' : ''); }
+  // messages to and from the projector PC and the MP3 PC (1.84; chat-box.js)
+  if (S.onChat && window.ChatBox) {
+    const chat = window.__chat = ChatBox({ me: 'live-studio', send: (...a) => S.chatSend(...a), seen: (id, n) => S.chatSeen(id, n), lang: () => (window.I18N && I18N.lang) || 'en', above: ['.sp-video-pop', '.sp-words-pop', '.wd-keep'] });
+    $('.top-actions').prepend(chat.button);
+    S.onChat(m => { chat.on(m.e, m.d); if (m.e === 'msg') logEvent('MESSAGE', `from ${m.d.from}: ${m.d.text}`); });
+    S.chatWho().then(l => l && chat.on('who', l)).catch(() => {});
+  }
   if (S.onSoftProjector) S.onSoftProjector(m => {
     SPW.at = Date.now(); SPW.host = m.host || m.from || '';
     SPW.net = m.net && +m.net.port > 0 && +m.net.port < 65536 ? { port: +m.net.port } : null;
@@ -5758,11 +5765,13 @@
   }
   function spVideoBox() {
     const c = spCfg(), left = spVideoLeft(), v = SPV.v;
-    if (!spAuto().on || c.videoPop === false || left == null || !v || SPV.dismissed || (left <= 0.3 && !v.paused)) { if (SPV.box) { SPV.box.remove(); SPV.box = null; } if (SPW.box) SPW.box.style.bottom = '16px'; return; }
+    // (AUTO WORDS off: the time is still shown, 1.84 — nothing is switched)
+    const auto = spAuto().on;
+    if (c.videoPop === false || left == null || !v || SPV.dismissed || (left <= 0.3 && !v.paused)) { if (SPV.box) { SPV.box.remove(); SPV.box = null; } if (SPW.box) SPW.box.style.bottom = '16px'; return; }
     const src = spSource(), progId = engine.trans ? engine.trans.to : engine.programId, onAir = shotHas(getShot(progId), src) && !engine.isBlack;
     const shot = src ? (show.shots.find(x => !x.role && x.main.source === src) || show.shots.find(x => !x.role && shotHas(x, src))) : null;
     const back = [SPA.from, SPA.lastCam, SV().start.cameraShot].find(id => id && isCamShot(getShot(id), src));
-    const sig = `${SPV.key}|${onAir}|${shot ? shot.id : ''}|${back || ''}|${c.videoBack !== false}`;
+    const sig = `${SPV.key}|${auto}|${onAir}|${shot ? shot.id : ''}|${back || ''}|${c.videoBack !== false}`;
     if (!SPV.box || SPV.box.__sig !== sig) {
       if (SPV.box) SPV.box.remove();
       SPV.box = el('div', { class: 'sp-video-pop', style: 'position:fixed;right:16px;bottom:16px;z-index:9001;min-width:280px;max-width:420px;background:#0e1626;border:2px solid #3b82f6;border-radius:10px;padding:10px 12px;box-shadow:0 6px 24px rgba(0,0,0,.5)' },
@@ -5772,7 +5781,7 @@
         el('div', { class: 'row', style: 'align-items:baseline;gap:10px' },
           el('div', { class: 'sp-vleft', style: 'font-size:2.4em;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1' }, ''),
           el('div', { class: 'muted sp-vnote' }, '')),
-        el('div', { class: 'muted', style: 'font-size:.85em;margin:4px 0 6px' }, onAir ? (c.videoBack !== false && back ? `On the stream · fades to “${getShot(back).name}” when it ends` : 'On the stream') : 'Playing on SoftProjector — not on the stream'),
+        el('div', { class: 'muted', style: 'font-size:.85em;margin:4px 0 6px' }, onAir ? (auto && c.videoBack !== false && back ? `On the stream · fades to “${getShot(back).name}” when it ends` : 'On the stream') : 'Playing on SoftProjector — not on the stream'),
         !onAir && shot ? el('button', { class: 'btn small primary', onclick: () => takeShot(shot.id, 'auto', show.transition.ms || 0) }, `Show it: take “${shot.name}”`) : null);
       SPV.box.__sig = sig;
     }

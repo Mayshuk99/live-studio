@@ -28,6 +28,8 @@ contextBridge.exposeInMainWorld('studio', {
   setLang: l => ipcRenderer.send('app:lang', l),
   // the service state for SoftProjector Pro on the local network
   serviceStatus: st => ipcRenderer.send('svc:status', st),
+  // messages to and from SoftProjector and Service Player (1.84)
+  chatSend: (to, text, urgent) => ipcRenderer.invoke('chat:send', to, text, urgent), chatWho: () => ipcRenderer.invoke('chat:who'), chatSeen: (id, n) => ipcRenderer.send('chat:seen', id, n), onChat: cb => ipcRenderer.on('chat', (e, m) => cb(m)),
   onSoftProjector: cb => ipcRenderer.on('sp:status', (e, m) => cb(m)),
   // VST3 plug-ins on the master
   vstStart: opts => ipcRenderer.invoke('vst:start', opts),
