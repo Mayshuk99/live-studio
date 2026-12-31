@@ -886,6 +886,7 @@ ipcMain.on('svc:status', (e, st) => {
   const phase = String(st.phase || 'hold').slice(0, 20), now = Date.now();
   const msg = { app: 'live-studio', v: 1, id: svc.id, host: require('os').hostname(), phase,
     left: typeof st.left === 'number' && isFinite(st.left) ? Math.round(st.left * 10) / 10 : null, paused: !!st.paused, live: !!st.live, rec: !!st.rec,
+    dur: typeof st.dur === 'number' && isFinite(st.dur) ? Math.round(st.dur * 10) / 10 : undefined,   // how long the opening video is (1.85): the line that gets shorter
     words: typeof st.words === 'boolean' ? st.words : null, keep: st.keep ? true : undefined,   // keep: the operator pressed KEEP while SoftProjector's words were about to go
     tr: st.tr && typeof st.tr === 'object' ? { sp: Math.max(0, Math.min(100, +st.tr.sp || 0)), from: String(st.tr.from || '').slice(0, 2), to: String(st.tr.to || '').slice(0, 2) } : null,   // our translation page is on the stream
     rc: remote.on ? remote.port : undefined };   // remote control from SoftProjector is on: its port

@@ -5270,11 +5270,22 @@
   // display by itself. Twice a second the service state and the opening video's time left go to the desktop app,
   // which tells the local network (UDP 47390).
   setInterval(() => svcTell(), 500);
+  // LIVE IN with a line that gets shorter, here too (1.85; live-box.js, the same as in SoftProjector and on the MP3 PC)
+  const liveBox = window.LiveBox ? LiveBox({ lang: () => (window.I18N && I18N.lang) || 'en', note: 'The stream has started', above: ['.sp-video-pop', '.sp-words-pop', '.wd-keep'] }) : null;
+  let lbPhase = '';
+  function liveBoxTell(left, dur, paused) {
+    if (!liveBox) return;
+    const ph = rt.service || 'hold', was = lbPhase; lbPhase = ph;
+    if (ph === 'opening' && left != null && !paused) liveBox.on('in', { left, dur });
+    else if (ph === 'running' && was && was !== 'running' && was !== 'closing' && rt.live) liveBox.on('on');
+    else liveBox.on('off');
+  }
   function svcTell() {
-    if (!S.serviceStatus) return;
     const o = roleShot('open'), f = o && rt.files.get(o.main.source), v = f && f.el;
-    const left = rt.service === 'opening' && v && isFinite(v.duration) ? Math.max(0, v.duration - v.currentTime) : null;
-    S.serviceStatus({ phase: rt.service || 'hold', left, paused: !!(left != null && v.paused), live: !!rt.live, rec: !!rt.rec, words: spOnStream(), tr: trOnAir(), keep: SPN.keep || undefined });
+    const left = rt.service === 'opening' && v && isFinite(v.duration) ? Math.max(0, v.duration - v.currentTime) : null, dur = left != null ? v.duration : undefined;
+    liveBoxTell(left, dur, !!(left != null && v.paused));
+    if (!S.serviceStatus) return;
+    S.serviceStatus({ phase: rt.service || 'hold', left, dur, paused: !!(left != null && v.paused), live: !!rt.live, rec: !!rt.rec, words: spOnStream(), tr: trOnAir(), keep: SPN.keep || undefined });
   }
 
   /* ---- SoftProjector Pro's words: it tells us when it shows words (songs, Bible, text). Its picture comes in on one of
@@ -5427,7 +5438,7 @@
   function awToggle() { const a = spAuto(); if (a.on && SPN.vis && !SPN.show) SPN.show = SPN.grp; awSet(!a.on); spnPaint(); toast(a.on && spNet() ? 'AUTO on: Bible verses the pastor says or reads go on the stream by themselves. Songs pop up.' : a.on ? 'AUTO WORDS on: songs and confirmed Bible verses go on the stream by themselves.' : 'AUTO WORDS off: SoftProjector switches nothing here. You do everything by hand.', a.on ? 'ok' : ''); }
   // messages to and from the projector PC and the MP3 PC (1.84; chat-box.js)
   if (S.onChat && window.ChatBox) {
-    const chat = window.__chat = ChatBox({ me: 'live-studio', send: (...a) => S.chatSend(...a), seen: (id, n) => S.chatSeen(id, n), lang: () => (window.I18N && I18N.lang) || 'en', above: ['.sp-video-pop', '.sp-words-pop', '.wd-keep'] });
+    const chat = window.__chat = ChatBox({ me: 'live-studio', send: (...a) => S.chatSend(...a), seen: (id, n) => S.chatSeen(id, n), lang: () => (window.I18N && I18N.lang) || 'en', above: ['.sp-video-pop', '.sp-words-pop', '.wd-keep', '.live-box'] });
     $('.top-actions').prepend(chat.button);
     S.onChat(m => { chat.on(m.e, m.d); if (m.e === 'msg') logEvent('MESSAGE', `from ${m.d.from}: ${m.d.text}`); });
     S.chatWho().then(l => l && chat.on('who', l)).catch(() => {});
@@ -5781,6 +5792,7 @@
         el('div', { class: 'row', style: 'align-items:baseline;gap:10px' },
           el('div', { class: 'sp-vleft', style: 'font-size:2.4em;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1' }, ''),
           el('div', { class: 'muted sp-vnote' }, '')),
+        el('div', { style: 'height:6px;border-radius:3px;background:#2a3650;overflow:hidden;margin-top:5px' }, el('i', { class: 'sp-vbar', style: 'display:block;height:100%;border-radius:3px;background:#3b82f6;transition:width .5s linear' })),
         el('div', { class: 'muted', style: 'font-size:.85em;margin:4px 0 6px' }, onAir ? (auto && c.videoBack !== false && back ? `On the stream · fades to “${getShot(back).name}” when it ends` : 'On the stream') : 'Playing on SoftProjector — not on the stream'),
         !onAir && shot ? el('button', { class: 'btn small primary', onclick: () => takeShot(shot.id, 'auto', show.transition.ms || 0) }, `Show it: take “${shot.name}”`) : null);
       SPV.box.__sig = sig;
@@ -5790,6 +5802,7 @@
     t.textContent = '−' + fmtShort(Math.ceil(left));
     t.style.color = v.paused ? '#9ca3af' : left <= 10 ? '#f87171' : left <= 30 ? '#fbbf24' : '#e5e7eb';
     n.textContent = v.paused ? 'paused' : `of ${fmtShort(+v.dur)}`;
+    const bar = SPV.box.querySelector('.sp-vbar'); bar.style.width = Math.min(100, 100 * left / Math.max(1, +v.dur || left)) + '%'; bar.style.background = v.paused ? '#6b7280' : left <= 10 ? '#ef4444' : left <= 30 ? '#fbbf24' : '#3b82f6';
     // the words reminder moves up while the countdown is there
     if (SPW.box) SPW.box.style.bottom = (16 + SPV.box.offsetHeight + 10) + 'px';
   }
