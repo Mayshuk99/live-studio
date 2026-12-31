@@ -1911,7 +1911,11 @@ window.I18N_RU = {
     "🔁 The video plays round and round by itself while the holding slide is on air.": "🔁 Пока заставка в эфире, видео само повторяется по кругу.",
     "Sound of the video": "Звук видео",
     "Video on the right, dark panel behind text": "Видео справа, тёмная панель за текстом",
-    "Video fills the whole slide": "Видео на весь слайд"
+    "Video fills the whole slide": "Видео на весь слайд",
+    "left": "осталось",
+    "On stream": "В эфире",
+    "Not on stream": "Не в эфире",
+    "Put on stream": "В эфир"
   },
   tpl: [
     ["“{0}” not found — using the Windows default for now", "«{0}» не найдено — пока используется устройство Windows по умолчанию"],
@@ -2163,6 +2167,7 @@ window.I18N_RU = {
     ["About {0} MB per hour.", "Примерно {0} МБ в час."],
     ["The file is no longer there (moved, renamed or deleted): {0}", "Файла больше нет на этом месте (перемещён, переименован или удалён): {0}"],
     ["✓ Video loaded ({0})", "✓ Видео загружено ({0})"],
-    ["✗ The file is no longer there (moved, renamed or deleted): {0}", "✗ Файла больше нет на этом месте (перемещён, переименован или удалён): {0}"]
+    ["✗ The file is no longer there (moved, renamed or deleted): {0}", "✗ Файла больше нет на этом месте (перемещён, переименован или удалён): {0}"],
+    ["On stream · then {0}", "В эфире · потом {0}"]
   ]
 };

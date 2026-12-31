@@ -5774,22 +5774,23 @@
     const sig = `${SPV.key}|${auto}|${onAir}|${shot ? shot.id : ''}|${back || ''}|${c.videoBack !== false}`;
     if (!SPV.box || SPV.box.__sig !== sig) {
       if (SPV.box) SPV.box.remove();
-      SPV.box = el('div', { class: 'sp-video-pop', style: 'position:fixed;right:16px;bottom:16px;z-index:9001;min-width:280px;max-width:420px;background:#0e1626;border:2px solid #3b82f6;border-radius:10px;padding:10px 12px;box-shadow:0 6px 24px rgba(0,0,0,.5)' },
-        el('div', { class: 'row', style: 'justify-content:space-between;gap:8px' },
-          el('div', { style: 'font-weight:700;color:#93c5fd;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, `🎬 ${v.title || 'Video'}`),
-          el('button', { class: 'btn small', title: 'Hide until the next video', onclick: () => { SPV.dismissed = true; spVideoBox(); } }, '✕')),
-        el('div', { class: 'row', style: 'align-items:baseline;gap:10px' },
-          el('div', { class: 'sp-vleft', style: 'font-size:2.4em;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1' }, ''),
-          el('div', { class: 'muted sp-vnote' }, '')),
-        el('div', { class: 'muted', style: 'font-size:.85em;margin:4px 0 6px' }, onAir ? (auto && c.videoBack !== false && back ? `On the stream · fades to “${getShot(back).name}” when it ends` : 'On the stream') : 'Playing on SoftProjector — not on the stream'),
-        !onAir && shot ? el('button', { class: 'btn small primary', onclick: () => takeShot(shot.id, 'auto', show.transition.ms || 0) }, `Show it: take “${shot.name}”`) : null);
+      // small and calm: the name, the time left, a line that runs down, and one quiet line of where it is seen
+      SPV.box = el('div', { class: 'sp-video-pop' },
+        el('div', { class: 'svp-top' },
+          el('span', { class: 'svp-name', translate: 'no', title: v.title || '' }, v.title || T('Video')),
+          el('button', { class: 'svp-x', title: 'Hide until the next video', onclick: () => { SPV.dismissed = true; spVideoBox(); } }, '✕')),
+        el('div', { class: 'svp-time' }, el('b', { class: 'sp-vleft', translate: 'no' }, ''), el('span', { class: 'sp-vnote' }, '')),
+        el('div', { class: 'svp-bar' }, el('i')),
+        el('div', { class: 'svp-foot' + (onAir ? ' on' : '') }, el('span', { class: 'svp-st' }, onAir ? (auto && c.videoBack !== false && back ? `On stream · then ${getShot(back).name}` : 'On stream') : 'Not on stream'),
+          !onAir && shot ? el('button', { class: 'btn small primary', title: `Show it: take “${shot.name}”`, onclick: () => takeShot(shot.id, 'auto', show.transition.ms || 0) }, 'Put on stream') : null));
       SPV.box.__sig = sig;
     }
     if (SPV.box.parentNode !== popHost()) popHost().append(SPV.box);
     const t = SPV.box.querySelector('.sp-vleft'), n = SPV.box.querySelector('.sp-vnote');
-    t.textContent = '−' + fmtShort(Math.ceil(left));
-    t.style.color = v.paused ? '#9ca3af' : left <= 10 ? '#f87171' : left <= 30 ? '#fbbf24' : '#e5e7eb';
-    n.textContent = v.paused ? 'paused' : `of ${fmtShort(+v.dur)}`;
+    setText(t, fmtShort(Math.ceil(left)));
+    const nt = T(v.paused ? 'paused' : 'left'); if (n.textContent !== nt) n.textContent = nt;
+    SPV.box.classList.toggle('soon', !v.paused && left <= 30); SPV.box.classList.toggle('end', !v.paused && left <= 10); SPV.box.classList.toggle('paused', !!v.paused);
+    SPV.box.querySelector('.svp-bar i').style.width = `${clamp(+v.dur > 0 ? left / v.dur * 100 : 0, 0, 100)}%`;
     // the words reminder moves up while the countdown is there
     if (SPW.box) SPW.box.style.bottom = (16 + SPV.box.offsetHeight + 10) + 'px';
   }
