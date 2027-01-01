@@ -577,7 +577,10 @@ func scaleRGBA(src []byte, sw, sh, dw, dh int) []byte {
 }
 
 /* out = layer·g + out·(1 − a·g)   with g = 0..256 */
-func blendLayer(f *Frame, L *Layer, g int) {
+func blendLayer(f *Frame, L *Layer, g int) { blendLayerDown(f, L, g, 0) }
+
+// … dy pixels lower than its place (a minus: higher)
+func blendLayerDown(f *Frame, L *Layer, g, dy int) {
 	if L == nil || L.empty || g <= 0 {
 		return
 	}
@@ -589,9 +592,9 @@ func blendLayer(f *Frame, L *Layer, g int) {
 		inv[a] = int32(256 - (a*g+127)/255)
 	}
 	G := int32(g)
-	blendPlane(f.Y(), f.W, f.H, L.Yp, L.A, L.W, L.H, L.X, L.Y, L.spans, G, &inv)
-	blendPlane(f.U(), f.W/2, f.H/2, L.Up, L.Ac, L.W/2, L.H/2, L.X/2, L.Y/2, L.cspans, G, &inv)
-	blendPlane(f.V(), f.W/2, f.H/2, L.Vp, L.Ac, L.W/2, L.H/2, L.X/2, L.Y/2, L.cspans, G, &inv)
+	blendPlane(f.Y(), f.W, f.H, L.Yp, L.A, L.W, L.H, L.X, L.Y+dy, L.spans, G, &inv)
+	blendPlane(f.U(), f.W/2, f.H/2, L.Up, L.Ac, L.W/2, L.H/2, L.X/2, (L.Y+dy)>>1, L.cspans, G, &inv)
+	blendPlane(f.V(), f.W/2, f.H/2, L.Vp, L.Ac, L.W/2, L.H/2, L.X/2, (L.Y+dy)>>1, L.cspans, G, &inv)
 }
 
 func blendPlane(dst []byte, dw, dh int, P, A []byte, lw, lh, ox, oy int, spans [][2]int, G int32, inv *[256]int32) {

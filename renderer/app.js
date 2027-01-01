@@ -1031,8 +1031,8 @@
     for (const [id, w] of engine.webs) {
       k++; seen.add(id);
       const d = w.data || {}, r = d.rect || [0, 0, 1, 1], kc = d.key && d.key.on ? hexRGB(d.key.color) : null;
-      const cfg = { x: Math.round(r[0] * W), y: Math.round(r[1] * H), w: Math.round(r[2] * W), h: Math.round(r[3] * H), z: 10 + k, opacity: d.opacity ?? 1, fadeMs: d.fadeMs ?? 400,
-        key: kc ? { on: true, r: kc[0] / 255, g: kc[1] / 255, b: kc[2] / 255, tol: d.key.tol ?? 0.15 } : { on: false }, visible: w.target > 0 };
+      const cfg = { x: Math.round(r[0] * W), y: Math.round(r[1] * H), w: Math.round(r[2] * W), h: Math.round(r[3] * H), z: 10 + k, opacity: d.opacity ?? 1, fadeMs: d.air === undefined ? d.fadeMs ?? 400 : 400,
+        key: kc ? { on: true, r: kc[0] / 255, g: kc[1] / 255, b: kc[2] / 255, tol: d.key.tol ?? 0.15 } : { on: false }, visible: d.air === undefined ? w.target > 0 : d.air };      // (air: SoftProjector's words — which of their pictures is up, main.js knows)
       const sig = JSON.stringify(cfg), prev = M.webs.get(id) || {};
       const so = engine.sources.get(d.src || id);
       if (so && so.kind === 'raw') { if (prev.sig !== sig) { S.nativeWeb(id, cfg); M.webs.set(id, { sig, raw: true }); } continue; }
@@ -3774,7 +3774,7 @@
       el('div', { class: 'monitors' },
         wm,
         el('div', { class: 'mon-meter-wrap pv', title: 'Preview sound — what the Preview shot will sound like on air. Numbers are dB (0 = maximum); number underneath = loudest recent peak' }, pvMeter),
-        el('div', { class: 'monitor preview' }, el('div', { class: 'screen' }, previewCanvas, el('div', { class: 'wd-tag' }, 'NOT ON THE STREAM')), el('div', { class: 'monitor-label' }, el('span', { class: 'ldot green' }), el('span', { class: 'tagtxt' }, 'Preview'), pvName, el('span', { class: 'grow' }), pvListen)),
+        el('div', { class: 'monitor preview' }, el('div', { class: 'screen' }, previewCanvas, el('div', { class: 'wd-tag' }, 'NOT ON THE STREAM')), el('div', { class: 'monitor-label' }, el('span', { class: 'ldot green' }), el('span', { class: 'tagtxt' }, 'Preview'), pvName, el('span', { class: 'grow' }), el('button', { class: 'btn small ghost hidden', id: 'pvBoxBtn', title: 'Move the presentation’s box and change its size, here on the picture', onclick: () => qmToggle('pip') }, '✥ Box'), pvListen)),
         el('div', { class: 'monitor program' }, el('div', { class: 'screen' }, engine.canvas, progInfo, progBar), el('div', { class: 'monitor-label' }, el('span', { class: 'ldot red' }), el('span', { class: 'tagtxt' }, 'Live'), pgName)),
         el('div', { class: 'mon-meter-wrap pgm' + (meterThin() ? ' thin' : ''), title: 'Program sound — what the stream hears. Numbers are dB (0 = maximum). Number underneath = loudest recent peak. Dot = phase (green good, red out of phase). LIM bar = how much the limiter is turning the sound down right now (orange; red above 6 dB)' }, monMeter)),
       timeline,
@@ -3861,6 +3861,7 @@
     renderTally();
   }
   function renderTally() {
+    const bb = $('#pvBoxBtn'); if (bb) { bb.classList.toggle('hidden', !boxShot()); bb.classList.toggle('sel', rt.qMove === 'pip'); }
     document.querySelectorAll('.shot[data-id]').forEach(c => {
       const id = c.dataset.id;
       const pg = id === engine.programId || (engine.trans && engine.trans.to === id);
@@ -4183,7 +4184,8 @@
 
       el('div', { class: 'section' }, el('h4', null, 'Picture-in-picture'),
         check(' Show a second, small picture', s.pip.enabled, v => { s.pip.enabled = v; if (v && !s.pip.source) s.pip.source = (show.cameras[1] || show.cameras[0] || { id: 'bars' }).id; if (!v) rt.padTarget = 'main'; changed(); refresh('editor'); }),
-        s.pip.enabled ? pipPanel(s) : null),
+        s.pip.enabled ? pipPanel(s) : null,
+        !s.role ? el('div', { class: 'row', style: 'margin-top:6px' }, el('button', { class: 'btn small', title: 'A camera shot with SoftProjector’s slides (the second capture card) in a box: any size, anywhere', onclick: openBoxShot }, '🖥 Presentation in a box')) : null),
 
       el('div', { class: 'section' }, el('h4', null, 'Green screen'),
         check(' Replace the green behind the picture with a background', !!(s.green && s.green.on), v => {
@@ -4498,17 +4500,72 @@
         const g = grp.filter(quickExists).map(b => b.id), live = g.filter(id => engine.webVisible(id) || rt.armedGfx === id || extra.has(id));
         ids.push(...(live.length ? live : g.slice(0, 1)));
       }
+    } else if (rt.qMove === 'pip') {
+      const s = boxShot(); return s ? [{ kind: 'pip', o: s }] : [];
     } else if (rt.qMove) {
       const qi = quickIds();
       for (const o of [...show.pics, ...show.webs]) if (extra.has(o.id) || (!qi.has(o.id) && (engine.webVisible(o.id) || rt.armedGfx === o.id))) ids.push(o.id);
     }
     return [...new Set(ids)].map(id => show.webs.find(w => w.id === id) ? { kind: 'web', o: show.webs.find(w => w.id === id) } : show.pics.find(p2 => p2.id === id) ? { kind: 'pic', o: show.pics.find(p2 => p2.id === id) } : null).filter(Boolean);
   }
-  const qmRect = it => it.kind === 'web' ? it.o.rect.slice() : picRect(it.o);
+  /* the box of a presentation (1.85): a camera shot with a second picture in a box (“picture-in-picture” in its editor) —
+     SoftProjector's second output over a capture card, when the slides don't come any other way. ✥ over Preview: drag it,
+     pull any corner, or the buttons. The Preview shot's box, or, when that has none, the live one's (it moves on air) */
+  const hasBox = s => !!(s && s.pip && s.pip.enabled && s.pip.source);
+  const boxShot = () => [getShot(rt.previewId), getShot(engine.trans ? engine.trans.to : engine.programId)].find(hasBox) || null;
+  const boxRect = s => window.LiveEngine.pipRect(s.pip, engine.W, engine.H);
+  function boxSet(s, x, y, w, h) {
+    const p = s.pip, A = (engine.W / engine.H) / (16 / 9), keep = p.keep !== false;
+    w = clamp(w, 0.05, 1); h = keep ? w * A : clamp(h, 0.05, 1);
+    if (h > 1) { h = 1; if (keep) w = h / A; }
+    p.rect = { x: +clamp(x, 0, 1 - w).toFixed(4), y: +clamp(y, 0, 1 - h).toFixed(4), w: +w.toFixed(4), h: +h.toFixed(4) };
+    qmPlace();
+  }
+  function makeBoxShot() {
+    const old = show.shots.find(x => x.presBox && hasBox(x)); if (old) return old;
+    const cam = [getShot(SV().start.cameraShot), ...show.shots].find(x => isCamShot(x, spSource()) && !x.spWords && !hasBox(x)); if (!cam) return null;
+    const src = spSource() || (show.cameras.find(c2 => c2.id !== cam.main.source) || {}).id; if (!src) return null;
+    const c = clone(cam); c.id = uid('shot'); c.role = ''; c.presBox = true; c.labelId = ''; c.name = T(`${cam.name} + presentation`); c.color = '#a78bfa';
+    c.pip = { enabled: true, source: src, keep: true, border: true, rect: { x: 0.42, y: 0.23, w: 0.54, h: 0.54 }, frame: { zoom: 1, x: 0.5, y: 0.5 } };
+    show.shots.push(c); changed(); refresh('shots');
+    logEvent('SHOT', `“${c.name}” made: the presentation in a box over “${cam.name}”`);
+    return c;
+  }
+  // made (or there already) → into Preview, with the box ready to be moved. Nothing goes on the stream
+  function openBoxShot() {
+    const c = makeBoxShot();
+    if (!c) return toast('Needs a camera shot and the second capture card as an input (“+ Add camera”).', 'error');
+    closeModal(); if (engine.programId !== c.id) setPreview(c.id);
+    if (rt.qMove !== 'pip') qmToggle('pip');
+    if (engine.programId === c.id) return toast('This shot is LIVE: the box moves on the stream while you drag it.');
+    toast(T('In Preview:') + ` “${c.name}”. ` + T('Drag the presentation where you want it, pull a corner for the size, then TAKE.'), 'ok');
+  }
+  const qmBar = el('div', { class: 'qm-bar' });
+  function boxBar() {
+    const s = rt.qMove === 'pip' && boxShot(), scr = moveCv() && moveCv().parentElement;
+    if (!s || !scr) { qmBar.remove(); qmBar.dataset.k = ''; return; }
+    if (qmBar.parentElement !== scr) scr.append(qmBar);
+    const r1 = boxRect(s); qmBar.classList.toggle('up', r1[1] + r1[3] > 0.84 && r1[1] > 0.16);      // (never over the corners)
+    const p = s.pip, live = s.id === engine.programId, k = [s.id, p.keep, p.border, live].join();
+    if (qmBar.dataset.k === k) return;
+    qmBar.dataset.k = k;
+    const B = (t, title, f, on) => el('button', { class: 'btn small' + (on ? ' sel' : ''), title, onclick: () => { f(); changed(); qmPlace(); if (rt.editingId === s.id) refresh('editor'); } }, t);
+    const size = v => () => { const r = boxRect(s), h = p.keep !== false ? v : r[3]; boxSet(s, r[0] + (r[2] - v) / 2, r[1] + (r[3] - h) / 2, v, h); };
+    const at = f => () => { const r = boxRect(s); boxSet(s, f === 0 ? 0.03 : f === 1 ? 1 - r[2] - 0.03 : (1 - r[2]) / 2, (1 - r[3]) / 2, r[2], r[3]); };
+    qmBar.innerHTML = '';
+    put(qmBar, live ? el('b', { class: 'qm-live' }, 'LIVE') : null,
+      ...[[0.25, '¼'], [1 / 3, '⅓'], [0.5, '½'], [2 / 3, '⅔'], [1, 'Full']].map(([v, t]) => B(t, 'How wide the box is', size(v))),
+      B('←', 'To the left', at(0)), B('●', 'To the middle', at(0.5)), B('→', 'To the right', at(1)),
+      B('Any shape', 'On: pull the box to any shape (what does not fit is cut off). Off: the slide keeps its shape and is never cut', () => { p.keep = p.keep === false; const r = boxRect(s); boxSet(s, r[0], r[1], r[2], r[3]); }, p.keep === false),
+      B('Border', 'A thin white line round the box', () => { p.border = p.border === false; }, p.border !== false),
+      el('button', { class: 'btn small primary', onclick: () => qmToggle(false) }, 'Done'));
+  }
+  const qmRect = it => it.kind === 'pip' ? boxRect(it.o) : it.kind === 'web' ? it.o.rect.slice() : picRect(it.o);
   // the boxes go on the Preview monitor: things are placed there before they go on air (it shows them in their boxes)
   const moveCv = () => engine.previewCanvas || engine.canvas;
   function qmPlace() {
     const cv = moveCv(), scr = cv && cv.parentElement;
+    boxBar();
     if (!rt.qMove || !scr) { qmLayer.remove(); return; }
     if (qmLayer.parentElement !== scr) scr.append(qmLayer);
     const cr = cv.getBoundingClientRect(), sr = scr.getBoundingClientRect();
@@ -4522,6 +4579,7 @@
       const box = qmLayer.children[i], r = qmRect(it);
       Object.assign(box.style, { left: `${r[0] * 100}%`, top: `${r[1] * 100}%`, width: `${r[2] * 100}%`, height: `${r[3] * 100}%` });
       box.classList.toggle('on', !!engine.webVisible(it.o.id));
+      if (it.kind === 'pip') { box.classList.toggle('on', it.o.id === rt.previewId); return; }      // (the engine draws it in its box; Preview's own picture has it already)
       // its picture in the box (so it can be placed while it is off air)
       const c = box.querySelector('canvas'), bw = Math.max(2, Math.round(r[2] * cr.width)), bh = Math.max(2, Math.round(r[3] * cr.height));
       if (c.width !== bw || c.height !== bh) { c.width = bw; c.height = bh; }
@@ -4534,7 +4592,8 @@
   }
   function qmBox(it) {
     const box = el('div', { class: 'tk-box qm-box', dataset: { id: it.o.id }, title: it.kind === 'web' ? 'Drag to move · pull the corner to make it bigger or smaller · Alt: no snapping · Shift: keep its shape' : 'Drag to move · pull the corner to make it bigger or smaller · Alt: no snapping' },
-      el('canvas', { class: 'tk-prev' }), el('span', { class: 'qm-name' }, it.o.name || (it.kind === 'web' ? 'Translation' : 'Logo')), el('i', { class: 'qm-h', dataset: { s: 'c' } }));
+      el('canvas', { class: 'tk-prev', width: 480, height: 270 }), el('span', { class: 'qm-name' }, it.kind === 'pip' ? 'Presentation' : it.o.name || (it.kind === 'web' ? 'Translation' : 'Logo')), ...(it.kind === 'pip' ? ['tl', 'tr', 'bl', 'br'].map(c => el('i', { class: `pip-h ${c}`, dataset: { s: c } })) : [el('i', { class: 'qm-h', dataset: { s: 'c' } })]));
+    if (it.kind === 'pip') engine.layerViews.set(box.querySelector('canvas'), { shot: it.o.id, part: 'pip' });
     let drag = null;
     box.addEventListener('pointerdown', e => {
       e.preventDefault(); e.stopPropagation(); box.setPointerCapture(e.pointerId);
@@ -4546,6 +4605,13 @@
       const dx = (e.clientX - drag.px) / drag.lw, dy = (e.clientY - drag.py) / drag.lh, r0 = drag.r0;
       const snap = (v, c) => { if (e.altKey) return v; for (const x of c) if (Math.abs(v - x) < 0.012) return x; return v; };
       let [x, y, w, h] = r0;
+      if (it.kind === 'pip' && drag.s) {      // any corner: the opposite one stays where it is
+        const c = drag.s, L = c[1] === 'l', U = c[0] === 't', A = (engine.W / engine.H) / (16 / 9), x1 = x + w, y1 = y + h, mw = L ? x1 : 1 - x, mh = U ? y1 : 1 - y;
+        w = L ? w - dx : w + dx; h = U ? h - dy : h + dy;
+        if (it.o.pip.keep !== false) { w = clamp(Math.max(w, h / A), 0.05, Math.min(mw, mh / A)); h = w * A; } else { w = clamp(w, 0.05, mw); h = clamp(h, 0.05, mh); }
+        return boxSet(it.o, L ? x1 - w : x, U ? y1 - h : y, w, h);
+      }
+      if (it.kind === 'pip') return boxSet(it.o, snap(x + dx, [0, 0.03, 1 - w, 1 - w - 0.03, (1 - w) / 2]), snap(y + dy, [0, 0.03 * engine.W / engine.H, 1 - h, 1 - h - 0.03 * engine.W / engine.H, (1 - h) / 2]), w, h);
       if (drag.s !== 'c') {
         x = snap(clamp(r0[0] + dx, -w * 0.5, 1 - w * 0.5), [0, 0.03, 1 - w, 1 - w - 0.03, (1 - w) / 2]);
         y = snap(clamp(r0[1] + dy, -h * 0.5, 1 - h * 0.5), [0, 0.03 * engine.W / engine.H, 1 - h, 1 - h - 0.03 * engine.W / engine.H, (1 - h) / 2]);
@@ -4562,6 +4628,7 @@
     const end = () => {
       if (!drag) return;
       const resized = drag.s === 'c'; drag = null; changed();
+      if (it.kind === 'pip' && rt.editingId === it.o.id) refresh('editor');
       if (it.kind === 'web' && resized && it.o.autoSize) openWeb(it.o); // a page drawn at its new size
       logEvent('GRAPHIC', `${it.o.name || it.kind} moved to ${qmRect(it).map(v => Math.round(v * 100) + '%').join(' ')}`);
     };
@@ -4577,7 +4644,8 @@
     if (!rt.qMove) rt.qmExtra = null;
     qmPlace(); refresh('quick'); refresh('labels');
     document.querySelectorAll('.head-move').forEach(b => { const on = rt.qMove === 'gfx'; b.classList.toggle('sel', on); b.textContent = on ? '✓' : '✥'; b.title = on ? 'Done moving' : 'Move pictures and web pages with the mouse on the Preview monitor'; });
-    if (rt.qMove && !qmItems().length) toast(rt.qMove === 'quick' ? 'Set up a Translation or Logo button first' : 'Put a picture or web page on air (or in Preview) to move it with the mouse');
+    renderTally();
+    if (rt.qMove && !qmItems().length) toast(rt.qMove === 'pip' ? 'No shot with a second picture in Preview or live' : rt.qMove === 'quick' ? 'Set up a Translation or Logo button first' : 'Put a picture or web page on air (or in Preview) to move it with the mouse');
   }
   // from a picture's / page's own window: close it and put a box round just that one on the Preview monitor
   function qmFocus(id) { const m = quickIds().has(id) ? 'quick' : 'gfx'; rt.qmExtra = new Set([id]); closeModal(); rt.qMove = false; qmToggle(m); }
@@ -5287,7 +5355,8 @@
     const g = show.cameras.find(x => /soft\s*projector|projector|lyrics|words|слова|проектор/i.test(`${x.name || ''} ${(x.net && x.net.name) || ''} ${x.deviceLabel || ''}`));
     return g ? g.id : '';
   }
-  const shotHas = (sh, src) => !!(sh && src && (sh.main.source === src || (sh.pip && sh.pip.enabled && sh.pip.source === src)));
+  // (the presentation in a box is a camera shot, not SoftProjector's: AUTO WORDS and its video's end leave it alone)
+  const shotHas = (sh, src) => !!(sh && src && !sh.presBox && (sh.main.source === src || (sh.pip && sh.pip.enabled && sh.pip.source === src)));
   /* Our own translation page on the stream (1.78): SoftProjector 3.4.7+ hears it and puts its words (the ones that come
      over the network) beside the pastor above the translation; without it they are at the bottom. Which page is one: on a
      translation button, or named like one, or lying across the bottom of the picture. sp = how high it goes, in %; the
@@ -5463,7 +5532,9 @@
        SHOW WORDS NOW  lit = words are on the stream. Press: what SoftProjector shows now goes on / comes off. It turns
                        itself off with the next song, so the next one waits again */
   const SPN_ID = 'sp-words';
-  const SPN = { url: '', from: '', fromAt: 0, openAt: 0, show: '', hide: '', auto: false, verse: '', verseAt: 0, goneAt: 0, vis: false, keep: false, block: '', pend: false, grp: '', views: [] };
+  const SPN = { url: '', from: '', fromAt: 0, openAt: 0, show: '', hide: '', auto: false, verse: '', verseAt: 0, goneAt: 0, vis: false, keep: false, block: '', pend: false, grp: '', views: [],
+    part: { shade: { page: SPN_ID + ':s', ids: [SPN_ID + ':s1', SPN_ID + ':s2'], css: '.sp-slot { visibility: hidden !important; }', turn: { out: 300, wait: 0, in: 300 }, cur: '' },
+      words: { page: SPN_ID, ids: [SPN_ID + ':w1', SPN_ID + ':w2'], css: '.sp-lower-strip { visibility: hidden !important; }', turn: null, cur: '' } } };
   /* How the words that come over the network are shown (1.79):
        'shot'  (default) a shot of its own: the camera with the words on it (shot.spWords). The operators take it like the
                shot with SoftProjector's input before; on any other shot there are no words. Nothing else changes on the
@@ -5487,15 +5558,41 @@
   }
   const spWords = () => (Date.now() - SPW.at < 6000 ? SPW.words : null);
   const spGrp = w => (w ? w.group || `${w.kind}|${w.title}` : '');
-  const spnWeb = () => ({ id: SPN_ID, name: 'SoftProjector words', rect: [0, 0, 1, 1], opacity: 1, key: {}, fadeMs: 400 });
+  const spnWeb = () => Object.assign(spnPic(SPN_ID, 400), { parts: spnParts() });
   function spnOpen(url) {
     SPN.url = url; SPN.openAt = Date.now();
-    if (!rt.webCanvas.has(SPN_ID)) rt.webCanvas.set(SPN_ID, el('canvas', { width: 480, height: 270 }));
-    rt.webBuf.delete(SPN_ID); rt.webStatus.delete(SPN_ID);
-    engine.setRawSource(SPN_ID); engine.setWeb(spnWeb(), false);
-    S.webOpen(SPN_ID, { url, width: 1920, height: 1080, fps: 30, zoom: 1, transparent: true });
+    // two pages (1.85): the shade behind the words, and the words; each gives finished pictures, two taking turns
+    SPN.part.words.turn = SPN_TURNS[spnTurn()];
+    for (const p of Object.values(SPN.part)) {
+      p.cur = '';
+      for (const id of p.ids) {
+        if (!rt.webCanvas.has(id)) rt.webCanvas.set(id, el('canvas', { width: 480, height: 270 }));
+        rt.webBuf.delete(id); engine.setRawSource(id); engine.setWeb(spnPic(id, 400), false);
+      }
+      rt.webStatus.delete(p.page);
+      S.webOpen(p.page, { url, width: 1920, height: 1080, fps: 60, zoom: 1, transparent: true, still: p.ids, turn: p.turn, css: p.css });
+    }
+    engine.setWeb(spnWeb(), false);
   }
-  function spnClose() { engine.wordsLayer = ''; if (!SPN.url) return; SPN.url = ''; SPN.vis = false; closeWeb(SPN_ID); }
+  /* from one verse to the next (1.85; Settings → SoftProjector Pro): never an empty moment in between.
+       glide     the old words go up a line and fade while the new ones come up into their place
+       dissolve  one melts into the other where they are */
+  const SPN_TURNS = { glide: { out: 450, wait: 40, in: 420, up: 0.065, move: 550, off: 300 }, dissolve: { out: 500, wait: 0, in: 500, off: 300 } };
+  const spnTurn = () => (spCfg().turn === 'dissolve' ? 'dissolve' : 'glide');
+  const spnPic = (id, fadeMs, waitMs) => ({ id, name: 'SoftProjector words', rect: [0, 0, 1, 1], opacity: 1, key: {}, fadeMs, waitMs: waitMs || 0, air: SPN.vis });
+  const spnParts = () => [SPN.part.shade.cur, SPN.part.words.cur].filter(Boolean);
+  const spnStatus = () => { const a = Object.values(SPN.part).map(p => rt.webStatus.get(p.page)); return a.find(s => s && !s.ok) || (a.every(Boolean) ? a[0] : undefined); };
+  // on the stream or off it: the pictures that are up now
+  function spnVis(vis) { SPN.vis = vis; engine.setWeb(spnWeb(), vis); for (const p of Object.values(SPN.part)) for (const id of p.ids) engine.setWeb(spnPic(id, 400), vis && id === p.cur); }
+  // the next verse: main.js does it in the native engine; here the same for this window's own picture
+  if (S.onWebStill) S.onWebStill(m => {
+    const p = Object.values(SPN.part).find(x => x.page === m.id); if (!p || !SPN.url) return;
+    if (p.cur) engine.setWeb(spnPic(p.cur, m.out), false, m.up ? [0, -m.up, m.move] : null);
+    p.cur = m.to;
+    if (m.to) engine.setWeb(spnPic(m.to, m.in, SPN.vis ? m.waitMs : 0), SPN.vis, m.up ? [m.up, 0, m.move] : null);
+    engine.setWeb(spnWeb(), SPN.vis);
+  });
+  function spnClose() { engine.wordsLayer = ''; if (!SPN.url) return; SPN.url = ''; SPN.vis = false; engine.removeWeb(SPN_ID); for (const p of Object.values(SPN.part)) { p.cur = ''; S.webClose(p.page); p.ids.forEach(closeWeb); } }
   /* What the words must not cover: while one of these is on the stream they wait, and come (back) by themselves when it is
      gone — a slide, video or picture shot (e.g. the donation slide before a song), the ticker, a name or title at the
      bottom, a picture over the bottom of the image. '' = nothing in the way */
@@ -5520,19 +5617,19 @@
   // a shot of its own: the words are on the stream while that shot is, unless something at the bottom is in the way
   function spnShotTick() {
     if (!spCfg().made && show.shots.length) { spCfg().made = true; if (!wordsShots().length) { const c = makeWordsShot(); if (c) toast(T('New shot at the end of the row:') + ` “${c.name}”. ` + T('Take it when SoftProjector’s words should be on the stream.'), 'ok'); } }
-    const url = `http://${SPN.from}:${SPW.net.port}/words`, st = rt.webStatus.get(SPN_ID), now = Date.now();
+    const url = `http://${SPN.from}:${SPW.net.port}/words`, st = spnStatus(), now = Date.now();
     if (!wordsShots().length) return spnClose();
     if (url !== SPN.url || (st && !st.ok && now - SPN.openAt > 6000 && now - SPW.at < 6000)) spnOpen(url);
     const prog = getShot(engine.trans ? engine.trans.to : engine.programId), on = !!(prog && prog.spWords);
     engine.wordsLayer = SPN_ID;
     SPN.block = on ? spnBlock(prog, spSource()) : '';
     const vis = on && !SPN.block;
-    if (vis !== SPN.vis) { SPN.vis = vis; engine.setWeb(spnWeb(), vis); }
+    if (vis !== SPN.vis) spnVis(vis);
   }
   function spnTick() {
     if (spShot()) return spnShotTick();
     if (!spNet()) { spnClose(); return; }
-    const now = Date.now(), url = `http://${SPN.from}:${SPW.net.port}/words`, st = rt.webStatus.get(SPN_ID);
+    const now = Date.now(), url = `http://${SPN.from}:${SPW.net.port}/words`, st = spnStatus();
     if (url !== SPN.url) spnOpen(url);
     else if (st && !st.ok && now - SPN.openAt > 6000 && now - SPW.at < 6000) spnOpen(url);      // did not load: again while SoftProjector is heard
     const a = spAuto(), w = spWords(), grp = spGrp(w), src = spSource(), prog = getShot(engine.trans ? engine.trans.to : engine.programId);
@@ -5559,7 +5656,7 @@
     SPN.pend = !!(w && block && (wantsMan || wantsAuto));      // chosen, waits until the way is free
     if (vis && w && !SPN.verseAt) SPN.verseAt = now;
     if (vis !== SPN.vis) {
-      SPN.vis = vis; engine.setWeb(spnWeb(), vis);
+      spnVis(vis);
       if (over && !vis) logEvent('WORDS', `${(w && w.title) || 'verse'} off by itself after ${max} s`);
     }
     SPN.over = over;
@@ -5605,7 +5702,7 @@
     for (const n of SPN.views) if (n.pv.isConnected) try { spnPaint1(n); } catch (e) { /* */ }
   }
   function spnPaint1(n) {
-    const w = spWords(), net = spNet(), heard = Date.now() - SPW.at < 6000, st = rt.webStatus.get(SPN_ID);
+    const w = spWords(), net = spNet(), heard = Date.now() - SPW.at < 6000, st = spnStatus();
     const set = (e, t) => { if (e.textContent !== t) e.textContent = t; };
     n.pv.className = (n.third ? 'screen ' : 'wd-pv ') + (SPN.vis && w ? 'live' : w ? 'wait' : '');
     set(n.tag, T(SPN.vis && w ? 'ON THE STREAM' : w ? 'NOT ON THE STREAM' : 'NO WORDS'));
@@ -5625,8 +5722,8 @@
     if (n.raf) return;
     n.raf = requestAnimationFrame(() => {
       n.raf = 0;
-      const g = n.cv.getContext('2d'), c = rt.webCanvas.get(SPN_ID);
-      try { g.drawImage(engine.canvas, 0, 0, n.cv.width, n.cv.height); if (spNet() && spWords() && !SPN.vis && c && c.width) g.drawImage(c, 0, 0, n.cv.width, n.cv.height); } catch (e) { /* not drawn yet */ }
+      const g = n.cv.getContext('2d');
+      try { g.drawImage(engine.canvas, 0, 0, n.cv.width, n.cv.height); if (spNet() && spWords() && !SPN.vis) for (const id of spnParts()) { const c = rt.webCanvas.get(id); if (c && c.width) g.drawImage(c, 0, 0, n.cv.width, n.cv.height); } } catch (e) { /* not drawn yet */ }
     });
   }
   setInterval(() => { try { spnTick(); } catch (e) { /* */ } }, 200);
@@ -8547,6 +8644,8 @@
       el('div', { class: 'field' }, el('span', null, 'Its words come in on'), select([['', '— choose the input —'], ...show.cameras.map(c2 => [c2.id, c2.name || c2.id])], spSource(), v => { spCfg().source = v; changed(); })),
       el('div', { class: 'field' }, el('span', null, 'Words over the network'), select([['shot', 'A shot of its own: the camera with the words on it (the dashboard stays as it is)'], ['over', 'Over any camera shot, with SHOW WORDS NOW and the words in Preview'], ['cable', 'Never — only the video input']], spVia(), v => { spCfg().via = v; if (v === 'shot' && !show.shots.some(x => x.spWords)) makeWordsShot(); changed(); refresh('monitors'); refresh('editor'); closeModal(); openSettings('softprojector'); })),
       spVia() === 'shot' ? el('div', { class: 'row', style: 'margin-bottom:6px' }, el('span', { class: 'muted grow', style: 'font-size:.85em' }, 'In any shot’s editor: “SoftProjector’s words on this shot”. Songs wait for you; font, size and languages are set in SoftProjector (Settings → Live Studio).'), el('button', { class: 'btn small', onclick: () => { const c2 = makeWordsShot(); toast(c2 ? `${T('New shot at the end of the row:')} “${c2.name}”` : 'No camera shot to copy.', c2 ? 'ok' : 'warn'); } }, '+ Make a shot with the words')) : null,
+      spVia() === 'cable' ? null : el('div', { class: 'field' }, el('span', null, 'From verse to verse'), select([['glide', 'Glide up — the old words go up, the new ones come up after them'], ['dissolve', 'Dissolve — one verse melts into the next']], spnTurn(), v => { spCfg().turn = v; changed(); SPN.part.words.turn = SPN_TURNS[spnTurn()]; if (S.webTurn) S.webTurn(SPN.part.words.page, SPN.part.words.turn); })),
+      el('div', { class: 'row', style: 'margin-bottom:6px' }, el('span', { class: 'muted grow', style: 'font-size:.85em' }, 'The presentation in a box over the camera, any size and anywhere (from the second capture card). It opens in Preview; nothing goes on the stream until you TAKE it.'), el('button', { class: 'btn small', onclick: openBoxShot }, '🖥 Presentation in a box')),
       spVia() !== 'over' ? null : el('div', { class: 'field' }, el('span', null, 'Words in this program'), select([['preview', 'In Preview while they wait — TAKE or SHOW WORDS NOW puts them on'], ['screen', 'A third screen beside Preview and Live'], ['window', 'A small window over the dashboard'], ['off', 'Only the buttons and the pop-up']], wdCfg().view, v => { wdCfg().view = v; saveSettings(); })),
       spVia() !== 'over' ? null : el('div', { class: 'field' }, el('span', null, 'A verse that went on by itself comes off after'), select([[0, 'Only when it is cleared'], [30, '30 seconds'], [45, '45 seconds'], [60, '1 minute'], [90, '1½ minutes'], [120, '2 minutes'], [180, '3 minutes']], spAuto().verseMax != null ? +spAuto().verseMax : 60, v => { spAuto().verseMax = +v; changed(); })),
       spVia() !== 'over' ? null : el('div', { class: 'muted', style: 'font-size:.85em;margin-bottom:6px' }, 'Over the network the words lie over your cameras: AUTO WORDS and SHOW WORDS NOW are under the screens. Songs never go on by themselves then.'),
@@ -9233,7 +9332,7 @@
       if (!!rt.rec !== last.rec) { logEvent('REC', rt.rec ? 'recording started' : 'recording stopped'); last.rec = !!rt.rec; }
       if (rt.service !== last.service) { logEvent('SERVICE', String(rt.service)); last.service = rt.service; }
       if (engine.black.to !== last.black) { logEvent('BLACK', engine.black.to ? 'fade to black' : 'back from black'); last.black = engine.black.to; }
-      for (const [id, w] of engine.webs) { const on = w.target > 0; if (last.webs.get(id) !== on) { if (last.webs.has(id) || on) { const x = show.webs.find(q => q.id === id) || show.pics.find(q => q.id === id); logEvent('GRAPHIC', `${x ? x.name || x.url || id : id} ${on ? 'on' : 'off'}`); } last.webs.set(id, on); } }
+      for (const [id, w] of engine.webs) { if (id.startsWith(SPN_ID + ':')) continue; const on = w.target > 0; if (last.webs.get(id) !== on) { if (last.webs.has(id) || on) { const x = show.webs.find(q => q.id === id) || show.pics.find(q => q.id === id); logEvent('GRAPHIC', `${x ? x.name || x.url || id : id} ${on ? 'on' : 'off'}`); } last.webs.set(id, on); } }
       for (const [id, L] of engine.labels) { const on = L.target > 0; if (last.labels.get(id) !== on) { if (last.labels.has(id) || on) logEvent('CAPTION', `${(L.data && (L.data.title || L.data.text)) || id} ${on ? 'shown' : 'hidden'}`); last.labels.set(id, on); } }
     }, 100);
     document.addEventListener('visibilitychange', () => logEvent('WINDOW', document.hidden ? 'hidden / minimised' : 'visible'));

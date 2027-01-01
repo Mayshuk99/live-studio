@@ -103,6 +103,8 @@ contextBridge.exposeInMainWorld('studio', {
   webClose: id => ipcRenderer.invoke('web:close', id),
   webReload: id => ipcRenderer.invoke('web:reload', id),
   onWebFrame: cb => ipcRenderer.on('web:frame', (e, f) => cb(f)),
+  webTurn: (id, t) => ipcRenderer.send('web:turn', id, t),
+  onWebStill: cb => ipcRenderer.on('web:still', (e, m) => cb(m)),
   onWebStatus: cb => ipcRenderer.on('web:status', (e, st) => cb(st)),
   pcStats: () => ipcRenderer.invoke('pc:stats'),
   screens: () => ipcRenderer.invoke('app:screens'),

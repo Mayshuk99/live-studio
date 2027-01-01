@@ -1127,3 +1127,10 @@ body.pop-body .modal { position: fixed; }
 .svp-bar { height: 4px; border-radius: 2px; background: var(--panel-2); overflow: hidden; } .svp-bar i { display: block; height: 100%; border-radius: 2px; background: var(--c); transition: width .25s linear; }
 .svp-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; min-height: 1.4em; font-size: .9em; color: var(--muted); }
 .svp-st { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .svp-st::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); margin-right: 7px; } .svp-foot.on .svp-st::before { background: var(--green); }
+/* the presentation's box on the Preview monitor (1.85) */
+.qm-bar { position: absolute; left: 50%; transform: translateX(-50%); width: max-content; max-width: 94%; bottom: 4px; z-index: 7; display: flex; flex-wrap: wrap; gap: 3px; justify-content: center; align-items: center; padding: 4px; border-radius: 8px; background: rgba(8, 11, 20, .82); }
+.qm-bar.up { bottom: auto; top: 4px; }
+.qm-bar .btn { padding: 2px 7px; min-height: 0; }
+.qm-bar .btn.sel { background: #7c3aed; color: #fff; }
+.qm-live { color: #fff; background: #dc2626; border-radius: 4px; padding: 2px 7px; font-size: .8em; }
+#pvBoxBtn.sel { background: #7c3aed; color: #fff; }

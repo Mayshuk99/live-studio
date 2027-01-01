@@ -70,6 +70,9 @@ type Overlay struct {
 	layer           *Layer
 	alpha, target   float64
 	fadeMs, opacity float64
+	wait            float64 // ms before it starts to come in (the next verse waits until the one before is nearly gone)
+	moveA, moveB    float64 // it glides from moveA to moveB (frame pixels down) in moveMs; moveT = ms gone by
+	moveMs, moveT   float64
 	scroll          *Scroll // a ticker: moved every frame (see scroll.go)
 }
 
@@ -484,13 +487,22 @@ func (e *Engine) setOverlay(m Msg, payload []byte) {
 	e.mu.Lock()
 	if cur := e.overlays[id]; cur != nil && o != nil && cur != o {
 		// changed meanwhile (fades): keep its current fade state
-		n.alpha, n.target = cur.alpha, cur.target
+		n.alpha, n.target, n.wait = cur.alpha, cur.target, cur.wait
 	} else if o != nil && !m.has("alpha") {
 		n.alpha = o.alpha
 	}
 	e.overlays[id] = n
 	e.orderOK = false
 	e.mu.Unlock()
+}
+
+// how far down it is drawn now (the next verse glides up into its place, the one before glides on upwards)
+func (o *Overlay) glide(dt float64) int {
+	if o.moveMs <= 0 {
+		return 0
+	}
+	o.moveT = math.Min(o.moveMs, o.moveT+dt)
+	return int(math.Round(o.moveA + (o.moveB-o.moveA)*ease(o.moveT/o.moveMs)))
 }
 
 func applyOverlayOpts(n *Overlay, m Msg) {
@@ -500,8 +512,14 @@ func applyOverlayOpts(n *Overlay, m Msg) {
 	if m.has("fadeMs") {
 		n.fadeMs = m.num("fadeMs")
 	}
+	if m.has("moveMs") {
+		n.moveA, n.moveB, n.moveMs, n.moveT = m.num("moveFrom"), m.num("moveTo"), m.num("moveMs"), 0
+	}
 	if m.has("visible") {
 		if m.boolean("visible") {
+			if n.target != 1 {
+				n.wait = m.num("waitMs")
+			}
 			n.target = 1
 		} else {
 			n.target = 0
@@ -531,7 +549,8 @@ func (e *Engine) patchOverlay(m Msg, payload []byte) {
 	cp.layer = buildLayer(cp.src, cp.sw, cp.sh, cp.bgra, cp.premult, cp.key, cp.x, cp.y, cp.w, cp.h, e.W, e.H)
 	e.mu.Lock()
 	if cur := e.overlays[id]; cur != nil {
-		cp.alpha, cp.target, cp.opacity, cp.fadeMs, cp.z = cur.alpha, cur.target, cur.opacity, cur.fadeMs, cur.z
+		cp.moveA, cp.moveB, cp.moveMs, cp.moveT = cur.moveA, cur.moveB, cur.moveMs, cur.moveT
+		cp.alpha, cp.target, cp.opacity, cp.fadeMs, cp.z, cp.wait = cur.alpha, cur.target, cur.opacity, cur.fadeMs, cur.z, cur.wait
 		e.overlays[id] = &cp
 		e.orderOK = false
 	}
@@ -853,7 +872,9 @@ func (e *Engine) tick(n uint64, now time.Time) time.Duration {
 		e.orderOK = true
 	}
 	for _, o := range e.order {
-		if o.alpha < o.target {
+		if o.alpha < o.target && o.wait > 0 {
+			o.wait -= dt
+		} else if o.alpha < o.target {
 			if o.fadeMs <= 0 {
 				o.alpha = o.target
 			} else {
@@ -877,7 +898,7 @@ func (e *Engine) tick(n uint64, now time.Time) time.Duration {
 			continue
 		}
 		if o.alpha > 0 {
-			blendLayer(of.f, o.layer, int(ease(o.alpha)*o.opacity*256+0.5))
+			blendLayerDown(of.f, o.layer, int(ease(o.alpha)*o.opacity*256+0.5), o.glide(dt))
 		}
 	}
 	if b := e.blackNow(now); b > 0.001 {

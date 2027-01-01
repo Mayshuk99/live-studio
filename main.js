@@ -90,6 +90,7 @@ const { NativeEngine, enginePath } = require('./native-engine');
 const nat = new NativeEngine();
 outputs.engine = nat;
 let natWanted = null; // the settings it was started with (restarted with them if it stops by itself)
+const webStills = new Map(); // SoftProjector's words as still pictures (1.85): picture id -> the last one sent
 const natWebs = new Map(); // web-page graphic id -> { cfg, sent, w, h }
 function natSendEv(h, payload) { if (win && !win.isDestroyed()) win.webContents.send('native:ev', h, payload ? new Uint8Array(payload.buffer, payload.byteOffset, payload.byteLength) : null); }
 // which FFmpeg is which (from the engine's stats): its camera readers and video files, for the processor shares
@@ -196,7 +197,7 @@ ipcMain.on('native:web', (e, id, cfg) => {
   const moved = !st.cfg || ['x', 'y', 'w', 'h'].some(k => st.cfg[k] !== cfg[k]) || JSON.stringify(st.cfg.key) !== JSON.stringify(cfg.key);
   st.cfg = cfg; natWebs.set(id, st);
   if (!st.sent) { webRepaint(id); return; }
-  nat.send(Object.assign({ cmd: 'overlay-set', id: 'web:' + id, visible: cfg.visible, opacity: cfg.opacity, fadeMs: cfg.fadeMs, z: cfg.z }, moved ? { x: cfg.x, y: cfg.y, w: cfg.w, h: cfg.h, key: cfg.key } : {}));
+  nat.send(Object.assign({ cmd: 'overlay-set', id: 'web:' + id, visible: cfg.visible && stillUp(id), opacity: cfg.opacity, fadeMs: cfg.fadeMs, z: cfg.z }, moved ? { x: cfg.x, y: cfg.y, w: cfg.w, h: cfg.h, key: cfg.key } : {}));
 });
 function natWebFrame(f) {
   const st = natWebs.get(f.id);
@@ -204,12 +205,12 @@ function natWebFrame(f) {
   const c = st.cfg;
   if (f.full) {
     st.w = f.w; st.h = f.h; st.sent = true;
-    nat.send({ cmd: 'overlay', id: 'web:' + f.id, sw: f.w, sh: f.h, bgra: true, premult: true, x: c.x, y: c.y, w: c.w, h: c.h, z: c.z, opacity: c.opacity, fadeMs: c.fadeMs, key: c.key, visible: c.visible }, f.data);
+    nat.send(Object.assign({ cmd: 'overlay', id: 'web:' + f.id, sw: f.w, sh: f.h, bgra: true, premult: true, x: c.x, y: c.y, w: c.w, h: c.h, z: c.z, opacity: c.opacity, fadeMs: f.fadeMs || c.fadeMs, waitMs: f.waitMs || 0, key: c.key, visible: c.visible && stillUp(f.id) }, f.glide), f.data);
   } else if (st.sent && st.w === f.w && st.h === f.h) {
     nat.send({ cmd: 'overlay-patch', id: 'web:' + f.id, px: f.x, py: f.y, pw: f.rw, ph: f.rh }, f.data);
   }
 }
-function webRepaint(id) { const w = webPages.get(id); if (w) { w.needFull = true; try { w.win.webContents.invalidate(); } catch (e) { /* */ } } }
+function webRepaint(id) { if (webStills.has(id)) { natWebFrame(webStills.get(id)); return; } const w = webPages.get(id); if (w) { w.needFull = true; try { w.win.webContents.invalidate(); } catch (e) { /* */ } } }
 app.on('before-quit', () => { natWanted = null; });
 
 /* ---------- interface language: the window tells us; dialogs from here use it too ---------- */
@@ -1017,7 +1018,7 @@ const webPages = new Map(); // id -> { win, cfg }
 function webSend(ch, payload) { if (ch === 'web:frame') natWebFrame(payload); if (win && !win.isDestroyed()) win.webContents.send(ch, payload); }
 function webClose(id) {
   const w = webPages.get(id);
-  if (w) { try { w.win.destroy(); } catch (e) { /* */ } webPages.delete(id); }
+  if (w) { clearTimeout(w.stillT); for (const s of (w.cfg && w.cfg.still) || []) webStills.delete(s); try { w.win.destroy(); } catch (e) { /* */ } webPages.delete(id); }
 }
 // A translation page without words (1.80): its dark bar stood there empty — between the last sentence and “Song” (up to
 // half a minute), before the first words, while it connects — and then with only “Song” in it. This runs in the page:
@@ -1057,6 +1058,50 @@ const webHush = String.raw`(function (hideSong) {
   }
   setInterval(tick, 250); tick();
 })`;
+/* SoftProjector's words (1.85): the page's own fade came in steps — every step is a whole 1920×1080 picture that has to get
+   from the page to the graphics card in time, and they don't come evenly. So the page changes its words at once (the CSS
+   below), only the finished picture is taken, and Live Studio fades from one to the next itself, in every frame of the
+   stream. Two pictures take turns (cfg.still = their ids); the words and the shade behind them are two pages, so the
+   shade stays while the words change */
+const STILL_CSS = '*, *::before, *::after { transition-duration: 0s !important; transition-delay: 0s !important; animation-duration: 0s !important; animation-delay: 0s !important; }\n';
+function webStill(id, entry) {
+  clearTimeout(entry.stillT); entry.stillT = null; entry.stillAt = 0;
+  const image = entry.image; entry.image = null;
+  if (!image || webPages.get(id) !== entry) return;
+  const buf = image.toBitmap(), size = image.getSize();
+  if (entry.last && entry.last.length === buf.length && entry.last.equals(buf)) return;      // the same picture drawn again
+  entry.last = buf;
+  let empty = true;
+  const px = new Uint32Array(buf.buffer, buf.byteOffset, buf.length >> 2), t = entry.cfg.turn, now = Date.now(), old = entry.shown || '';
+  for (let i = 0; i < px.length; i++) if (px[i]) { empty = false; break; }
+  // the turn goes from here straight to the engine, which also counts the pause and moves them: nothing waits for the window.
+  // t: out / in = how long they fade, wait = the new one starts that much later, up = how far they glide (part of the height)
+  const gone = ms => { if (old) { entry.outAt = now; nat.send(Object.assign({ cmd: 'overlay-set', id: 'web:' + old, visible: false, fadeMs: ms }, glide(0, -1))); } };
+  const up = old && !empty && t.up ? Math.round(t.up * ((natWebs.get(old) || {}).cfg || { h: 0 }).h) : 0, glide = (a, b) => ({ moveFrom: a * up, moveTo: b * up, moveMs: up ? t.move : 0 });
+  if (empty) { gone(t.off || t.out); entry.shown = ''; webSend('web:still', { id, to: '', out: t.off || t.out }); return; }
+  const to = entry.turn = entry.cfg.still[entry.turn === entry.cfg.still[0] ? 1 : 0];
+  const f = { id: to, full: true, w: size.width, h: size.height, x: 0, y: 0, rw: size.width, rh: size.height, data: new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength) };
+  const waitMs = old ? t.wait : Math.max(0, (entry.outAt || 0) + t.wait - now);
+  // (the engine gets the new picture ready first, then both start together)
+  entry.shown = to; f.fadeMs = t.in; f.waitMs = waitMs; f.glide = glide(1, 0);
+  webStills.set(to, f);
+  webSend('web:frame', f); gone(t.out);
+  webSend('web:still', { id, to, waitMs, out: t.out, in: t.in, up: up ? t.up : 0, move: t.move });
+  f.fadeMs = f.waitMs = 0; f.glide = null;            // (sent again later — the engine was started again: simply there)
+  // (the other picture is still going: the next change waits until this one is done)
+  entry.hold = true;
+  setTimeout(() => { entry.hold = false; if (entry.image) webStill(id, entry); }, Math.max(waitMs + t.in, up ? t.move : 0) + 50);
+}
+// which of the pictures that take turns is the one to see now (any other web page: itself)
+const stillUp = id => { for (const w of webPages.values()) if (w.cfg.still && w.cfg.still.includes(id)) return w.shown === id; return true; };
+function webStillPaint(id, entry, image) {
+  const now = Date.now();
+  entry.image = image; if (!entry.stillAt) entry.stillAt = now;
+  if (entry.hold) return;
+  clearTimeout(entry.stillT);
+  // finished when nothing was drawn for 90 ms (fonts, measuring …), at the latest after 300 ms
+  entry.stillT = setTimeout(() => webStill(id, entry), Math.max(0, Math.min(90, entry.stillAt + 300 - now)));
+}
 function webOpen(id, cfg) {
   webClose(id);
   const width = Math.max(64, Math.min(3840, Math.round(cfg.width || 1920)));
@@ -1073,6 +1118,7 @@ function webOpen(id, cfg) {
   wc.setWindowOpenHandler(() => ({ action: 'deny' }));
   wc.on('paint', (e, dirty, image) => {
     if (webPages.get(id) !== entry) return;
+    if (cfg.still) { if (entry.loaded) webStillPaint(id, entry, image); return; }      // (while it loads a page can be white for a moment)
     // Send only the part of the page that changed (usually a line of text) instead of the whole 1920×1080 picture.
     // The whole picture is sent first, after a resize/reload, when most of the page changed, or if the
     // picture is scaled by Windows display settings (then the changed area can't be mapped exactly).
@@ -1097,13 +1143,15 @@ function webOpen(id, cfg) {
   });
   const css = () => {
     let c = cfg.transparent ? 'html, body { background: transparent !important; background-color: transparent !important; }\n' : '';
+    if (cfg.still) c += STILL_CSS;
     if (cfg.css) c += cfg.css;
     if (c) wc.insertCSS(c).catch(() => {});
     if (cfg.zoom) wc.setZoomFactor(Math.max(0.25, Math.min(5, cfg.zoom)));
-    if (id !== 'sp-words') wc.executeJavaScript(webHush + '(true)').catch(() => {});
+    if (!cfg.still) wc.executeJavaScript(webHush + '(true)').catch(() => {});
   };
   wc.on('dom-ready', css);
-  wc.on('did-finish-load', () => { entry.needFull = true; wc.invalidate(); webSend('web:status', { id, ok: true, text: 'Loaded' }); });
+  wc.on('did-start-loading', () => { entry.loaded = false; clearTimeout(entry.stillT); entry.image = null; entry.stillAt = 0; });
+  wc.on('did-finish-load', () => { entry.loaded = true; entry.needFull = true; wc.invalidate(); webSend('web:status', { id, ok: true, text: 'Loaded' }); });
   wc.on('did-fail-load', (e, code, desc, url, isMain) => { if (isMain && code !== -3) webSend('web:status', { id, ok: false, text: `Could not load page (${desc})` }); });
   wc.on('render-process-gone', () => { webSend('web:status', { id, ok: false, text: 'Page crashed — reloading…' }); setTimeout(() => { if (webPages.get(id) === entry) wc.reload(); }, 2000); });
   let url = String(cfg.url || '').trim();
@@ -1113,6 +1161,7 @@ function webOpen(id, cfg) {
   wc.loadURL(url).catch(() => {});
 }
 ipcMain.handle('web:open', (e, id, cfg) => { webOpen(id, cfg); return true; });
+ipcMain.on('web:turn', (e, id, t) => { const w = webPages.get(id); if (w && w.cfg.still && t) w.cfg.turn = t; });
 ipcMain.handle('web:close', (e, id) => { webClose(id); return true; });
 ipcMain.handle('web:reload', (e, id) => { const w = webPages.get(id); if (w) { w.needFull = true; w.win.webContents.reloadIgnoringCache(); } return true; });
 app.on('before-quit', () => { for (const id of [...webPages.keys()]) webClose(id); });

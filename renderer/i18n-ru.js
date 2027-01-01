@@ -1915,7 +1915,29 @@ window.I18N_RU = {
     "left": "осталось",
     "On stream": "В эфире",
     "Not on stream": "Не в эфире",
-    "Put on stream": "В эфир"
+    "Put on stream": "В эфир",
+    "From verse to verse": "От куплета к куплету",
+    "Glide up — the old words go up, the new ones come up after them": "Скольжение — старые слова уходят вверх, новые поднимаются за ними",
+    "Dissolve — one verse melts into the next": "Растворение — один куплет плавно переходит в другой",
+    "Needs a camera shot and the second capture card as an input (“+ Add camera”).": "Нужен кадр с камерой и вторая карта захвата как вход («+ Добавить камеру»).",
+    "In Preview:": "В предпросмотре:",
+    "Drag the presentation where you want it, pull a corner for the size, then TAKE.": "Перетащите презентацию куда нужно, потяните за угол, чтобы изменить размер, затем TAKE.",
+    "How wide the box is": "Ширина окна",
+    "To the left": "Влево",
+    "To the middle": "В середину",
+    "To the right": "Вправо",
+    "Any shape": "Любая форма",
+    "On: pull the box to any shape (what does not fit is cut off). Off: the slide keeps its shape and is never cut": "Вкл.: окно любой формы (что не помещается — обрезается). Выкл.: слайд сохраняет форму и не обрезается",
+    "Border": "Рамка",
+    "A thin white line round the box": "Тонкая белая линия вокруг окна",
+    "Presentation": "Презентация",
+    "No shot with a second picture in Preview or live": "В предпросмотре и эфире нет кадра со второй картинкой",
+    "Move the presentation’s box and change its size, here on the picture": "Передвинуть окно презентации и изменить его размер прямо на картинке",
+    "✥ Box": "✥ Окно",
+    "🖥 Presentation in a box": "🖥 Презентация в окне",
+    "A camera shot with SoftProjector’s slides (the second capture card) in a box: any size, anywhere": "Кадр с камерой и слайдами SoftProjector (вторая карта захвата) в окне: любой размер, любое место",
+    "The presentation in a box over the camera, any size and anywhere (from the second capture card). It opens in Preview; nothing goes on the stream until you TAKE it.": "Презентация в окне поверх камеры, любого размера и в любом месте (со второй карты захвата). Открывается в предпросмотре; в эфир ничего не идёт, пока не нажмёте TAKE.",
+    "This shot is LIVE: the box moves on the stream while you drag it.": "Этот кадр В ЭФИРЕ: окно двигается в трансляции, пока вы его тянете."
   },
   tpl: [
     ["“{0}” not found — using the Windows default for now", "«{0}» не найдено — пока используется устройство Windows по умолчанию"],
@@ -2168,6 +2190,7 @@ window.I18N_RU = {
     ["The file is no longer there (moved, renamed or deleted): {0}", "Файла больше нет на этом месте (перемещён, переименован или удалён): {0}"],
     ["✓ Video loaded ({0})", "✓ Видео загружено ({0})"],
     ["✗ The file is no longer there (moved, renamed or deleted): {0}", "✗ Файла больше нет на этом месте (перемещён, переименован или удалён): {0}"],
-    ["On stream · then {0}", "В эфире · потом {0}"]
+    ["On stream · then {0}", "В эфире · потом {0}"],
+    ["{0} + presentation", "{0} + презентация"]
   ]
 };

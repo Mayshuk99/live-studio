@@ -500,11 +500,13 @@
     }
 
     /* ---------- web page overlays (e.g. live translation captions) ---------- */
-    setWeb(cfg, visible) {
+    // move (only with a change): [from, to, ms] — it glides that part of the height down / up
+    setWeb(cfg, visible, move) {
       let w = this.webs.get(cfg.id);
       if (!w) { w = { alpha: 0, target: 0 }; this.webs.set(cfg.id, w); }
       w.data = cfg;
-      if (visible !== undefined) w.target = visible ? 1 : 0;
+      if (move !== undefined) w.move = move && { a: move[0], b: move[1], ms: move[2], t: 0 };
+      if (visible !== undefined) { if (visible && !w.target) w.wait = cfg.waitMs || 0; w.target = visible ? 1 : 0; }
     }
     removeWeb(id) { this.webs.delete(id); }
     webVisible(id) { const w = this.webs.get(id); return !!(w && w.target > 0); }
@@ -513,18 +515,21 @@
       for (const [id, w] of this.webs) {
         const fade = w.data.fadeMs ?? 400;
         const step = fade > 0 ? dt / fade : 1;
-        if (w.alpha < w.target) w.alpha = Math.min(w.target, w.alpha + step);
+        if (w.alpha < w.target && w.wait > 0) w.wait -= dt;
+        else if (w.alpha < w.target) w.alpha = Math.min(w.target, w.alpha + step);
         else if (w.alpha > w.target) w.alpha = Math.max(w.target, w.alpha - step);
-        if (w.alpha <= 0) continue;
-        this._drawWebLayer(w, id, ease(w.alpha));
+        if (w.alpha <= 0 || w.data.parts) continue;      // (parts: each fades by itself)
+        const m = w.move; if (m) m.t = Math.min(m.ms, m.t + dt);
+        this._drawWebLayer(w, id, ease(w.alpha), m ? m.a + (m.b - m.a) * ease(m.t / m.ms) : 0);
       }
     }
-    _drawWebLayer(w, id, alpha) {
+    _drawWebLayer(w, id, alpha, dy) {
+      if (w.data.parts) { for (const p of w.data.parts) { const q = this.webs.get(p); if (q) this._drawWebLayer(q, p, alpha); } return; }   // (a layer made of others)
       const gl = this.gl;
       {
         const d = w.data, s = this.sources.get(d.src || id);
         if (!s || !s.ready) return;
-        const r = d.rect || [0, 0, 1, 1];
+        let r = d.rect || [0, 0, 1, 1]; if (dy) r = [r[0], r[1] + dy, r[2], r[3]];
         gl.bindTexture(gl.TEXTURE_2D, s.tex);
         gl.uniform1i(this.u.u_mode, 1);
         gl.uniform1i(this.u.u_bgra, s.kind === 'raw' ? 1 : 0);
@@ -782,9 +787,10 @@
       addShot(shot(this.programId));
       if (this.trans) { addShot(shot(this.trans.from)); addShot(shot(this.trans.to)); }
       addShot(shot(this.previewId));
-      for (const [id, w] of this.webs) if (w.alpha > 0 || w.target > 0) need.add(w.data.src || id);
-      if (this.wordsLayer && this.webs.has(this.wordsLayer)) need.add(this.wordsLayer);
-      if (this.previewCue && this.previewCue.webId) { const w = this.webs.get(this.previewCue.webId); if (w) need.add(w.data.src || this.previewCue.webId); }
+      for (const [id, w] of this.webs) if (!w.data.parts && (w.alpha > 0 || w.target > 0)) need.add(w.data.src || id);
+      const addWeb = (w, id) => { if (w && w.data.parts) w.data.parts.forEach(p => need.add(p)); else if (w) need.add(w.data.src || id); };
+      if (this.wordsLayer) addWeb(this.webs.get(this.wordsLayer), this.wordsLayer);
+      if (this.previewCue && this.previewCue.webId) addWeb(this.webs.get(this.previewCue.webId), this.previewCue.webId);
       // thumbnails + small source views are refreshed a couple at a time, in turn, so no frame has to do them all
       // Each one is refreshed about 3 times a second (still pictures every few seconds), only while it is on screen,
       // and at most 2 in a frame, so they never compete with the program.
