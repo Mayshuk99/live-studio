@@ -1523,7 +1523,9 @@
     if (rt.armedTk && msOverride === undefined) { armTicker(false); tickerAir(true); return; }
     if (engine.inTransition) return;
     const to = rt.previewId, from = engine.programId;
-    if (!to || to === from) return;
+    // the words are over the camera picked for Preview: what is seen there goes on, the shot with the words
+    const words = rt.wordsOver === 'on' && wordsOverPreview() === 'on' && msOverride === undefined && Date.now() - (rt.pvTookAt || 0) > 3000;
+    if (!to || to === from) { if (words) spnShow(true); return; }
     const ms = kind === 'cut' ? 0 : (msOverride !== undefined ? msOverride : show.transition.ms);
     // titles, pictures and the person's caption on air go off with the change of shot — each with its own way out, so it
     // is smooth even when a hide timer was still counting (the translation and logo quick buttons stay)
@@ -1532,7 +1534,8 @@
     startProgram(to, from, ms);
     if (ms) engine.fade(to, ms); else engine.cut(to);
     audioGate(ms, to);
-    rt.previewId = from || to; engine.previewId = rt.previewId; rt.pvPickAt = Date.now() - 57000; // (3 s: TAKE pressed twice must not put SoftProjector's words on)
+    rt.previewId = from || to; engine.previewId = rt.previewId; rt.pvPickAt = Date.now() - 57000; rt.pvTookAt = Date.now(); // (3 s: TAKE pressed twice must not put SoftProjector's words on)
+    if (words) spnShow(true);
     rt.webSuppress.clear();
     refreshWebs();
     if (rt.pvListen) setPvListen(false); else updatePfl(); // once it is on air, the headphones go back to normal
@@ -3872,7 +3875,7 @@
       c.querySelector('.badge').textContent = pg ? 'LIVE' : pv ? 'NEXT' : '';
     });
     const pv = $('#pvName'), pg = $('#pgName');
-    if (pv) pv.textContent = T(rt.armedWords ? 'SoftProjector’s words on the live shot — TAKE or SHOW WORDS NOW puts them on' : rt.armedSpk ? 'Caption preview on the live shot — press TAKE to show' : rt.armedTk ? 'Ticker on the live shot — press TAKE to put it on air' : ((getShot(rt.previewId) || {}).name || ''));
+    if (pv) pv.textContent = T(rt.armedWords ? 'SoftProjector’s words on the live shot — TAKE or SHOW WORDS NOW puts them on' : rt.wordsOver === 'on' ? T('With SoftProjector’s words:') + ' ' + ((getShot(rt.previewId) || {}).name || '') : rt.wordsOver === 'up' ? 'Words are waiting — SHOW WORDS NOW puts them on' : rt.armedSpk ? 'Caption preview on the live shot — press TAKE to show' : rt.armedTk ? 'Ticker on the live shot — press TAKE to put it on air' : ((getShot(rt.previewId) || {}).name || ''));
     if (pg) pg.textContent = (getShot(engine.trans ? engine.trans.to : engine.programId) || {}).name || '';
     const f = $('#ftbBtn'); if (f) f.classList.toggle('on', engine.isBlack);
   }
@@ -5781,7 +5784,15 @@
     const w = spWords(), src = spSource();
     return !!(wdCfg().view === 'preview' && spNet() && spAuto().on && w && !SPN.vis && SPW.dismissed !== SPW.key && SPN.hide !== spGrp(w) && !SPN.over && !SPN.show && !SPN.auto && !SPN.block
       && !rt.armedSpk && !rt.armedGfx && !rt.armedTk && !rt.tkOn && !engine.isBlack && !engine.trans
-      && isCamShot(getShot(engine.programId), src) && Date.now() - (rt.pvPickAt || 0) > 60000);
+      && isCamShot(getShot(engine.programId), src) && Date.now() - (rt.pvPickAt || 0) > (rt.previewId === engine.programId ? 0 : 60000) && Date.now() - (rt.pvTookAt || 0) > 3000);
+  }
+  /* While SHOW WORDS NOW flashes, Preview always has the words (1.85.1; before, only its edge flashed when a shot had been
+     picked a moment ago or a name was cued). 'on' = over the camera picked for Preview, and TAKE takes that shot with the
+     words; 'up' = higher, only to see them: a name, title, slide … is waiting there and TAKE is for that */
+  function wordsOverPreview() {
+    if (rt.armedWords || wdCfg().view !== 'preview' || !spnWaiting()) return '';
+    if (rt.armedSpk || rt.armedGfx || rt.armedTk || !isCamShot(getShot(rt.previewId), spSource())) return 'up';
+    return 'on';
   }
   // words are up and wait for the operator (not taken off by hand, not “Not now”, not a verse that had its time)
   function spnWaiting() {
@@ -5826,7 +5837,8 @@
     if (want && !wdBox) wdMake(); else if (!want && wdBox) { wdBox.remove(); wdBox = null; }
     armWords(wordsToPreview());
     const mp = document.querySelector('.monitor.preview'), inPv = view === 'preview' && spnWaiting();
-    if (mp) { mp.classList.toggle('flash', inPv && !!rt.armedWords); mp.classList.toggle('flash-edge', inPv && !rt.armedWords); mp.classList.toggle('words-in', !!rt.armedWords); }
+    const over = wordsOverPreview(); if (over !== (rt.wordsOver || '')) { rt.wordsOver = over; engine.wordsOver = over ? { id: SPN_ID, up: over === 'up' ? 0.3 : 0 } : null; renderTally(); }
+    if (mp) { mp.classList.toggle('flash', inPv); mp.classList.toggle('words-in', !!(rt.armedWords || over)); }
     // the two buttons under Preview are there while the words come over the network
     if (rt.bodies && rt.bodies.monitors && spNet() !== !!$('#swBtn')) refresh('monitors');
     const flash = spnWaiting(); for (const n of SPN.views) n.root.classList.toggle('flash', flash);

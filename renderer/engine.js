@@ -524,7 +524,7 @@
       }
     }
     _drawWebLayer(w, id, alpha, dy) {
-      if (w.data.parts) { for (const p of w.data.parts) { const q = this.webs.get(p); if (q) this._drawWebLayer(q, p, alpha); } return; }   // (a layer made of others)
+      if (w.data.parts) { for (const p of w.data.parts) { const q = this.webs.get(p); if (q) this._drawWebLayer(q, p, alpha, dy); } return; }   // (a layer made of others)
       const gl = this.gl;
       {
         const d = w.data, s = this.sources.get(d.src || id);
@@ -790,6 +790,7 @@
       for (const [id, w] of this.webs) if (!w.data.parts && (w.alpha > 0 || w.target > 0)) need.add(w.data.src || id);
       const addWeb = (w, id) => { if (w && w.data.parts) w.data.parts.forEach(p => need.add(p)); else if (w) need.add(w.data.src || id); };
       if (this.wordsLayer) addWeb(this.webs.get(this.wordsLayer), this.wordsLayer);
+      if (this.wordsOver) addWeb(this.webs.get(this.wordsOver.id), this.wordsOver.id);
       if (this.previewCue && this.previewCue.webId) addWeb(this.webs.get(this.previewCue.webId), this.previewCue.webId);
       // thumbnails + small source views are refreshed a couple at a time, in turn, so no frame has to do them all
       // Each one is refreshed about 3 times a second (still pictures every few seconds), only while it is on screen,
@@ -852,7 +853,8 @@
         const tkCue = !!(this.previewCue && this.previewCue.ticker);
         // the shot with SoftProjector's words on it shows them in Preview too
         const wl = !cued && ps && ps.spWords && this.wordsLayer ? this.webs.get(this.wordsLayer) : null;
-        const pvKey = !ps || cw0 || wl || tkCue || (PL && PL.data && PL.dirty) || !this._still(ps) ? null
+        const wo = !wl && ps && this.wordsOver ? this.webs.get(this.wordsOver.id) : null;      // words that wait (see wordsOverPreview)
+        const pvKey = !ps || cw0 || wl || wo || tkCue || (PL && PL.data && PL.dirty) || !this._still(ps) ? null
           : [psId, cued ? 1 : 0, pw, this.zebra ? 1 : 0, PL && PL.data ? JSON.stringify(PL.data) : '', ...this._layers(ps, false).map(L => { const so = this.sources.get(L.source); return so ? so.ver || 0 : -1; }), JSON.stringify(ps.main), JSON.stringify(ps.pip || null), JSON.stringify(ps.green || null), this.matteId === psId ? 1 : 0].join('|');
         if (pvKey && pvKey === this._pvKey && now - this._pvAt < 2000) { /* unchanged */ } else {
         this._pvKey = pvKey; this._pvAt = now; this.stats.pvDraws = (this.stats.pvDraws || 0) + 1;
@@ -868,6 +870,7 @@
         const cw = this.previewCue && this.previewCue.webId && this.webs.get(this.previewCue.webId);
         if (cw) this._drawWebLayer(cw, this.previewCue.webId, 1);
         if (wl) this._drawWebLayer(wl, this.wordsLayer, 1);
+        if (wo) this._drawWebLayer(wo, this.wordsOver.id, 1, -this.wordsOver.up);
         if (tkCue) this._drawTickerCue(dt);
         this._copyTo(this.previewCtx, pw, ph);
         }
